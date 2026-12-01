@@ -1938,18 +1938,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmailOtpEnabled(false);
     });
     void onLoadLinkedAuth().then((identity) => {
-      if (current) setLinkedProviders(identity.providers);
+      if (current) {
+        setLinkedProviders(identity.providers);
+        if (identity.email) setEmail(identity.email);
+      }
     }).catch(() => {});
     return () => { current = false; };
   }, [onLoadAuthStatus, onLoadLinkedAuth]);
 
   const requestEmailCode = async (action: 'link' | 'sign-in') => {
+    if ((action === 'sign-in' && cloudIdentityLinked) || (action === 'link' && !cloudIdentityLinked)) return;
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
     try {
       await onSendEmailCode(email, action);
       setEmailAuthMode(action);
+      setEmailCode('');
       setEmailCodeSent(true);
       setAuthMessage(`A one-time code was sent to ${email.trim()}.`);
     } catch (error) {
@@ -2109,18 +2114,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                   Email address
-                  <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                  <input type="email" value={email} disabled={emailCodeSent} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-60 dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
                 </label>
                 {!emailCodeSent ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link email</button>
-                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Sign in by email</button>
-                  </div>
+                  cloudIdentityLinked ? (
+                    <div className="flex flex-col gap-2">
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@') || linkedProviders.includes('email')} onClick={() => void requestEmailCode('link')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">{linkedProviders.includes('email') ? 'Email linked' : 'Link email'}</button>
+                      <button type="button" disabled className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 opacity-60 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-not-allowed">Sign in by email (already signed in)</button>
+                    </div>
+                  ) : (
+                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Sign in by email</button>
+                  )
                 ) : (
-                  <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void verifyEmailCode(); }}>
-                    <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit email code" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
-                    <button type="submit" disabled={cloudBusy || emailCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
-                  </form>
+                  <div className="flex flex-col gap-2">
+                    <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void verifyEmailCode(); }}>
+                      <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit email code" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                      <button type="submit" disabled={cloudBusy || emailCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
+                    </form>
+                    <div className="flex justify-between text-[10px]">
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !emailAuthMode} onClick={() => emailAuthMode && void requestEmailCode(emailAuthMode)} className="font-semibold text-violet-700 dark:text-violet-300 disabled:opacity-50 cursor-pointer">Send a new code</button>
+                      <button type="button" disabled={cloudBusy} onClick={() => { setEmailCodeSent(false); setEmailAuthMode(null); setEmailCode(''); setAuthMessage(''); }} className="font-semibold text-slate-500 dark:text-slate-400 disabled:opacity-50 cursor-pointer">Change email</button>
+                    </div>
+                  </div>
                 )}
               </div>
               {linkedProviders.includes('email') && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Email linked</p>}

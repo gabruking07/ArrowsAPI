@@ -19,6 +19,8 @@ let cloudRetryDelayMs = 1_000;
 let cloudRetryTimer: number | null = null;
 let referenceRefreshInFlight = false;
 let cloudSessionVersion = 0;
+let cloudSyncQueue: Promise<void> = Promise.resolve();
+let latestCloudProgress: SavedProgress | null = null;
 
 function scheduleCloudRetry(progress: SavedProgress, sessionVersion = cloudSessionVersion) {
   if (sessionVersion !== cloudSessionVersion || !apiBase || !progress.cloudSync || typeof window === 'undefined' || cloudRetryTimer !== null) return;
@@ -26,7 +28,7 @@ function scheduleCloudRetry(progress: SavedProgress, sessionVersion = cloudSessi
   cloudRetryDelayMs = Math.min(300_000, cloudRetryDelayMs * 2);
   cloudRetryTimer = window.setTimeout(() => {
     cloudRetryTimer = null;
-    if (sessionVersion === cloudSessionVersion) void initializeCloudPlayer(progress);
+    if (sessionVersion === cloudSessionVersion) void initializeCloudPlayer(latestCloudProgress ?? progress);
   }, delay);
 }
 
@@ -121,6 +123,7 @@ export type CloudAuthStatus = { emailOtpConfigured: boolean };
 /** Signs out this device while preserving its local save and the remote player account. */
 export async function logoutCloudPlayer(): Promise<void> {
   cloudSessionVersion += 1;
+  latestCloudProgress = null;
   clearCloudRetry();
   if (Capacitor.isNativePlatform()) await SecureCredential.remove({ key: credentialKey }).catch(() => {});
   try { localStorage.removeItem(credentialKey); } catch { /* Secure storage is authoritative on native devices. */ }
@@ -335,10 +338,20 @@ function randomUuid(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Registers the guest, submits a one-time reviewable legacy claim, then syncs progress. Local save keys are never deleted. */
-export async function initializeCloudPlayer(progress: SavedProgress): Promise<CloudSyncResult | null> {
-  if (!apiBase || !progress.cloudSync) return null;
+/** Serialize snapshots so a slow earlier request cannot race a newer save. */
+export function initializeCloudPlayer(progress: SavedProgress): Promise<CloudSyncResult | null> {
+  if (!apiBase || !progress.cloudSync) return Promise.resolve(null);
+  latestCloudProgress = progress;
   const sessionVersion = cloudSessionVersion;
+  const task = cloudSyncQueue.then(() => initializeCloudPlayerOnce(progress, sessionVersion));
+  cloudSyncQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+/** Registers the guest, submits a one-time reviewable legacy claim, then syncs progress. Local save keys are never deleted. */
+async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion: number): Promise<CloudSyncResult | null> {
+  if (!apiBase || !progress.cloudSync) return null;
+  if (sessionVersion !== cloudSessionVersion) return null;
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     scheduleCloudRetry(progress, sessionVersion);
     return null;

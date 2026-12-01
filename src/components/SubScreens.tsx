@@ -1908,7 +1908,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(progress.playerName);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [backupCopied, setBackupCopied] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [recoveryInput, setRecoveryInput] = useState('');
   const [cloudBusy, setCloudBusy] = useState(false);
@@ -2006,15 +2005,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setEditing(false);
   };
 
-  const handleBackupCopy = () => {
-    sound.playClick();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(JSON.stringify(progress)).catch(() => {});
-    }
-    setBackupCopied(true);
-    window.setTimeout(() => setBackupCopied(false), 2000);
-  };
-
   return (
     <PhoneShell>
       <SubHeader title={t.profile} onBack={onBack} />
@@ -2107,12 +2097,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
           <button
             type="button"
-            onClick={handleBackupCopy}
+            onClick={() => {
+              sound.playClick();
+              document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
             className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
           >
             <span className="inline-flex items-center gap-3">
               <Cloud className="w-4 h-4 text-indigo-600" />
-              <span>{backupCopied ? t.backupCopied : t.cloudBackup}</span>
+              <span>{t.cloudBackup}</span>
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>

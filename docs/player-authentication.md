@@ -26,6 +26,6 @@ Email OTP is the sign-in method offered by current app builds.
 
 ## Account linking and old accounts
 
-Google identities linked by older app versions remain as compatibility mappings; this change does not delete those identities or player saves. Players can continue on devices with an existing session, use a recovery code, or use email sign-in when the email sender is configured. Phone OTP routes and SMS configuration are no longer used.
+Google identities linked by older app versions remain as compatibility mappings; this change does not delete those identities or player saves. Players can continue on devices with an existing session or use email sign-in when the email sender is configured. Phone OTP routes and SMS configuration are no longer used.
 
 Email codes expire after 10 minutes, have a one-minute resend cooldown, and allow at most five verification attempts. API-level request limits also apply.

@@ -202,24 +202,30 @@ export interface ArrowCheckResult {
   blockedByArrowId: string | null;
 }
 
+export function buildArrowOccupancyGrid(
+  allArrows: Arrow[],
+  pillars: Cell[],
+  width: number,
+  height: number
+): Int32Array {
+  const grid = new Int32Array(width * height).fill(-1);
+  for (const pillar of pillars) grid[pillar.y * width + pillar.x] = -2;
+  for (let i = 0; i < allArrows.length; i++) {
+    for (const cell of allArrows[i].cells) grid[cell.y * width + cell.x] = i;
+  }
+  return grid;
+}
+
 export function checkArrowStatus(
   arrow: Arrow,
   allArrows: Arrow[],
   pillars: Cell[],
   width: number,
-  height: number
+  height: number,
+  prebuiltGrid?: Int32Array
 ): ArrowCheckResult {
-  const grid = new Int32Array(width * height).fill(-1);
-  for (const p of pillars) {
-    grid[p.y * width + p.x] = -2;
-  }
-  for (let i = 0; i < allArrows.length; i++) {
-    const a = allArrows[i];
-    for (const c of a.cells) {
-      grid[c.y * width + c.x] = i;
-    }
-  }
-  if (!allArrows.some((a) => a.id === arrow.id)) {
+  const grid = prebuiltGrid ?? buildArrowOccupancyGrid(allArrows, pillars, width, height);
+  if (!prebuiltGrid && !allArrows.some((a) => a.id === arrow.id)) {
     for (let k = 0; k < arrow.cells.length - 1; k++) {
       const c = arrow.cells[k];
       grid[c.y * width + c.x] = -3;

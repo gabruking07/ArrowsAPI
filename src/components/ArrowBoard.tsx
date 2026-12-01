@@ -568,9 +568,13 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
     }
 
     let running = true;
-    const tick = () => {
+    let lastPaintAt = 0;
+    const tick = (timestamp: number) => {
       if (!running) return;
-      setNow(performance.now());
+      if (timestamp - lastPaintAt >= 1000 / 30) {
+        lastPaintAt = timestamp;
+        setNow(timestamp);
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
     setNow(performance.now());
@@ -609,7 +613,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
         track.baseLength + track.exitDistance * 0.85
       );
       const span = Math.max(0.4, endDist - startDist);
-      const count = Math.min(14, Math.max(6, Math.round(span * 1.6)));
+      const count = Math.min(8, Math.max(4, Math.round(span * 1.1)));
 
       const motes: {
         x: number;

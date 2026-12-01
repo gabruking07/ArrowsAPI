@@ -108,6 +108,7 @@ export type CloudDailyReward = { claimed: boolean; duplicate: boolean; amount: n
 export type CloudCosmeticPurchase = { purchased: boolean; balance: number };
 export type CloudReferenceData = { configuration: Record<string, unknown>; configurationVersion: number; cosmetics: Array<Record<string, unknown>>; cachedAt: string };
 export type CloudSyncResult = {
+  displayName?: string;
   progress: { unlockedLevel: number; completedLevels: number; totalCleared: number; hints: number; loginStreakCount: number; lastLoginClaimDate: string | null; perfectClears: number; bestStreakAllTime: number; challengesCompleted: number; starsByLevel: Record<number, number>; bestMovesByLevel: Record<number, number>; dailyCompletedDates: string[]; unlockedCosmetics?: string[]; customLevels: SavedProgress['customLevels']; settings: Partial<SavedProgress>; clientUpdatedAt?: string } | null;
   inventory: Array<{ cosmeticId: string; status: 'verified' | 'legacy_pending_review' }>;
   entitlements: Array<{ entitlement: string }>;
@@ -183,11 +184,11 @@ export async function verifyCloudPurchase(productId: string, purchaseToken: stri
   return payload.data;
 }
 
-export async function claimCloudDailyReward(): Promise<CloudDailyReward | null> {
+export async function claimCloudDailyReward(registerGuest = true): Promise<CloudDailyReward | null> {
   if (!apiBase || !navigator.onLine) return null;
   try {
     const credential = await getCredential();
-    await ensureGuest(credential);
+    if (registerGuest) await ensureGuest(credential);
     const response = await request('/api/v1/player/daily-reward/claim', credential, { method: 'POST', body: '{}' });
     const payload = await response.json().catch(() => null) as { data?: CloudDailyReward } | null;
     return response.ok ? payload?.data ?? null : null;
@@ -388,24 +389,6 @@ export async function initializeCloudPlayer(progress: SavedProgress): Promise<Cl
     scheduleCloudRetry(progress, sessionVersion);
     return null;
   }
-}
-
-export async function createRecoveryCode(): Promise<string> {
-  const credential = await getCredential();
-  const response = await request('/api/v1/player/link/recovery-code', credential, { method: 'POST', body: '{}' });
-  const payload = await response.json().catch(() => null) as { data?: { recoveryCode?: string }; error?: { message?: string } } | null;
-  if (!response.ok || !payload?.data?.recoveryCode) throw new Error(payload?.error?.message || 'Recovery code could not be created.');
-  return payload.data.recoveryCode;
-}
-
-export async function recoverCloudPlayer(recoveryCode: string): Promise<void> {
-  if (!apiBase) throw new Error('Cloud recovery is not configured.');
-  const previousCredential = await getCredential();
-  const credential = randomToken();
-  const response = await fetch(`${apiBase}/api/v1/player/recover`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recoveryCode, credential, previousCredential, platform: Capacitor.getPlatform() === 'android' ? 'android' : 'web' }), signal: AbortSignal.timeout(8_000) });
-  if (!response.ok) throw new Error('Player account could not be recovered.');
-  if (Capacitor.isNativePlatform()) await SecureCredential.set({ key: credentialKey, value: credential });
-  else localStorage.setItem(credentialKey, credential);
 }
 
 export async function deleteCloudAccount(): Promise<void> {

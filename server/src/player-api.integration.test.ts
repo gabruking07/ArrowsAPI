@@ -81,16 +81,6 @@ test('guest registration, legacy migration, offline retries, purchase validation
     assert.equal('credentialHash' in adminBody.data.items[0]!, false);
     assert.equal('purchaseToken' in adminBody.data.items[0]!, false);
 
-    const recoveryResponse = await fetch(`${base}/api/v1/player/link/recovery-code`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${credential}` }, body: '{}' });
-    const recovery = await recoveryResponse.json() as { data: { recoveryCode: string } };
-    const previousDeviceCredential = randomBytes(32).toString('base64url');
-    await fetch(`${base}/api/v1/player/guest`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: previousDeviceCredential, platform: 'android' }) });
-    const recoveredCredential = randomBytes(32).toString('base64url');
-    const recovered = await fetch(`${base}/api/v1/player/recover`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recoveryCode: recovery.data.recoveryCode, credential: recoveredCredential, previousCredential: previousDeviceCredential, platform: 'android' }) });
-    const recoveredBody = await recovered.json() as { data: { playerId: string } };
-    assert.equal(recoveredBody.data.playerId, first.data.playerId);
-    assert.equal((await fetch(`${base}/api/v1/player/me`, { headers: { authorization: `Bearer ${recoveredCredential}` } })).status, 200);
-    assert.equal((await fetch(`${base}/api/v1/player/me`, { headers: { authorization: `Bearer ${previousDeviceCredential}` } })).status, 401);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await mongoose.default.connection.dropDatabase();

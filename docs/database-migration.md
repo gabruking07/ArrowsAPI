@@ -30,10 +30,10 @@ This policy avoids converting an edited client balance or fake paid entitlement 
 
 ## Collections and trust
 
-The API uses the requested separate collections: `players`, `player_sessions`, `player_progress`, `coin_wallets`, `coin_transactions`, `cosmetics`, `player_inventory`, `coin_packages`, `purchases`, `entitlements`, `redeem_codes`, `redemptions`, `giveaways`, `giveaway_participants`, `achievements`, `player_achievements`, `daily_rewards`, `reward_claims`, `game_configurations`, `configuration_versions`, `analytics_events`, `migration_records`, `synchronization_events` and `audit_logs`. It also creates `player_recovery_codes` and `service_nonces` for recovery and replay protection.
+The API uses the requested separate collections: `players`, `player_sessions`, `player_progress`, `coin_wallets`, `coin_transactions`, `cosmetics`, `player_inventory`, `coin_packages`, `purchases`, `entitlements`, `redeem_codes`, `redemptions`, `giveaways`, `giveaway_participants`, `achievements`, `player_achievements`, `daily_rewards`, `reward_claims`, `game_configurations`, `configuration_versions`, `analytics_events`, `migration_records`, `synchronization_events` and `audit_logs`. It also creates `service_nonces` for replay protection.
 
 Unique indexes protect player IDs, sessions, migrations, sync events, transaction idempotency keys, Play purchase token hashes, inventory ownership, redemptions, daily claims and admin nonces. Wallet changes, verified purchases, daily rewards, redeem rewards and administrative adjustments use MongoDB transactions.
 
 ## Deletion
 
-An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and recovery codes and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. Local device data is not erased automatically.
+An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. Local device data is not erased automatically.

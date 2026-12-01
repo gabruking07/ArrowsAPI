@@ -2,11 +2,11 @@
 
 The Android game keeps local state as the offline cache. Cloud sync is enabled by the existing Cloud Sync setting and activates only when `VITE_ARROWS_API_URL` is configured.
 
-## Identity and recovery
+## Identity and sign-in
 
 On first successful connection the API creates a random server-side player ID and zero-balance wallet. The app creates a 256-bit random bearer credential. Android stores that credential encrypted with an AES-GCM key held by Android Keystore through `SecureCredentialPlugin`; the APK contains no server, Atlas or admin secret. The credential is not derived from an Android ID.
 
-Players may create a one-time recovery code in Profile and use it on another device. The API stores only a keyed hash of the code and can attach multiple device sessions to the same linked player. The code grants account access, so the UI advises players to store it privately. There is no email or Google-account identity provider configured in this repository.
+Players link an email address to their player account and sign in with a six-digit email code on another device. Email delivery uses the configured Resend sender. A successful sign-in returns the server's saved progress and wallet to the app; local progress is merged with that snapshot and syncing resumes.
 
 ## Sync behavior
 

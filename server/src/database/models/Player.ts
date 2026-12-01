@@ -83,16 +83,6 @@ PhoneOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 PhoneOtpChallengeSchema.index({ phoneNumber: 1, createdAt: -1 });
 export const PhoneOtpChallenge = mongoose.model('PhoneOtpChallenge', PhoneOtpChallengeSchema);
 
-const RecoverySchema = new Schema({
-  playerId: { type: Schema.Types.ObjectId, required: true, index: true },
-  codeHash: { type: String, required: true, unique: true, select: false },
-  createdAt: { type: Date, default: Date.now },
-  expiresAt: { type: Date, required: true },
-  revokedAt: Date,
-}, { versionKey: false, strict: 'throw', collection: 'player_recovery_codes' });
-RecoverySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const PlayerRecoveryCode = mongoose.model('PlayerRecoveryCode', RecoverySchema);
-
 const ProgressSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   unlockedLevel: { type: Number, min: 1, max: 100_000, default: 1 },

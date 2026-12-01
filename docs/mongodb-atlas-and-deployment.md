@@ -19,7 +19,7 @@ Set these values in the API environment:
 | Variable | Purpose |
 | --- | --- |
 | `MONGODB_URI` | Arrows Atlas URI ending in `/arrows_prod` with retryable writes enabled. |
-| `PLAYER_TOKEN_PEPPER` | Random secret of at least 32 characters used to HMAC player credentials and recovery codes before storage. |
+| `PLAYER_TOKEN_PEPPER` | Random secret of at least 32 characters used to HMAC player credentials before storage. |
 | `CONFIG_ENCRYPTION_KEY` | Independent random secret of at least 32 characters for encrypting dashboard-managed billing credentials in MongoDB. Keep it stable and back it up securely; changing it makes saved credentials unreadable. |
 | `ADMIN_SERVICE_KEYS` | JSON map of scoped KenoraTech Admin service keys. Generate a key with `npm run bootstrap:admin-key` in `server/`. |
 | `GOOGLE_PLAY_PACKAGE_NAME` | Keep `com.arrows.puzzle`. |

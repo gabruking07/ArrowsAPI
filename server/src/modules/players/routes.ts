@@ -7,7 +7,7 @@ import { env } from '../../config/env.js';
 import { CoinTransaction, DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
 import { Entitlement, Purchase } from '../../database/models/Operations.js';
-import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerGoogleIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
+import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerGoogleIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
 import { Redemption } from '../../database/models/Content.js';
 import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
 import { mergeProgressSnapshot } from './progress.js';
@@ -325,7 +325,8 @@ playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => 
 });
 
 async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
-  const [wallet, savedProgress, inventory, entitlements] = await Promise.all([
+  const [player, wallet, savedProgress, inventory, entitlements] = await Promise.all([
+    Player.findById(playerId).select('displayName').lean(),
     Wallet.findOne({ playerId }).lean(), PlayerProgress.findOne({ playerId }).lean(),
     Inventory.find({ playerId }).lean(), Entitlement.find({ playerId, active: true }).select('entitlement').lean(),
   ]);
@@ -348,6 +349,7 @@ async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
     clientUpdatedAt: savedProgress.clientUpdatedAt?.toISOString(),
   } : null;
   return {
+    displayName: player?.displayName ?? 'Player',
     progress,
     inventory: inventory.map(({ cosmeticId, status }) => ({ cosmeticId, status })),
     entitlements: entitlements.map(({ entitlement }) => ({ entitlement })),
@@ -516,6 +518,8 @@ playerRouter.post('/sync', requirePlayer, async (req, res) => {
       const current = await PlayerProgress.findOne({ playerId: req.player!.id }).session(session).lean();
       const merged = mergeProgressSnapshot(current as never, input.progress);
       await PlayerProgress.updateOne({ playerId: req.player!.id }, { $setOnInsert: { playerId: req.player!.id }, $set: { ...merged, trust: 'client_reported_unverified', syncedAt: new Date() } }, { upsert: true, session, runValidators: true });
+      const syncedName = typeof merged.settings.playerName === 'string' ? merged.settings.playerName.trim().slice(0, 32) : '';
+      if (syncedName) await Player.updateOne({ _id: req.player!.id }, { $set: { displayName: syncedName } }, { session });
       await recordCosmeticClaims(new mongoose.Types.ObjectId(req.player!.id), input.progress.unlockedCosmetics, 'offline_sync', session);
       await SynchronizationEvent.create([{ playerId: req.player!.id, eventId: input.eventId, eventType: 'progress_snapshot', payloadHash, status: 'accepted' }], { session });
     });
@@ -540,63 +544,49 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
     const wallet = await Wallet.findOne({ playerId: req.player!.id }).lean();
     return res.json({ data: { claimed: true, duplicate: true, amount: already.amount, streakDay: Number(already.referenceId) || 1, balance: wallet?.balance ?? 0 } });
   }
-  const previous = await RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login' }).sort({ rewardKey: -1 }).lean();
+  const [previous, rewards] = await Promise.all([
+    RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login' }).sort({ rewardKey: -1 }).lean(),
+    DailyReward.find({ day: { $gte: 1, $lte: 7 }, active: true }).lean(),
+  ]);
   const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
   const streakDay = previous?.rewardKey === yesterday ? ((Number(previous.referenceId) || 1) % 7) + 1 : 1;
-  const reward = await DailyReward.findOne({ day: streakDay, active: true }).lean();
+  const reward = rewards.find((item) => item.day === streakDay);
   if (!reward || reward.coins <= 0) return res.status(503).json({ error: { code: 'REWARD_UNAVAILABLE', message: 'Daily rewards are not configured.' } });
   const session = await mongoose.startSession();
   let duplicate = false;
+  let amount = reward.coins;
+  let claimedStreakDay = streakDay;
+  let balance = 0;
   try {
     await session.withTransaction(async () => {
-      if (await RewardClaim.exists({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).session(session)) { duplicate = true; return; }
+      const existingClaim = await RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).session(session).lean();
+      if (existingClaim) {
+        duplicate = true;
+        amount = existingClaim.amount;
+        claimedStreakDay = Number(existingClaim.referenceId) || 1;
+        balance = (await Wallet.findOne({ playerId: req.player!.id }).session(session).lean())?.balance ?? 0;
+        return;
+      }
       const wallet = await Wallet.findOneAndUpdate({ playerId: req.player!.id }, { $setOnInsert: { playerId: req.player!.id, balance: 0 } }, { upsert: true, new: true, session });
       const previousBalance = wallet.balance;
       wallet.balance += reward.coins; wallet.updatedAt = now; await wallet.save({ session });
       await CoinTransaction.create([{ playerId: req.player!.id, type: 'reward', amount: reward.coins, previousBalance, updatedBalance: wallet.balance, source: 'daily_login', referenceId: today, idempotencyKey: `daily:${req.player!.id}:${today}` }], { session });
       await RewardClaim.create([{ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today, amount: reward.coins, referenceId: String(streakDay), claimedAt: now }], { session });
+      balance = wallet.balance;
     });
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     duplicate = true;
-  } finally { await session.endSession(); }
-  const [claim, wallet] = await Promise.all([RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).lean(), Wallet.findOne({ playerId: req.player!.id }).lean()]);
-  if (!claim) return res.status(503).json({ error: { code: 'REWARD_CLAIM_FAILED', message: 'Daily reward could not be saved.' } });
-  res.json({ data: { claimed: true, duplicate, amount: claim.amount, streakDay: Number(claim.referenceId) || streakDay, balance: wallet?.balance ?? 0 } });
-});
-
-playerRouter.post('/link/recovery-code', requirePlayer, async (req, res) => {
-  const code = randomBytes(24).toString('base64url');
-  const codeHash = hashPlayerCredential(code);
-  const expiresAt = new Date(Date.now() + 3650 * 86_400_000);
-  await PlayerRecoveryCode.create({ playerId: req.player!.id, codeHash, expiresAt });
-  await Player.updateOne({ _id: req.player!.id }, { $set: { accountType: 'linked' } });
-  res.status(201).json({ data: { recoveryCode: code, expiresAt, shownOnce: true, note: 'Store this code safely. It is required to recover this player on another device.' } });
-});
-
-playerRouter.post('/recover', async (req, res) => {
-  const parsed = z.object({ recoveryCode: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/), credential: credentialSchema, previousCredential: credentialSchema.optional(), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Recovery information is invalid.' } });
-  const codeHash = hashPlayerCredential(parsed.data.recoveryCode);
-  const recovery = await PlayerRecoveryCode.findOne({ codeHash, expiresAt: { $gt: new Date() }, revokedAt: null }).select('+codeHash');
-  if (!recovery) return res.status(401).json({ error: { code: 'RECOVERY_CODE_INVALID', message: 'The recovery code is invalid or expired.' } });
-  const player = await Player.findById(recovery.playerId);
-  if (!player || player.status !== 'active') return res.status(401).json({ error: { code: 'PLAYER_SESSION_INVALID', message: 'This account is unavailable.' } });
-  try {
-    await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(parsed.data.credential), platform: parsed.data.platform, expiresAt: new Date(Date.now() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000) });
-  } catch (error) {
-    if ((error as { code?: number }).code === 11000) return res.status(409).json({ error: { code: 'CREDENTIAL_ALREADY_REGISTERED', message: 'This device credential is already in use.' } });
-    throw error;
-  }
-  if (parsed.data.previousCredential && parsed.data.previousCredential !== parsed.data.credential) {
-    const previousHash = hashPlayerCredential(parsed.data.previousCredential);
-    await Promise.all([
-      PlayerSession.findOneAndUpdate({ credentialHash: previousHash, revokedAt: null }, { $set: { revokedAt: new Date(), expiresAt: new Date() } }),
-      Player.updateOne({ credentialHash: previousHash }, { $set: { credentialExpiresAt: new Date() } }),
+    const [claim, wallet] = await Promise.all([
+      RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).lean(),
+      Wallet.findOne({ playerId: req.player!.id }).lean(),
     ]);
-  }
-  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: new Date(), platform: parsed.data.platform } });
-  res.json({ data: { playerId: player.publicId, recovered: true, status: player.status } });
+    if (!claim) return res.status(503).json({ error: { code: 'REWARD_CLAIM_FAILED', message: 'Daily reward could not be saved.' } });
+    amount = claim.amount;
+    claimedStreakDay = Number(claim.referenceId) || streakDay;
+    balance = wallet?.balance ?? 0;
+  } finally { await session.endSession(); }
+  res.json({ data: { claimed: true, duplicate, amount, streakDay: claimedStreakDay, balance } });
 });
 
 playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
@@ -608,7 +598,7 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
     await session.withTransaction(async () => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
-        PlayerSession.deleteMany({ playerId }, { session }), PlayerRecoveryCode.deleteMany({ playerId }, { session }),
+        PlayerSession.deleteMany({ playerId }, { session }),
         LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerPhoneIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }), PlayerGoogleIdentity.deleteMany({ playerId }, { session }),
         PhoneOtpChallenge.deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),

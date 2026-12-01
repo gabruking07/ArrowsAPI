@@ -39,7 +39,6 @@ import {
 } from './components/SubScreens';
 import { admob } from './game/admob';
 import {
-  createRecoveryCode,
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
   cloudApiConfigured,
@@ -51,7 +50,6 @@ import {
   logoutCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
-  recoverCloudPlayer,
   verifyCloudEmailOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
@@ -73,6 +71,7 @@ import {
   purchases,
 } from './game/purchases';
 import {
+  buildArrowOccupancyGrid,
   checkArrowStatus,
   decodeCustomLevelCode,
   filterStillBlockedArrowIds,
@@ -454,7 +453,7 @@ function mergeCloudProgress(
     unlockedCosmetics: [...new Set([...local.unlockedCosmetics, ...verifiedCosmetics])],
     coins: Math.max(local.coins, cloud.wallet.balance),
     adsRemoved: local.adsRemoved || cloud.entitlements.some((item) => item.entitlement === 'remove_ads'),
-    playerName: settings.playerName ?? local.playerName,
+    playerName: settings.playerName ?? cloud.displayName ?? local.playerName,
     muted: settings.muted ?? local.muted,
     musicEnabled: settings.musicEnabled ?? local.musicEnabled,
     hapticIntensity: settings.hapticIntensity ?? local.hapticIntensity,
@@ -574,6 +573,10 @@ export default function App() {
     generateCampaignLevel(progress.unlockedLevel)
   );
   const [arrows, setArrows] = useState<Arrow[]>(level.arrows);
+  const arrowOccupancyGrid = useMemo(
+    () => buildArrowOccupancyGrid(arrows, level.pillars, level.width, level.height),
+    [arrows, level.height, level.pillars, level.width]
+  );
 
   const [hearts, setHearts] = useState<number>(MAX_HEARTS);
   const [mistakes, setMistakes] = useState<number>(0);
@@ -1258,28 +1261,13 @@ export default function App() {
     [progress.coins]
   );
 
-  const handleClaimDailyLogin = useCallback(async () => {
+  const handleClaimDailyLogin = useCallback(() => {
     sound.unlockAndSyncMusic();
     const status = getLoginStreakStatus(
       progress.loginStreakCount,
       progress.lastLoginClaimDate
     );
     if (status.claimedToday) return;
-    const cloudReward = await claimCloudDailyReward();
-    if (cloudReward) {
-      sound.playSparkle(2);
-      sound.playHint();
-      setProgress((p) => {
-        if (p.lastLoginClaimDate === status.todayKey) return p;
-        return {
-          ...p,
-          coins: Math.max(p.coins + (cloudReward.duplicate ? 0 : cloudReward.amount), cloudReward.balance),
-          loginStreakCount: cloudReward.streakDay,
-          lastLoginClaimDate: status.todayKey,
-        };
-      });
-      return;
-    }
     sound.playSparkle(2);
     sound.playHint();
     setProgress((p) => {
@@ -1294,6 +1282,16 @@ export default function App() {
         loginStreakCount: latest.nextStreak,
         lastLoginClaimDate: latest.todayKey,
       };
+    });
+    void claimCloudDailyReward(!cloudIdentityLinkedRef.current).then((cloudReward) => {
+      if (!cloudReward) return;
+      setProgress((current) => current.lastLoginClaimDate !== status.todayKey
+        ? current
+        : {
+            ...current,
+            coins: Math.max(current.coins, cloudReward.balance),
+            loginStreakCount: cloudReward.streakDay,
+          });
     });
   }, [progress.lastLoginClaimDate, progress.loginStreakCount]);
 
@@ -1556,7 +1554,8 @@ export default function App() {
         arrows,
         level.pillars,
         level.width,
-        level.height
+        level.height,
+        arrowOccupancyGrid
       );
       const now = performance.now();
 
@@ -1630,9 +1629,9 @@ export default function App() {
 
         const head = arrow.cells[arrow.cells.length - 1];
         const activeArrowColor = getArrowColorCosmetic(progress.equippedArrowColor);
-        const newParticles: Particle[] = Array.from({ length: 8 }).map(
+        const newParticles: Particle[] = Array.from({ length: 6 }).map(
           (_, idx) => {
-            const angle = (Math.PI * 2 * idx) / 8 + Math.random() * 0.45;
+            const angle = (Math.PI * 2 * idx) / 6 + Math.random() * 0.45;
             const speed = 1.6 + Math.random() * 1.8;
             return {
               x: head.x + 0.5,
@@ -1841,6 +1840,7 @@ export default function App() {
     },
     [
       arrows,
+      arrowOccupancyGrid,
       bestStreak,
       challengeMode,
       combo,
@@ -2102,12 +2102,13 @@ export default function App() {
     }
     const blocked = arrows.find(
       (a) =>
-        !checkArrowStatus(a, arrows, level.pillars, level.width, level.height)
+        !checkArrowStatus(a, arrows, level.pillars, level.width, level.height, arrowOccupancyGrid)
           .free
     );
     return blocked ? { id: blocked.id, tone: 'stuck' } : null;
   }, [
     arrows,
+    arrowOccupancyGrid,
     level.height,
     level.pillars,
     level.width,
@@ -2326,12 +2327,6 @@ export default function App() {
           setProgress((p) => ({ ...p, playerName: name }))
         }
         onOpenAchievements={() => setScreen('ACHIEVEMENTS')}
-        onCreateRecoveryCode={createRecoveryCode}
-        onRecoverCloudPlayer={async (code) => {
-          await recoverCloudPlayer(code);
-          const remote = await initializeCloudPlayer({ ...progress, cloudSync: true });
-          if (remote) setProgress((current) => mergeCloudProgress(current, remote));
-        }}
         onLogoutCloudAccount={async () => {
           await logoutCloudPlayer();
           storeCloudIdentityLinked(false);

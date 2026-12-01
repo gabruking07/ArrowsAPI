@@ -1871,8 +1871,6 @@ interface ProfileScreenProps {
   progress: SavedProgress;
   onUpdateName: (name: string) => void;
   onOpenAchievements: () => void;
-  onCreateRecoveryCode: () => Promise<string>;
-  onRecoverCloudPlayer: (recoveryCode: string) => Promise<void>;
   onLogoutCloudAccount: () => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
@@ -1888,8 +1886,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   progress,
   onUpdateName,
   onOpenAchievements,
-  onCreateRecoveryCode,
-  onRecoverCloudPlayer,
   onLogoutCloudAccount,
   onDeleteCloudAccount,
   cloudIdentityLinked,
@@ -1904,9 +1900,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(progress.playerName);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const [recoveryInput, setRecoveryInput] = useState('');
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [syncingProgress, setSyncingProgress] = useState(false);
+  const [syncElapsedSeconds, setSyncElapsedSeconds] = useState(0);
   const [cloudMessage, setCloudMessage] = useState('');
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
@@ -1916,11 +1912,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [emailCode, setEmailCode] = useState('');
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
+  useEffect(() => {
+    if (!syncingProgress) return;
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setSyncElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [syncingProgress]);
   const cloudText = progress.language === 'Hindi'
-    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड सिंक के लिए ईमेल से साइन इन करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
+    ? { title: 'क्लाउड खाता', deleted: 'क्लाउड खाता हटा दिया गया। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है। कोशिश करें।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा हटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें' }
     : progress.language === 'Gujarati'
-      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ સિંક માટે ઇમેઇલથી સાઇન ઇન કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
-      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with email to sync progress.', enableBackup: 'Sign in with a code to sync progress' };
+      ? { title: 'ક્લાઉડ એકાઉન્ટ', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. આ ડિવાઇસનો સ્થાનિક ગેમ ડેટા રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી. ફરી પ્રયાસ કરો.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો?', deleteBody: 'આ સર્વરમાંથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખશે. આ ડિવાઇસનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો' }
+      : { title: 'Cloud account', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel' };
 
   useEffect(() => {
     let current = true;
@@ -1954,7 +1958,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const verifyEmailCode = async () => {
     if (!emailAuthMode) return;
     sound.playClick();
+    const startedAt = Date.now();
+    const isSigningIn = emailAuthMode === 'sign-in';
     setCloudBusy(true);
+    if (isSigningIn) {
+      setSyncElapsedSeconds(0);
+      setSyncingProgress(true);
+    }
     setAuthMessage('');
     try {
       const result = await onConfirmEmailCode(email, emailCode, emailAuthMode);
@@ -1962,10 +1972,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmailCodeSent(false);
       setEmailCode('');
       setEmailAuthMode(null);
-      setAuthMessage(emailAuthMode === 'link' ? 'Email linked to this player.' : 'Signed in. This device now uses that account’s progress.');
+      const elapsed = Math.max(1, Math.ceil((Date.now() - startedAt) / 1000));
+      setAuthMessage(emailAuthMode === 'link'
+        ? 'Email linked to this player.'
+        : `Signed in. Progress restored and synced in ${elapsed}s.`);
     } catch (error) {
       setAuthMessage(error instanceof Error ? error.message : 'The email code could not be verified. Please try again.');
-    } finally { setCloudBusy(false); }
+    } finally {
+      setCloudBusy(false);
+      setSyncingProgress(false);
+    }
   };
 
   const totalStars = getTotalStars(progress);
@@ -2108,47 +2124,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {linkedProviders.includes('email') && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Email linked</p>}
               {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
+              {syncingProgress && (
+                <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
+                  <div className="flex justify-between text-[10px] text-slate-600 dark:text-slate-300">
+                    <span>Restoring your saved progress…</span>
+                    <span className="font-mono-num">{syncElapsedSeconds}s</span>
+                  </div>
+                  <div role="progressbar" aria-label="Syncing saved progress" aria-valuetext={`${syncElapsedSeconds} seconds elapsed`} className="relative h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-slate-800">
+                    <div className="absolute inset-y-0 w-1/3 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 animate-cloud-sync-progress" />
+                  </div>
+                </div>
+              )}
             </div>
             {cloudIdentityLinked ? (
               <>
-                <button
-                  type="button"
-                  disabled={cloudBusy}
-                  onClick={() => {
-                    sound.playClick();
-                    setCloudBusy(true);
-                    setCloudMessage('');
-                    void onCreateRecoveryCode().then((code) => {
-                      setRecoveryCode(code);
-                      setCloudMessage(cloudText.saved);
-                    }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                >{cloudText.create}</button>
-                {recoveryCode && (
-                  <div className="rounded-xl bg-indigo-50 dark:bg-slate-800 p-3 flex flex-col gap-2">
-                    <code className="text-xs font-mono text-indigo-950 dark:text-indigo-200 break-all select-all">{recoveryCode}</code>
-                    <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">{cloudText.warning}</p>
-                    <button type="button" onClick={() => void navigator.clipboard?.writeText(recoveryCode)} className="self-start text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer">{cloudText.copy}</button>
-                  </div>
-                )}
-                <form
-                  className="flex gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!recoveryInput.trim()) return;
-                    sound.playClick();
-                    setCloudBusy(true);
-                    setCloudMessage('');
-                    void onRecoverCloudPlayer(recoveryInput.trim()).then(() => {
-                      setRecoveryInput('');
-                      setCloudMessage(cloudText.restored);
-                    }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
-                  }}
-                >
-                  <input value={recoveryInput} onChange={(event) => setRecoveryInput(event.target.value)} placeholder={cloudText.placeholder} autoComplete="off" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white" />
-                  <button type="submit" disabled={cloudBusy || !recoveryInput.trim()} className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer">{cloudText.recover}</button>
-                </form>
                 {cloudMessage && <p role="status" className="text-[11px] text-slate-500 dark:text-slate-400">{cloudMessage}</p>}
                 <button
                   type="button"
@@ -2158,8 +2147,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     setCloudBusy(true);
                     setCloudMessage('');
                     void onLogoutCloudAccount().then(() => {
-                      setRecoveryCode(null);
-                      setRecoveryInput('');
                       setLinkedProviders([]);
                       setEmail('');
                       setEmailCode('');
@@ -2183,7 +2170,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(false)} className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 cursor-pointer">{cloudText.cancel}</button>
                       <button type="button" disabled={cloudBusy} onClick={() => {
                         setCloudBusy(true);
-                        void onDeleteCloudAccount().then(() => { setRecoveryCode(null); setRecoveryInput(''); setCloudMessage(cloudText.deleted); setConfirmCloudDelete(false); }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+                        void onDeleteCloudAccount().then(() => { setCloudMessage(cloudText.deleted); setConfirmCloudDelete(false); }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
                       }} className="px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{cloudText.confirmDelete}</button>
                     </div>
                   </div>

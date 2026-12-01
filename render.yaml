@@ -2,6 +2,7 @@ services:
   - type: web
     name: arrows-api
     runtime: node
+    plan: free
     rootDir: server
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm run start

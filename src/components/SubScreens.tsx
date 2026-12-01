@@ -1,0 +1,3076 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Award,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Cloud,
+  Coins,
+  Crown,
+  ExternalLink,
+  FileText,
+  Flame,
+  Gift,
+  Globe,
+  Grid,
+  Info,
+  Lightbulb,
+  Lock,
+  Monitor,
+  Moon,
+  Music,
+  Palette,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Settings,
+  Share2,
+  Shield,
+  ShieldCheck,
+  Smartphone,
+  Star,
+  Sun,
+  Target,
+  Trophy,
+  User,
+  Volume2,
+  X,
+} from 'lucide-react';
+import {
+  formatDateKey,
+  getDailyDayNumber,
+  getDailyStreak,
+  getDaysInMonth,
+  getDifficultyForNumber,
+  getFirstWeekdayOfMonth,
+  getLoginStreakStatus,
+  getTodayDateKey,
+  parseDateKey,
+} from '../game/puzzleGenerator';
+import { getTranslations } from '../game/i18n';
+import type { CloudIdentityInfo } from '../game/cloud';
+import { sound } from '../game/sound';
+import {
+  AppLanguage,
+  AppTheme,
+  DAILY_STREAK_REWARDS,
+  HapticIntensity,
+  LevelUnlockAnimation,
+  SavedProgress,
+  TOTAL_LEVELS,
+} from '../game/types';
+import { PhoneShell } from './PhoneShell';
+
+const PRIVACY_POLICY_URL =
+  (import.meta.env.VITE_PRIVACY_POLICY_URL as string | undefined)?.trim() || '';
+
+const PORTFOLIO_DISPLAY_URL = 'www.kenoratech/portfolio.com';
+const PORTFOLIO_HREF = 'https://www.kenoratech/portfolio.com';
+
+const PortfolioPreviewBox: React.FC<{
+  language: AppLanguage;
+  onClose: () => void;
+}> = ({ language, onClose }) => {
+  const t = getTranslations(language);
+  const [frameLoaded, setFrameLoaded] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFrameLoaded(true), 2800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Raj Patel Portfolio"
+      className="absolute inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-5"
+    >
+      <div className="w-full max-w-[332px] h-[390px] rounded-2xl bg-white dark:bg-slate-900 border border-violet-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col">
+        <div className="h-11 px-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+            <span className="text-[11px] font-mono-num font-medium text-slate-700 dark:text-slate-200 truncate">
+              {PORTFOLIO_DISPLAY_URL}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <a
+              href={PORTFOLIO_HREF}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t.openPortfolio}
+              title={t.openPortfolio}
+              className="w-7 h-7 rounded-full text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                onClose();
+              }}
+              aria-label={t.close}
+              className="w-7 h-7 rounded-full text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="relative flex-1 min-h-0 bg-white dark:bg-slate-950">
+          {!frameLoaded && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/85 dark:bg-slate-950/85 z-10">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {t.loadingPage}
+              </span>
+            </div>
+          )}
+          <iframe
+            src={PORTFOLIO_HREF}
+            title="Raj Patel Portfolio"
+            onLoad={() => setFrameLoaded(true)}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            referrerPolicy="no-referrer"
+            className="w-full h-full border-0 bg-white"
+          />
+        </div>
+
+        <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+            {t.developedBy}
+          </span>
+          <a
+            href={PORTFOLIO_HREF}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold shrink-0 transition-colors"
+          >
+            <span>{t.openPortfolio}</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface SubHeaderProps {
+  title: string;
+  onBack: () => void;
+  rightSlot?: React.ReactNode;
+}
+
+const SubHeader: React.FC<SubHeaderProps> = ({ title, onBack, rightSlot }) => (
+  <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 shrink-0">
+    <button
+      type="button"
+      onClick={() => {
+        sound.unlockAndSyncMusic();
+        sound.playClick();
+        onBack();
+      }}
+      aria-label="Back"
+      className="w-9 h-9 -ml-1.5 rounded-full text-slate-700 dark:text-slate-200 hover:bg-violet-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+    >
+      <ArrowLeft className="w-5 h-5" />
+    </button>
+    <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white tracking-tight">
+      {title}
+    </h2>
+    <div className="min-w-[36px] flex justify-end">{rightSlot}</div>
+  </div>
+);
+
+function getCompletedLevelCount(progress: SavedProgress): number {
+  return Object.values(progress.starsByLevel).filter((s) => s > 0).length;
+}
+
+function getTotalStars(progress: SavedProgress): number {
+  return Object.values(progress.starsByLevel).reduce((acc, s) => acc + s, 0);
+}
+
+function getBestMovesEver(progress: SavedProgress): number | null {
+  const vals = Object.values(progress.bestMovesByLevel).filter((v) => v > 0);
+  if (vals.length === 0) return null;
+  return Math.min(...vals);
+}
+
+const ArrowsEmblem: React.FC<{ size?: 'lg' | 'md' }> = ({ size = 'lg' }) => {
+  const box = size === 'lg' ? 'w-28 h-28' : 'w-24 h-24';
+  return (
+    <div className={`relative ${box} flex items-center justify-center`}>
+      {/* Subtle violet orbital rings matching the reference splash & home art */}
+      <svg
+        viewBox="0 0 120 120"
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <ellipse
+          cx="60"
+          cy="64"
+          rx="52"
+          ry="18"
+          fill="none"
+          stroke="rgba(124, 58, 237, 0.22)"
+          strokeWidth="3.5"
+          strokeDasharray="110 45"
+          transform="rotate(-12 60 64)"
+        />
+        <ellipse
+          cx="60"
+          cy="64"
+          rx="44"
+          ry="14"
+          fill="none"
+          stroke="rgba(99, 102, 241, 0.16)"
+          strokeWidth="2.5"
+          transform="rotate(10 60 64)"
+        />
+      </svg>
+      <img
+        src="/assets/arrows/app-icon.png"
+        alt="Arrows Logic Escape logo"
+        referrerPolicy="no-referrer"
+        className="relative z-10 w-20 h-20 object-contain dark:invert dark:brightness-110"
+      />
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                               SPLASH SCREEN                                */
+/* -------------------------------------------------------------------------- */
+
+interface SplashScreenProps {
+  language: AppLanguage;
+  onFinish: () => void;
+}
+
+export const SplashScreen: React.FC<SplashScreenProps> = ({
+  language,
+  onFinish,
+}) => {
+  const [pct, setPct] = useState(18);
+  const t = getTranslations(language);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setPct(65), 220);
+    const t2 = window.setTimeout(() => setPct(100), 580);
+    const t3 = window.setTimeout(onFinish, 1050);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [onFinish]);
+
+  return (
+    <PhoneShell>
+      <div
+        onClick={onFinish}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') onFinish();
+        }}
+        className="flex-1 flex flex-col items-center justify-center px-8 pb-12 gap-8 cursor-pointer"
+      >
+        <div className="flex flex-col items-center gap-2 text-center">
+          <ArrowsEmblem size="lg" />
+          <h1 className="font-display text-3xl font-bold tracking-tight text-slate-950 dark:text-white mt-1 text-balance leading-tight">
+            Arrows Logic Escape
+          </h1>
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+            {t.subtitle}
+          </p>
+        </div>
+
+        <div className="w-56 flex flex-col items-center gap-2.5 mt-4">
+          <div className="w-full h-2.5 rounded-full bg-violet-100 dark:bg-slate-800 overflow-hidden shadow-inner">
+            <div
+              className="h-full origin-left bg-gradient-to-r from-violet-600 to-indigo-500 transition-transform duration-300 ease-out"
+              style={{ transform: `scaleX(${pct / 100})` }}
+            />
+          </div>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            {t.loading}
+          </span>
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                                 HOME SCREEN                                */
+/* -------------------------------------------------------------------------- */
+
+interface HomeScreenProps {
+  progress: SavedProgress;
+  removeAdsPrice: string;
+  iapBusy: boolean;
+  entryAnim?: 'from-splash' | 'from-sub';
+  aboutOpen?: boolean;
+  portfolioOpen?: boolean;
+  statusNotice?: string | null;
+  onSetAboutOpen?: (open: boolean) => void;
+  onSetPortfolioOpen?: (open: boolean) => void;
+  onPlayContinue: () => void;
+  onOpenLevels: () => void;
+  onOpenDaily: () => void;
+  onOpenChallenges: () => void;
+  onOpenCosmetics: () => void;
+  onOpenCoinStore: () => void;
+  onOpenEditor: () => void;
+  onOpenStats: () => void;
+  onOpenAchievements: () => void;
+  onOpenProfile: () => void;
+  onOpenSettings: () => void;
+  onClaimDailyLogin: () => void;
+  onPurchaseRemoveAds: () => void;
+}
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  progress,
+  removeAdsPrice,
+  iapBusy,
+  entryAnim = 'from-splash',
+  aboutOpen,
+  portfolioOpen,
+  statusNotice = null,
+  onSetAboutOpen,
+  onSetPortfolioOpen,
+  onPlayContinue,
+  onOpenLevels,
+  onOpenDaily,
+  onOpenChallenges,
+  onOpenCosmetics,
+  onOpenCoinStore,
+  onOpenEditor,
+  onOpenStats,
+  onOpenAchievements,
+  onOpenProfile,
+  onOpenSettings,
+  onClaimDailyLogin,
+  onPurchaseRemoveAds,
+}) => {
+  const [localAbout, setLocalAbout] = useState(false);
+  const [localPortfolio, setLocalPortfolio] = useState(false);
+  const showAbout = aboutOpen ?? localAbout;
+  const showPortfolio = portfolioOpen ?? localPortfolio;
+  const setShowPortfolio = (open: boolean) => {
+    setLocalPortfolio(open);
+    onSetPortfolioOpen?.(open);
+  };
+  const setShowAbout = (open: boolean) => {
+    setLocalAbout(open);
+    onSetAboutOpen?.(open);
+    if (!open) {
+      setShowPortfolio(false);
+    }
+  };
+  const [streakPulseKey, setStreakPulseKey] = useState<number>(0);
+  const prevStreakCountRef = useRef<number>(progress.loginStreakCount);
+  const t = getTranslations(progress.language);
+  const streakStatus = getLoginStreakStatus(
+    progress.loginStreakCount,
+    progress.lastLoginClaimDate
+  );
+
+  useEffect(() => {
+    if (progress.loginStreakCount > prevStreakCountRef.current) {
+      setStreakPulseKey((k) => k + 1);
+    }
+    prevStreakCountRef.current = progress.loginStreakCount;
+  }, [progress.loginStreakCount]);
+
+  useEffect(() => {
+    if (streakPulseKey === 0) return;
+    const timer = window.setTimeout(() => setStreakPulseKey(0), 1100);
+    return () => window.clearTimeout(timer);
+  }, [streakPulseKey]);
+
+  const handleAction = (fn: () => void) => {
+    sound.unlockAndSyncMusic();
+    sound.playClick();
+    fn();
+  };
+
+  return (
+    <PhoneShell>
+      <div
+        className={`flex-1 flex flex-col min-h-0 ${
+          entryAnim === 'from-sub'
+            ? 'animate-screen-enter-left'
+            : 'animate-screen-enter-up'
+        }`}
+      >
+        {/* Top Row: Profile Avatar (Left) + Coins (Right) */}
+      <div className="flex items-center justify-between px-5 pt-5 shrink-0">
+        <button
+          type="button"
+          onClick={() => handleAction(onOpenProfile)}
+          aria-label={t.profile}
+          title={t.profile}
+          className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 hover:from-violet-400 hover:to-indigo-500 text-white flex items-center justify-center shadow-[0_6px_16px_rgba(109,40,217,0.28)] transition-all cursor-pointer"
+        >
+          <User className="w-5 h-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleAction(onOpenCoinStore)}
+          aria-label={`${t.coinStoreTitle} — ${progress.coins.toLocaleString(t.localeCode)} ${t.coinsLabel}`}
+          className="h-9 pl-3 pr-2 rounded-full bg-amber-50/90 dark:bg-amber-950/40 hover:bg-amber-100/90 dark:hover:bg-amber-900/50 border border-amber-200/80 dark:border-amber-800/60 shadow-xs inline-flex items-center gap-1.5 text-sm font-mono-num font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        >
+          <Coins className="w-4 h-4 text-amber-500 shrink-0" />
+          <span>{progress.coins.toLocaleString(t.localeCode)}</span>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            {t.coinsLabel}
+          </span>
+          <span className="ml-0.5 w-4 h-4 rounded-full bg-amber-500 text-white inline-flex items-center justify-center shrink-0">
+            <Plus className="w-2.5 h-2.5 stroke-[3]" />
+          </span>
+        </button>
+      </div>
+
+      {/* Center Logo, 7-Day Streak & Menu Stack */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5">
+        <div className="min-h-full flex flex-col items-center justify-center gap-3.5 py-2">
+          <div className="flex flex-col items-center gap-1 text-center">
+            <ArrowsEmblem size="md" />
+            <h1 className="font-display text-[26px] font-bold tracking-tight text-slate-950 dark:text-white text-balance leading-tight">
+              Arrows Logic Escape
+            </h1>
+          </div>
+
+          {/* 7-Day Daily Login Streak Card */}
+          <section
+            aria-label={t.dailyStreak}
+            className="w-full rounded-2xl bg-white/95 dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_18px_rgba(91,33,182,0.06)] p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="relative inline-flex items-center justify-center w-4 h-4 shrink-0">
+                  {streakPulseKey > 0 && (
+                    <span
+                      key={`halo-${streakPulseKey}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full bg-amber-400/55 animate-streak-halo"
+                    />
+                  )}
+                  <Flame
+                    key={`flame-${streakPulseKey}`}
+                    className={`relative w-4 h-4 text-orange-500 fill-orange-500 ${
+                      streakPulseKey > 0
+                        ? 'animate-streak-flame'
+                        : streakStatus.currentStreak >= 2
+                          ? 'drop-shadow-[0_0_4px_rgba(249,115,22,0.35)]'
+                          : ''
+                    }`}
+                  />
+                </span>
+                <span className="font-display text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                  {t.dailyStreak}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-slate-300 dark:text-slate-600 text-xs"
+                >
+                  ·
+                </span>
+                <span
+                  key={`count-${streakPulseKey}`}
+                  className={`text-xs font-mono-num text-slate-500 dark:text-slate-400 truncate ${
+                    streakPulseKey > 0
+                      ? 'text-orange-600 dark:text-amber-300 font-semibold animate-progress-label-pop'
+                      : ''
+                  }`}
+                >
+                  {streakStatus.currentStreak > 0
+                    ? t.dayShort(streakStatus.currentStreak)
+                    : t.dayCycle(1)}
+                </span>
+              </div>
+
+              {streakStatus.claimedToday ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{t.claimed}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClaimDailyLogin}
+                  className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-white text-xs font-mono-num font-bold shadow-xs inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Coins className="w-3 h-3" />
+                  <span>{t.claimPlus(streakStatus.todayReward)}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 mt-2">
+              {DAILY_STREAK_REWARDS.map((reward, idx) => {
+                const dayNum = idx + 1;
+                const isClaimed = streakStatus.claimedToday
+                  ? dayNum <= streakStatus.activeCycleDay
+                  : dayNum < streakStatus.activeCycleDay;
+                const isTodayReady =
+                  !streakStatus.claimedToday &&
+                  dayNum === streakStatus.activeCycleDay;
+
+                if (isTodayReady) {
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      onClick={onClaimDailyLogin}
+                      aria-label={t.claimPlus(reward)}
+                      className="py-1.5 px-0.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-400 dark:border-amber-500 flex flex-col items-center justify-center gap-0.5 shadow-xs hover:brightness-95 transition-all cursor-pointer"
+                    >
+                      <span className="text-[10px] font-mono-num font-bold text-amber-800 dark:text-amber-300 leading-none">
+                        D{dayNum}
+                      </span>
+                      <Coins className="w-3 h-3 text-amber-500 my-0.5" />
+                      <span className="text-[10px] font-mono-num font-bold text-amber-900 dark:text-amber-200 leading-none">
+                        +{reward}
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={dayNum}
+                    className={`py-1.5 px-0.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 ${
+                      isClaimed
+                        ? 'bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60'
+                        : 'bg-slate-50/90 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`text-[10px] font-mono-num font-semibold leading-none ${
+                        isClaimed
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      D{dayNum}
+                    </span>
+                    {isClaimed ? (
+                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 my-0.5" />
+                    ) : dayNum === 7 ? (
+                      <Crown className="w-3 h-3 text-amber-400 my-0.5" />
+                    ) : (
+                      <Coins className="w-3 h-3 text-slate-300 dark:text-slate-600 my-0.5" />
+                    )}
+                    <span
+                      className={`text-[10px] font-mono-num font-semibold leading-none ${
+                        isClaimed
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : dayNum === 7
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      +{reward}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="w-full flex flex-col gap-2.5">
+            {/* Primary Play Pill */}
+            <button
+              type="button"
+              onClick={() => handleAction(onPlayContinue)}
+              className="w-full h-12 rounded-full bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 hover:brightness-105 active:scale-[0.99] text-white font-display font-bold text-lg shadow-[0_12px_26px_rgba(109,40,217,0.32)] inline-flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+            >
+              <Play className="w-5 h-5 fill-white" />
+              <span>{t.play}</span>
+            </button>
+
+            {/* Menu Pill Buttons */}
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenLevels)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Grid className="w-5 h-5 text-indigo-700 dark:text-violet-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.levels}
+              </span>
+              <span className="ml-auto text-xs font-mono-num text-slate-400 dark:text-slate-500">
+                {getCompletedLevelCount(progress)}/{TOTAL_LEVELS}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenDaily)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Calendar className="w-5 h-5 text-slate-700 dark:text-indigo-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.daily}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenChallenges)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Target className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.challengesTitle}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenCosmetics)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Palette className="w-5 h-5 text-violet-600 dark:text-violet-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.cosmeticsTitle}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenCoinStore)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-amber-50/70 dark:from-slate-900 dark:to-slate-900 hover:to-amber-100/60 dark:hover:bg-slate-800 border border-amber-200/80 dark:border-amber-800/50 shadow-[0_6px_16px_rgba(245,158,11,0.08)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Coins className="w-5 h-5 text-amber-500 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.coinStoreTitle}
+              </span>
+              <span className="ml-auto text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300">
+                ₹19+
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenEditor)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Pencil className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.editorTitle}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenStats)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="w-5 h-5 text-indigo-700 dark:text-sky-400 shrink-0 fill-current"
+              >
+                <rect x="3" y="13" width="4" height="8" rx="1" />
+                <rect x="10" y="9" width="4" height="12" rx="1" />
+                <rect x="17" y="4" width="4" height="17" rx="1" />
+              </svg>
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.statistics}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenAchievements)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
+                {t.achievements}
+              </span>
+            </button>
+
+            {!progress.adsRemoved && (
+              <button
+                type="button"
+                disabled={iapBusy}
+                onClick={() => handleAction(onPurchaseRemoveAds)}
+                className="w-full h-11 px-5 rounded-full bg-gradient-to-r from-amber-50 to-orange-50/90 dark:from-amber-950/35 dark:to-orange-950/30 hover:brightness-95 disabled:opacity-60 border border-amber-200/90 dark:border-amber-800/60 shadow-[0_6px_16px_rgba(245,158,11,0.1)] flex items-center gap-3.5 transition-all cursor-pointer"
+              >
+                <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                  {t.removeAds}
+                </span>
+                <span className="ml-auto text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                  {iapBusy ? '...' : removeAdsPrice}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom 3 Circular Utility Buttons */}
+      <div className="flex items-center justify-center gap-5 pb-7 pt-2">
+        <button
+          type="button"
+          onClick={() => handleAction(onOpenSettings)}
+          aria-label={t.settings}
+          title={t.settings}
+          className="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.08)] text-indigo-800 dark:text-violet-300 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <Settings className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAction(onOpenAchievements)}
+          aria-label={t.achievements}
+          title={t.achievements}
+          className="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.08)] text-indigo-800 dark:text-violet-300 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <Star className="w-5 h-5 fill-indigo-800 dark:fill-violet-300" />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAction(() => setShowAbout(true))}
+          aria-label={t.aboutArrows}
+          title={t.aboutArrows}
+          className="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.08)] text-indigo-800 dark:text-violet-300 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <Info className="w-5 h-5" />
+        </button>
+      </div>
+      </div>
+
+      {/* Inline About Popover inside frame */}
+      {showAbout && (
+        <div className="absolute inset-0 z-40 bg-slate-950/35 backdrop-blur-[2px] flex items-center justify-center p-6">
+          <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 p-6 shadow-2xl flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+                {t.aboutArrows}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAbout(false)}
+                aria-label={t.close}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t.aboutBody}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setShowPortfolio(true);
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-violet-50/90 dark:bg-slate-800/80 hover:bg-violet-100/80 dark:hover:bg-slate-800 border border-violet-200/80 dark:border-slate-700 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-violet-800 dark:text-violet-300">
+                  {t.developedBy}
+                </div>
+                <div className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
+                  {PORTFOLIO_DISPLAY_URL}
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAbout(false)}
+              className="mt-1 w-full py-2.5 rounded-full bg-violet-600 text-white text-sm font-semibold cursor-pointer"
+            >
+              {t.gotIt}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showPortfolio && (
+        <PortfolioPreviewBox
+          language={progress.language}
+          onClose={() => setShowPortfolio(false)}
+        />
+      )}
+
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-slate-900/95 text-white text-xs font-medium shadow-lg whitespace-nowrap"
+        >
+          {statusNotice}
+        </div>
+      )}
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                                LEVELS SCREEN                               */
+/* -------------------------------------------------------------------------- */
+
+interface LevelsScreenProps {
+  progress: SavedProgress;
+  unlockAnim?: LevelUnlockAnimation | null;
+  entryAnim?: 'default' | 'from-play';
+  onConsumeUnlockAnim?: () => void;
+  onStartLevel: (levelNum: number) => void;
+  onBack: () => void;
+}
+
+const LEVELS_PER_PAGE = 50; // 5x10 grid
+const TOTAL_PAGES = Math.ceil(TOTAL_LEVELS / LEVELS_PER_PAGE); // 40 pages (1-50 .. 1951-2000)
+
+export const LevelsScreen: React.FC<LevelsScreenProps> = ({
+  progress,
+  unlockAnim = null,
+  entryAnim = 'default',
+  onConsumeUnlockAnim,
+  onStartLevel,
+  onBack,
+}) => {
+  const t = getTranslations(progress.language);
+  const unlockedLevel = progress.unlockedLevel;
+  const currentUnlockedPage = Math.min(
+    TOTAL_PAGES,
+    Math.max(1, Math.ceil(unlockedLevel / LEVELS_PER_PAGE))
+  );
+  const [page, setPage] = useState<number>(currentUnlockedPage);
+  const [launchingLevel, setLaunchingLevel] = useState<number | null>(null);
+  const launchTimerRef = useRef<number | null>(null);
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  useEffect(() => {
+    return () => {
+      if (launchTimerRef.current !== null) {
+        window.clearTimeout(launchTimerRef.current);
+      }
+    };
+  }, []);
+
+  const [activeUnlock] = useState<LevelUnlockAnimation | null>(() =>
+    unlockAnim && unlockAnim.toLevel > unlockAnim.fromLevel ? unlockAnim : null
+  );
+  const [animPhase, setAnimPhase] = useState<'idle' | 'pre' | 'filling' | 'unlocked'>(() =>
+    activeUnlock && !prefersReducedMotion ? 'pre' : 'idle'
+  );
+  const consumedRef = useRef(false);
+
+  const consumeOnce = () => {
+    if (!consumedRef.current && activeUnlock) {
+      consumedRef.current = true;
+      onConsumeUnlockAnim?.();
+    }
+  };
+
+  useEffect(() => {
+    if (!activeUnlock) return;
+    if (prefersReducedMotion) {
+      consumeOnce();
+      return;
+    }
+
+    const t1 = window.setTimeout(() => {
+      setAnimPhase('filling');
+    }, 150);
+
+    const t2 = window.setTimeout(() => {
+      setAnimPhase('unlocked');
+      sound.playSparkle(2);
+    }, 640);
+
+    const t3 = window.setTimeout(() => {
+      setAnimPhase('idle');
+      consumeOnce();
+    }, 1320);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUnlock, prefersReducedMotion]);
+
+  const handleLaunchLevel = (lvl: number) => {
+    if (launchingLevel !== null) return;
+    consumeOnce();
+    sound.unlockAndSyncMusic();
+    sound.playClick();
+    if (prefersReducedMotion) {
+      onStartLevel(lvl);
+      return;
+    }
+    setLaunchingLevel(lvl);
+    launchTimerRef.current = window.setTimeout(() => {
+      launchTimerRef.current = null;
+      onStartLevel(lvl);
+    }, 250);
+  };
+
+  const pageStart = (page - 1) * LEVELS_PER_PAGE + 1;
+  const pageEnd = Math.min(TOTAL_LEVELS, pageStart + LEVELS_PER_PAGE - 1);
+  const pageLevels = Array.from(
+    { length: pageEnd - pageStart + 1 },
+    (_, i) => pageStart + i
+  );
+
+  const pageClearedActual = pageLevels.filter(
+    (lvl) => (progress.starsByLevel[lvl] ?? 0) > 0
+  ).length;
+  const newlyClearedOnPage = activeUnlock
+    ? pageLevels.filter(
+        (lvl) => lvl >= activeUnlock.fromLevel && lvl < activeUnlock.toLevel
+      ).length
+    : 0;
+  const isAnimatingThisPage = Boolean(
+    activeUnlock && animPhase !== 'idle' && page === currentUnlockedPage
+  );
+  const displayedPageCleared =
+    isAnimatingThisPage && animPhase === 'pre'
+      ? Math.max(0, pageClearedActual - newlyClearedOnPage)
+      : pageClearedActual;
+  const pageProgressRatio =
+    pageLevels.length > 0 ? displayedPageCleared / pageLevels.length : 0;
+  const pageProgressPct = Math.round(pageProgressRatio * 100);
+
+  return (
+    <PhoneShell>
+      <div
+        className={`flex-1 flex flex-col min-h-0 ${
+          launchingLevel !== null
+            ? 'animate-levels-exit pointer-events-none'
+            : entryAnim === 'from-play'
+              ? 'animate-levels-return'
+              : 'animate-screen-enter-right'
+        }`}
+      >
+        <SubHeader
+          title={t.levels}
+          onBack={() => {
+            consumeOnce();
+            onBack();
+          }}
+          rightSlot={
+            page !== currentUnlockedPage ? (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setPage(currentUnlockedPage);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-slate-800 hover:bg-violet-100 dark:hover:bg-slate-700 text-violet-700 dark:text-violet-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {t.current}
+              </button>
+            ) : null
+          }
+        />
+
+        <div className="flex-1 px-4 pb-5 pt-0.5 flex flex-col justify-between min-h-0">
+        {/* Page Progress Fill Header */}
+        <div className="pb-2 shrink-0">
+          <div className="flex items-center justify-between text-xs mb-1">
+            <span className="font-medium text-slate-600 dark:text-slate-300">
+              {t.pageProgress(page)}
+            </span>
+            <span
+              className={`font-mono-num transition-colors duration-200 ${
+                isAnimatingThisPage && animPhase === 'unlocked'
+                  ? 'text-emerald-600 dark:text-emerald-400 font-bold animate-progress-label-pop'
+                  : 'text-slate-500 dark:text-slate-400 font-semibold'
+              }`}
+            >
+              {displayedPageCleared}/{pageLevels.length} · {pageProgressPct}%
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label={`Page ${page} level completion progress`}
+            aria-valuemin={0}
+            aria-valuemax={pageLevels.length}
+            aria-valuenow={displayedPageCleared}
+            className={`relative h-2 rounded-full bg-violet-100/80 dark:bg-slate-800 border overflow-hidden transition-colors duration-300 ${
+              isAnimatingThisPage && animPhase === 'unlocked'
+                ? 'border-emerald-400/80 dark:border-emerald-500/70 animate-progress-celebrate'
+                : 'border-violet-200/70 dark:border-slate-700/80'
+            }`}
+          >
+            <div
+              className="h-full w-full origin-left bg-gradient-to-r from-violet-600 via-indigo-500 to-emerald-500 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              style={{ transform: `scaleX(${pageProgressRatio})` }}
+            />
+            {isAnimatingThisPage &&
+              (animPhase === 'filling' || animPhase === 'unlocked') && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/85 to-transparent animate-progress-shimmer"
+                />
+              )}
+          </div>
+        </div>
+
+        {/* 5x10 Grid of 50 Levels across unified 1-2000 campaign */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-0.5 py-0.5">
+          <div className="grid grid-cols-5 gap-1.5">
+            {pageLevels.map((lvl) => {
+              const unlocked = lvl <= unlockedLevel;
+              const stars = progress.starsByLevel[lvl] ?? 0;
+              const isCurrent = lvl === unlockedLevel;
+
+              const isNewlyClearedTile = Boolean(
+                activeUnlock &&
+                  animPhase !== 'idle' &&
+                  lvl >= activeUnlock.fromLevel &&
+                  lvl < activeUnlock.toLevel
+              );
+              const isNewlyUnlockedTile = Boolean(
+                activeUnlock &&
+                  animPhase !== 'idle' &&
+                  lvl === activeUnlock.toLevel
+              );
+
+              const showAsLockedPre =
+                isNewlyUnlockedTile && animPhase === 'pre';
+              const showAsFilling =
+                isNewlyUnlockedTile && animPhase === 'filling';
+              const showAsUnlockedPop =
+                isNewlyUnlockedTile && animPhase === 'unlocked';
+
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  disabled={!unlocked || launchingLevel !== null}
+                  onClick={() => handleLaunchLevel(lvl)}
+                  className={`relative h-[46px] rounded-xl flex flex-col items-center justify-center transition-all ${
+                    launchingLevel === lvl
+                      ? 'bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-[0_10px_22px_rgba(109,40,217,0.45)] animate-level-tile-launch z-10'
+                      : showAsLockedPre || showAsFilling
+                        ? 'bg-slate-100/90 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800/60 text-white cursor-pointer'
+                        : showAsUnlockedPop
+                          ? 'bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-[0_6px_16px_rgba(109,40,217,0.36)] cursor-pointer animate-level-unlock-pop'
+                          : isCurrent
+                            ? 'bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-[0_6px_14px_rgba(109,40,217,0.28)] cursor-pointer'
+                            : unlocked
+                              ? 'bg-white dark:bg-slate-900 border border-violet-100/90 dark:border-slate-800 text-slate-900 dark:text-white shadow-[0_3px_10px_rgba(91,33,182,0.06)] hover:border-violet-300 cursor-pointer'
+                              : 'bg-slate-100/90 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800/60 text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                  }`}
+                >
+                  {/* Internal progress fill / sweep layers clipped to rounded tile */}
+                  {(isNewlyClearedTile || showAsFilling) && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden"
+                    >
+                      {isNewlyClearedTile &&
+                        (animPhase === 'filling' || animPhase === 'unlocked') && (
+                          <span className="absolute inset-0 origin-left bg-gradient-to-r from-emerald-400/35 via-violet-400/30 to-indigo-400/20 animate-level-tile-sweep" />
+                        )}
+                      {showAsFilling && (
+                        <>
+                          <span className="absolute inset-0 origin-left bg-gradient-to-br from-violet-500 to-indigo-600 animate-level-tile-fill" />
+                          <span className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent animate-progress-shimmer" />
+                        </>
+                      )}
+                    </span>
+                  )}
+
+                  {/* Expanding unlock halo ring outside overflow-hidden clip */}
+                  {showAsUnlockedPop && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-xl border-2 border-violet-400 dark:border-violet-300 animate-level-unlock-ring"
+                    />
+                  )}
+
+                  {showAsLockedPre ? (
+                    <Lock className="relative z-10 w-4 h-4 text-slate-400/80 dark:text-slate-600" />
+                  ) : showAsFilling ? (
+                    <>
+                      <Lock
+                        aria-hidden="true"
+                        className="pointer-events-none absolute z-10 w-4 h-4 text-slate-400 dark:text-slate-500 animate-lock-release"
+                      />
+                      <span
+                        className={`relative z-10 font-mono-num font-bold leading-none text-white transition-opacity duration-300 ${
+                          lvl >= 1000 ? 'text-xs' : 'text-sm'
+                        }`}
+                      >
+                        {lvl}
+                      </span>
+                      <span className="relative z-10 flex items-center gap-0.5 mt-1">
+                        {[1, 2, 3].map((sIdx) => (
+                          <Star
+                            key={sIdx}
+                            className="w-2.5 h-2.5 text-violet-200/70 fill-violet-200/45"
+                          />
+                        ))}
+                      </span>
+                    </>
+                  ) : unlocked ? (
+                    <>
+                      <span
+                        className={`relative z-10 font-mono-num font-bold leading-none ${
+                          lvl >= 1000 ? 'text-xs' : 'text-sm'
+                        }`}
+                      >
+                        {lvl}
+                      </span>
+                      <span className="relative z-10 flex items-center gap-0.5 mt-1">
+                        {[1, 2, 3].map((sIdx) => (
+                          <Star
+                            key={sIdx}
+                            className={`w-2.5 h-2.5 ${
+                              sIdx <= stars
+                                ? `text-amber-400 fill-amber-400 ${
+                                    isNewlyClearedTile &&
+                                    (animPhase === 'filling' ||
+                                      animPhase === 'unlocked')
+                                      ? 'animate-progress-label-pop'
+                                      : ''
+                                  }`
+                                : isCurrent
+                                  ? 'text-violet-300/60 fill-violet-300/40'
+                                  : 'text-slate-200 dark:text-slate-700 fill-slate-200 dark:fill-slate-700'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                    </>
+                  ) : (
+                    <Lock className="w-4 h-4 text-slate-400/80 dark:text-slate-600" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Prev/Next Pager across 40 Pages */}
+        <div className="flex items-center justify-between gap-2 pt-2.5 shrink-0">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => {
+              sound.playClick();
+              setPage((p) => Math.max(1, p - 1));
+            }}
+            aria-label="Previous 50 levels"
+            className={`h-10 px-3 rounded-xl border inline-flex items-center gap-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              page > 1
+                ? 'bg-white dark:bg-slate-900 border-violet-100 dark:border-slate-800 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-slate-800 cursor-pointer'
+                : 'bg-slate-50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/50 text-slate-300 dark:text-slate-700 cursor-not-allowed'
+            }`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>{t.prev}</span>
+          </button>
+
+          <div className="flex flex-col items-center text-center min-w-0">
+            <span className="font-display text-sm font-bold text-slate-900 dark:text-white font-mono-num">
+              {pageStart}–{pageEnd}
+            </span>
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+              {t.pageOf(page, TOTAL_PAGES)}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={page >= TOTAL_PAGES}
+            onClick={() => {
+              sound.playClick();
+              setPage((p) => Math.min(TOTAL_PAGES, p + 1));
+            }}
+            aria-label={t.next}
+            className={`h-10 px-3 rounded-xl border inline-flex items-center gap-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              page < TOTAL_PAGES
+                ? 'bg-white dark:bg-slate-900 border-violet-100 dark:border-slate-800 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-slate-800 cursor-pointer'
+                : 'bg-slate-50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/50 text-slate-300 dark:text-slate-700 cursor-not-allowed'
+            }`}
+          >
+            <span>{t.next}</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                           DAILY CHALLENGE SCREEN                           */
+/* -------------------------------------------------------------------------- */
+
+interface DailyChallengeScreenProps {
+  progress: SavedProgress;
+  onPlayDaily: (dateKey: string) => void;
+  onBack: () => void;
+}
+
+export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
+  progress,
+  onPlayDaily,
+  onBack,
+}) => {
+  const [showTip, setShowTip] = useState(false);
+  const t = getTranslations(progress.language);
+  const [todayKey, setTodayKey] = useState(() => getTodayDateKey());
+  const todayParsed = useMemo(() => parseDateKey(todayKey), [todayKey]);
+
+  const [viewYear, setViewYear] = useState<number>(todayParsed.year);
+  const [viewMonth, setViewMonth] = useState<number>(todayParsed.month);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+
+  // Automatically refresh if date changes at midnight while app is open
+  useEffect(() => {
+    const syncDate = () => {
+      const latest = getTodayDateKey();
+      setTodayKey((prev) => {
+        if (prev !== latest) {
+          const nextParsed = parseDateKey(latest);
+          setViewYear(nextParsed.year);
+          setViewMonth(nextParsed.month);
+          setSelectedDateKey(latest);
+        }
+        return latest;
+      });
+    };
+    const interval = window.setInterval(syncDate, 60_000);
+    document.addEventListener('visibilitychange', syncDate);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncDate);
+    };
+  }, []);
+
+  const completedSet = useMemo(
+    () => new Set(progress.dailyCompletedDates),
+    [progress.dailyCompletedDates]
+  );
+
+  const selectedDayNum = useMemo(
+    () => getDailyDayNumber(selectedDateKey),
+    [selectedDateKey]
+  );
+  const selectedDiff = useMemo(
+    () => getDifficultyForNumber(selectedDayNum),
+    [selectedDayNum]
+  );
+  const selectedDone = completedSet.has(selectedDateKey);
+  const isSelectedToday = selectedDateKey === todayKey;
+
+  const streak = useMemo(
+    () => getDailyStreak(progress.dailyCompletedDates, todayKey),
+    [progress.dailyCompletedDates, todayKey]
+  );
+
+  const daysInViewMonth = useMemo(
+    () => getDaysInMonth(viewYear, viewMonth),
+    [viewYear, viewMonth]
+  );
+  const firstWeekday = useMemo(
+    () => getFirstWeekdayOfMonth(viewYear, viewMonth),
+    [viewYear, viewMonth]
+  );
+
+  const isViewingCurrentMonth =
+    viewYear === todayParsed.year && viewMonth === todayParsed.month;
+  const canGoNextMonth =
+    viewYear < todayParsed.year ||
+    (viewYear === todayParsed.year && viewMonth < todayParsed.month);
+
+  const monthTitle = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat(t.localeCode, {
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date(viewYear, viewMonth - 1, 1));
+    } catch {
+      return `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
+    }
+  }, [t.localeCode, viewMonth, viewYear]);
+
+  const selectedDateLabel = useMemo(() => {
+    const parsed = parseDateKey(selectedDateKey);
+    try {
+      return new Intl.DateTimeFormat(t.localeCode, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(parsed.year, parsed.month - 1, parsed.day));
+    } catch {
+      return selectedDateKey;
+    }
+  }, [selectedDateKey, t.localeCode]);
+
+  const weekdayHeaders = useMemo(() => {
+    try {
+      const fmt = new Intl.DateTimeFormat(t.localeCode, { weekday: 'narrow' });
+      // 2026-11-01 is Sunday
+      return Array.from({ length: 7 }, (_, i) =>
+        fmt.format(new Date(2026, 10, 1 + i))
+      );
+    } catch {
+      return ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    }
+  }, [t.localeCode]);
+
+  const monthStats = useMemo(() => {
+    let available = 0;
+    let done = 0;
+    for (let d = 1; d <= daysInViewMonth; d++) {
+      const key = formatDateKey(viewYear, viewMonth, d);
+      if (key <= todayKey) {
+        available += 1;
+        if (completedSet.has(key)) done += 1;
+      }
+    }
+    return { available, done };
+  }, [completedSet, daysInViewMonth, todayKey, viewMonth, viewYear]);
+
+  const shiftMonth = (delta: number) => {
+    sound.playClick();
+    let nextMonth = viewMonth + delta;
+    let nextYear = viewYear;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    if (
+      nextYear > todayParsed.year ||
+      (nextYear === todayParsed.year && nextMonth > todayParsed.month)
+    ) {
+      return;
+    }
+    setViewYear(nextYear);
+    setViewMonth(nextMonth);
+  };
+
+  return (
+    <PhoneShell>
+      <SubHeader
+        title={t.daily}
+        onBack={onBack}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setShowTip((v) => !v);
+            }}
+            aria-label={t.daily}
+            className="w-9 h-9 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+          >
+            <Lightbulb className="w-4 h-4" />
+          </button>
+        }
+      />
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 flex flex-col gap-3.5">
+        {showTip && (
+          <div className="w-full px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
+            {t.dailyTip}
+          </div>
+        )}
+
+        {/* Selected Day Auto-Generated Challenge Card */}
+        <div className="w-full p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_18px_rgba(91,33,182,0.06)] flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-display font-bold text-slate-950 dark:text-white">
+                  <span className="truncate">{selectedDateLabel}</span>
+                  {isSelectedToday && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                        ·
+                      </span>
+                      <span className="text-xs font-semibold text-violet-600 dark:text-violet-400 whitespace-nowrap">
+                        {t.todayTag}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {t.difficulty[selectedDiff.tier]}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{t.dailyAutoNote}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 text-xs font-mono-num font-bold shrink-0">
+              {selectedDone ? (
+                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  <Check className="w-4 h-4" />
+                  <span>{t.claimed}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  <Gift className="w-4 h-4" />
+                  <span>+50</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.unlockAndSyncMusic();
+              sound.playClick();
+              onPlayDaily(selectedDateKey);
+            }}
+            className="w-full h-12 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-105 text-white font-display font-bold text-base shadow-[0_10px_22px_rgba(109,40,217,0.28)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <span>{selectedDone ? t.replayChallenge : t.playChallenge}</span>
+            <Play className="w-4 h-4 fill-white" />
+          </button>
+        </div>
+
+        {/* Monthly Auto-Generated Daily Challenges Calendar */}
+        <section
+          aria-label={monthTitle}
+          className="w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_18px_rgba(91,33,182,0.05)] flex flex-col gap-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label={t.prevMonth}
+              className="w-10 h-10 rounded-xl border border-violet-100 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <div className="text-center min-w-0">
+              <div className="font-display text-sm font-bold text-slate-950 dark:text-white truncate">
+                {monthTitle}
+              </div>
+              <div className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                {t.dailyMonthProgress(monthStats.done, monthStats.available)}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={!canGoNextMonth}
+              onClick={() => shiftMonth(1)}
+              aria-label={t.nextMonth}
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                canGoNextMonth
+                  ? 'border-violet-100 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer'
+                  : 'border-slate-100 dark:border-slate-800/60 text-slate-300 dark:text-slate-700 cursor-not-allowed'
+              }`}
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {weekdayHeaders.map((w, idx) => (
+              <div
+                key={idx}
+                className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 py-1"
+              >
+                {w}
+              </div>
+            ))}
+
+            {Array.from({ length: firstWeekday }).map((_, idx) => (
+              <div key={`blank-${idx}`} className="h-10" />
+            ))}
+
+            {Array.from({ length: daysInViewMonth }, (_, i) => i + 1).map(
+              (day) => {
+                const dateKey = formatDateKey(viewYear, viewMonth, day);
+                const isFuture = dateKey > todayKey;
+                const isToday = dateKey === todayKey;
+                const isDone = completedSet.has(dateKey);
+                const isSelected = dateKey === selectedDateKey;
+
+                return (
+                  <button
+                    key={dateKey}
+                    type="button"
+                    disabled={isFuture}
+                    onClick={() => {
+                      sound.playClick();
+                      setSelectedDateKey(dateKey);
+                    }}
+                    aria-label={`${dateKey}${isDone ? ` ${t.claimed}` : ''}`}
+                    className={`relative h-10 rounded-xl font-mono-num text-xs font-bold flex items-center justify-center transition-all ${
+                      isFuture
+                        ? 'text-slate-300 dark:text-slate-700 bg-slate-50/70 dark:bg-slate-900/40 cursor-not-allowed'
+                        : isSelected
+                          ? 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-[0_4px_12px_rgba(109,40,217,0.3)] cursor-pointer'
+                          : isDone
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 text-emerald-700 dark:text-emerald-300 hover:brightness-95 cursor-pointer'
+                            : isToday
+                              ? 'bg-violet-50 dark:bg-violet-950/50 border border-violet-400 dark:border-violet-500 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer'
+                              : 'bg-white dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 hover:border-violet-300 cursor-pointer'
+                    }`}
+                  >
+                    <span>{day}</span>
+                    {isDone && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                          isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              }
+            )}
+          </div>
+
+          {!isViewingCurrentMonth && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setViewYear(todayParsed.year);
+                setViewMonth(todayParsed.month);
+                setSelectedDateKey(todayKey);
+              }}
+              className="self-center text-xs font-semibold text-violet-700 dark:text-violet-300 hover:underline cursor-pointer pt-0.5"
+            >
+              {t.todayTag}
+            </button>
+          )}
+        </section>
+
+        {/* 7-Day Streak Bar */}
+        <div className="w-full flex flex-col items-center gap-2.5 pt-1">
+          <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <Flame className="w-4 h-4 text-orange-500 fill-orange-500" />
+            <span className="font-mono-num">{t.streakCount(streak)}</span>
+          </div>
+          <div className="grid grid-cols-7 gap-2 w-full">
+            {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+              const filled = day <= Math.min(7, streak);
+              return (
+                <div
+                  key={day}
+                  className={`h-9 rounded-xl border flex items-center justify-center text-xs font-mono-num font-bold ${
+                    filled
+                      ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
+                  }`}
+                >
+                  {filled ? <Check className="w-4 h-4" /> : day}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                             STATISTICS SCREEN                              */
+/* -------------------------------------------------------------------------- */
+
+interface StatisticsScreenProps {
+  progress: SavedProgress;
+  onBack: () => void;
+}
+
+export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
+  progress,
+  onBack,
+}) => {
+  const t = getTranslations(progress.language);
+  const completedLevels = getCompletedLevelCount(progress);
+  const totalStars = getTotalStars(progress);
+  const bestMoves = getBestMovesEver(progress);
+  const streak = getDailyStreak(progress.dailyCompletedDates, getTodayDateKey());
+  const rawPct = (completedLevels / TOTAL_LEVELS) * 100;
+  const overallPctLabel =
+    completedLevels > 0 && rawPct < 1 ? rawPct.toFixed(1) : String(Math.round(rawPct));
+
+  return (
+    <PhoneShell>
+      <SubHeader title={t.statistics} onBack={onBack} />
+
+      <div className="flex-1 px-6 pb-8 flex flex-col justify-center gap-6">
+        <div className="flex justify-center">
+          <svg
+            viewBox="0 0 80 64"
+            aria-hidden="true"
+            className="w-20 h-16 drop-shadow-sm"
+          >
+            <defs>
+              <linearGradient id="statBarGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#8B5CF6" />
+                <stop offset="100%" stopColor="#4F46E5" />
+              </linearGradient>
+            </defs>
+            <rect x="6" y="38" width="12" height="22" rx="4" fill="url(#statBarGrad)" />
+            <rect x="24" y="28" width="12" height="32" rx="4" fill="url(#statBarGrad)" />
+            <rect x="42" y="18" width="12" height="42" rx="4" fill="url(#statBarGrad)" />
+            <rect x="60" y="6" width="12" height="54" rx="4" fill="url(#statBarGrad)" />
+          </svg>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center flex flex-col items-center gap-1">
+            <Star className="w-6 h-6 text-amber-400 fill-amber-400" />
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {t.levels}
+            </span>
+            <span className="font-mono-num text-xl font-bold text-slate-950 dark:text-white">
+              {completedLevels} / {TOTAL_LEVELS}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center flex flex-col items-center gap-1">
+            <Star className="w-6 h-6 text-violet-500 fill-violet-500" />
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {t.totalStars}
+            </span>
+            <span className="font-mono-num text-xl font-bold text-slate-950 dark:text-white">
+              {totalStars}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center flex flex-col items-center gap-1">
+            <RotateCcw className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {t.bestMoves}
+            </span>
+            <span className="font-mono-num text-xl font-bold text-slate-950 dark:text-white">
+              {bestMoves ?? '—'}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center flex flex-col items-center gap-1">
+            <Flame className="w-6 h-6 text-rose-500 fill-rose-500" />
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {t.dailyStreak}
+            </span>
+            <span className="font-mono-num text-xl font-bold text-slate-950 dark:text-white">
+              {t.dayShort(streak)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex items-center justify-between text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <span>{t.overallProgress}</span>
+            <span className="font-mono-num">{overallPctLabel}%</span>
+          </div>
+          <div className="h-3 rounded-full bg-violet-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full origin-left bg-gradient-to-r from-violet-600 to-indigo-500 transition-transform duration-200"
+              style={{ transform: `scaleX(${Math.min(1, completedLevels / TOTAL_LEVELS)})` }}
+            />
+          </div>
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                            ACHIEVEMENTS SCREEN                             */
+/* -------------------------------------------------------------------------- */
+
+interface AchievementsScreenProps {
+  progress: SavedProgress;
+  onBack: () => void;
+}
+
+export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
+  progress,
+  onBack,
+}) => {
+  const t = getTranslations(progress.language);
+  const totalStars = getTotalStars(progress);
+  const completedLevels = getCompletedLevelCount(progress);
+  const dailyCount = progress.dailyCompletedDates.length;
+
+  const achievements = [
+    {
+      id: 'first',
+      title: t.achFirstTitle,
+      desc: t.achFirstDesc,
+      current: Math.min(1, progress.totalCleared),
+      target: 1,
+      icon: Star,
+      color: 'text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60',
+    },
+    {
+      id: 'stars',
+      title: t.achStarsTitle,
+      desc: t.achStarsDesc,
+      current: Math.min(50, totalStars),
+      target: 50,
+      icon: Award,
+      color: 'text-rose-500 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/60',
+    },
+    {
+      id: 'perfect',
+      title: t.achPerfectTitle,
+      desc: t.achPerfectDesc,
+      current: Math.min(1, progress.perfectClears),
+      target: 1,
+      icon: Target,
+      color: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/60',
+    },
+    {
+      id: 'daily',
+      title: t.achDailyTitle,
+      desc: t.achDailyDesc,
+      current: Math.min(7, dailyCount),
+      target: 7,
+      icon: Calendar,
+      color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800/60',
+    },
+    {
+      id: 'master',
+      title: t.achMasterTitle,
+      desc: t.achMasterDesc,
+      current: Math.min(30, completedLevels),
+      target: 30,
+      icon: Trophy,
+      color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60',
+    },
+    {
+      id: 'century',
+      title: t.achCenturyTitle,
+      desc: t.achCenturyDesc,
+      current: Math.min(100, completedLevels),
+      target: 100,
+      icon: Flame,
+      color: 'text-orange-600 bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/60',
+    },
+    {
+      id: 'grandmaster',
+      title: t.achGrandTitle,
+      desc: t.achGrandDesc,
+      current: Math.min(500, completedLevels),
+      target: 500,
+      icon: Crown,
+      color: 'text-violet-600 bg-violet-50 dark:bg-violet-950/50 border-violet-200 dark:border-violet-800/60',
+    },
+    {
+      id: 'legend',
+      title: t.achLegendTitle,
+      desc: t.achLegendDesc,
+      current: Math.min(TOTAL_LEVELS, completedLevels),
+      target: TOTAL_LEVELS,
+      icon: Award,
+      color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60',
+    },
+  ];
+
+  return (
+    <PhoneShell>
+      <SubHeader title={t.achievements} onBack={onBack} />
+
+      <div className="flex flex-col items-center gap-1.5 pb-4 shrink-0">
+        <div className="relative flex items-center justify-center">
+          <Trophy className="w-12 h-12 text-amber-500 fill-amber-400" />
+        </div>
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+          {t.unlockBadges}
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 pb-6 flex flex-col gap-2.5">
+        {achievements.map((a) => {
+          const done = a.current >= a.target;
+          const Icon = a.icon;
+          const ratio = a.current / a.target;
+          return (
+            <div
+              key={a.id}
+              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_4px_14px_rgba(91,33,182,0.05)] flex items-center gap-3.5"
+            >
+              <div
+                className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 ${a.color}`}
+              >
+                <Icon className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {a.title}
+                  </span>
+                  {done ? (
+                    <span className="w-5 h-5 rounded-full bg-violet-600 text-white flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3" />
+                    </span>
+                  ) : (
+                    <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
+                      {a.current} / {a.target}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {a.desc}
+                </p>
+                {!done && (
+                  <div className="h-1.5 rounded-full bg-violet-100 dark:bg-slate-800 mt-2 overflow-hidden">
+                    <div
+                      className="h-full origin-left bg-gradient-to-r from-violet-600 to-indigo-500"
+                      style={{ transform: `scaleX(${ratio})` }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                               PROFILE SCREEN                               */
+/* -------------------------------------------------------------------------- */
+
+interface ProfileScreenProps {
+  progress: SavedProgress;
+  onUpdateName: (name: string) => void;
+  onOpenAchievements: () => void;
+  onCreateRecoveryCode: () => Promise<string>;
+  onRecoverCloudPlayer: (recoveryCode: string) => Promise<void>;
+  onDeleteCloudAccount: () => Promise<void>;
+  identityAuthEnabled: boolean;
+  cloudIdentityLinked: boolean;
+  cloudBackupLoginRequired: boolean;
+  onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
+  onGoogleSignIn: () => Promise<CloudIdentityInfo>;
+  onGoogleLink: () => Promise<CloudIdentityInfo>;
+  onSendPhoneCode: (phoneNumber: string, action: 'link' | 'sign-in') => Promise<{ verificationRequired: boolean; identity?: CloudIdentityInfo }>;
+  onConfirmPhoneCode: (code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
+  onResetProgress: () => void;
+  onBack: () => void;
+}
+
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({
+  progress,
+  onUpdateName,
+  onOpenAchievements,
+  onCreateRecoveryCode,
+  onRecoverCloudPlayer,
+  onDeleteCloudAccount,
+  identityAuthEnabled,
+  cloudIdentityLinked,
+  cloudBackupLoginRequired,
+  onLoadLinkedAuth,
+  onGoogleSignIn,
+  onGoogleLink,
+  onSendPhoneCode,
+  onConfirmPhoneCode,
+  onResetProgress,
+  onBack,
+}) => {
+  const t = getTranslations(progress.language);
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(progress.playerName);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [backupCopied, setBackupCopied] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState('');
+  const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
+  const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
+  const [authMessage, setAuthMessage] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [smsCode, setSmsCode] = useState('');
+  const [phoneCodeSent, setPhoneCodeSent] = useState(false);
+  const [phoneAuthMode, setPhoneAuthMode] = useState<'link' | 'sign-in' | null>(null);
+  const cloudText = progress.language === 'Hindi'
+    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड बैकअप चालू करने के लिए साइन इन करें। इस सेव को सुरक्षित रखने के लिए Google या फोन को इसी प्लेयर से लिंक करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
+    : progress.language === 'Gujarati'
+      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ બેકઅપ ચાલુ કરવા સાઇન ઇન કરો. આ સેવ રાખવા Google અથવા ફોનને આ પ્લેયર સાથે લિંક કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
+      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in to turn on cloud backup. Link Google or phone to this player to keep this save.', enableBackup: 'Sign in to enable cloud backup' };
+
+  useEffect(() => {
+    if (!identityAuthEnabled) return;
+    let current = true;
+    void onLoadLinkedAuth().then((identity) => {
+      if (current) setLinkedProviders(identity.providers);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [identityAuthEnabled, onLoadLinkedAuth]);
+
+  useEffect(() => {
+    if (!cloudBackupLoginRequired) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [cloudBackupLoginRequired]);
+
+  const runAuthAction = async (action: () => Promise<CloudIdentityInfo>, success: string) => {
+    sound.playClick();
+    setCloudBusy(true);
+    setAuthMessage('');
+    try {
+      const identity = await action();
+      setLinkedProviders(identity.providers);
+      setAuthMessage(success);
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'Sign-in could not be completed. Please try again.');
+    } finally { setCloudBusy(false); }
+  };
+
+  const requestPhoneCode = async (action: 'link' | 'sign-in') => {
+    sound.playClick();
+    setCloudBusy(true);
+    setAuthMessage('');
+    try {
+      const result = await onSendPhoneCode(phoneNumber, action);
+      if (result.identity) setLinkedProviders(result.identity.providers);
+      if (result.verificationRequired) {
+        setPhoneAuthMode(action);
+        setPhoneCodeSent(true);
+        setAuthMessage(`SMS code sent to ${phoneNumber.trim()}.`);
+      } else {
+        setPhoneCodeSent(false);
+        setSmsCode('');
+        setPhoneAuthMode(null);
+        setAuthMessage(action === 'link' ? 'Phone number linked to this player.' : 'Signed in. This device now uses that account’s progress.');
+      }
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'The SMS code could not be sent. Please try again.');
+    } finally { setCloudBusy(false); }
+  };
+
+  const verifyPhoneCode = async () => {
+    if (!phoneAuthMode) return;
+    sound.playClick();
+    setCloudBusy(true);
+    setAuthMessage('');
+    try {
+      const result = await onConfirmPhoneCode(smsCode, phoneAuthMode);
+      if (result.identity) setLinkedProviders(result.identity.providers);
+      setPhoneCodeSent(false);
+      setPhoneAuthMode(null);
+      setSmsCode('');
+      setAuthMessage(phoneAuthMode === 'link' ? 'Phone number linked to this player.' : 'Signed in. This device now uses that account’s progress.');
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'The SMS code could not be verified. Please try again.');
+    } finally { setCloudBusy(false); }
+  };
+
+  const totalStars = getTotalStars(progress);
+  const bestMoves = getBestMovesEver(progress);
+  const streak = getDailyStreak(progress.dailyCompletedDates, getTodayDateKey());
+  const currentHighestLevel = progress.unlockedLevel;
+
+  const saveName = () => {
+    const trimmed = draftName.trim();
+    if (trimmed) onUpdateName(trimmed.slice(0, 24));
+    setEditing(false);
+  };
+
+  const handleBackupCopy = () => {
+    sound.playClick();
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(JSON.stringify(progress)).catch(() => {});
+    }
+    setBackupCopied(true);
+    window.setTimeout(() => setBackupCopied(false), 2000);
+  };
+
+  return (
+    <PhoneShell>
+      <SubHeader title={t.profile} onBack={onBack} />
+
+      <div className="flex-1 overflow-y-auto px-6 pb-8 pt-6 flex flex-col items-center justify-start gap-4">
+        <div className="relative">
+          <div className="w-22 h-22 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_12px_28px_rgba(109,40,217,0.3)] border-4 border-violet-100 dark:border-slate-800">
+            <User className="w-11 h-11" />
+          </div>
+          <Crown className="w-7 h-7 text-amber-400 fill-amber-400 absolute -top-2 -right-1 rotate-12 drop-shadow-xs" />
+        </div>
+
+        {editing ? (
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={draftName}
+              maxLength={24}
+              onChange={(e) => setDraftName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') saveName();
+              }}
+              className="px-3 py-1.5 rounded-xl border border-violet-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+            />
+            <button
+              type="button"
+              onClick={saveName}
+              className="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              {t.save}
+            </button>
+          </div>
+        ) : (
+          <div className="text-center flex flex-col items-center gap-1.5">
+            <h3 className="font-display text-2xl font-bold text-slate-950 dark:text-white">
+              {progress.playerName}
+            </h3>
+            <span className="px-4 py-1 rounded-full bg-violet-100/80 dark:bg-slate-800 text-xs font-mono-num font-semibold text-violet-800 dark:text-violet-300">
+              {t.levelBadge(currentHighestLevel)}
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center">
+          <div className="flex flex-col items-center">
+            <Star className="w-4 h-4 text-amber-400 fill-amber-400 mb-1" />
+            <span className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
+              {totalStars}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {t.starsLabel}
+            </span>
+          </div>
+          <div className="flex flex-col items-center">
+            <RotateCcw className="w-4 h-4 text-indigo-600 dark:text-indigo-400 mb-1" />
+            <span className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
+              {bestMoves ?? '—'}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {t.bestMoves}
+            </span>
+          </div>
+          <div className="flex flex-col items-center">
+            <Flame className="w-4 h-4 text-rose-500 fill-rose-500 mb-1" />
+            <span className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
+              {streak}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {t.dayStreakLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="w-full flex flex-col gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setDraftName(progress.playerName);
+              setEditing(true);
+            }}
+            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-3">
+              <Pencil className="w-4 h-4 text-violet-600" />
+              <span>{t.editProfile}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleBackupCopy}
+            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-3">
+              <Cloud className="w-4 h-4 text-indigo-600" />
+              <span>{backupCopied ? t.backupCopied : t.cloudBackup}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>{cloudText.title}</span>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{cloudText.description}</p>
+            <div id="sign-in-methods" className="rounded-xl border border-violet-100 dark:border-slate-700 bg-violet-50/60 dark:bg-slate-950/50 p-3 flex flex-col gap-2.5">
+              {cloudBackupLoginRequired && <p role="status" className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">{cloudText.loginRequired}</p>}
+              <div>
+                <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Link Google and phone to use either on one player, or sign in with another account to keep its save separate.
+                </p>
+              </div>
+              <div id="auth-recaptcha-container" className="min-h-0" />
+              <div className="flex flex-col gap-2">
+                <button type="button" disabled={cloudBusy || !identityAuthEnabled} onClick={() => void runAuthAction(onGoogleSignIn, 'Signed in with Google. This device now uses that account’s progress.')} className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer">
+                  Sign in with Google
+                </button>
+                <button type="button" disabled={cloudBusy || !identityAuthEnabled} onClick={() => void runAuthAction(onGoogleLink, 'Google linked to this player.')} className="w-full px-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
+                  Link Google to this player
+                </button>
+              </div>
+              <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                Phone number with country code
+                <input type="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} placeholder="+919876543210" autoComplete="tel" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+              </label>
+              {!phoneCodeSent ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" disabled={cloudBusy || !identityAuthEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
+                    Link phone
+                  </button>
+                  <button type="button" disabled={cloudBusy || !identityAuthEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">
+                    Sign in by phone
+                  </button>
+                </div>
+              ) : (
+                <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void verifyPhoneCode(); }}>
+                  <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={smsCode} onChange={(event) => setSmsCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit SMS code" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                  <button type="submit" disabled={cloudBusy || smsCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
+                </form>
+              )}
+              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.map((provider) => provider === 'google.com' ? 'Google' : provider === 'phone' ? 'Phone' : provider).join(' · ')}</p>}
+              {!identityAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Add Firebase app settings and configure the server before enabling sign-in.</p>}
+              {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
+            </div>
+            {cloudIdentityLinked ? (
+              <>
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={() => {
+                    sound.playClick();
+                    setCloudBusy(true);
+                    setCloudMessage('');
+                    void onCreateRecoveryCode().then((code) => {
+                      setRecoveryCode(code);
+                      setCloudMessage(cloudText.saved);
+                    }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >{cloudText.create}</button>
+                {recoveryCode && (
+                  <div className="rounded-xl bg-indigo-50 dark:bg-slate-800 p-3 flex flex-col gap-2">
+                    <code className="text-xs font-mono text-indigo-950 dark:text-indigo-200 break-all select-all">{recoveryCode}</code>
+                    <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">{cloudText.warning}</p>
+                    <button type="button" onClick={() => void navigator.clipboard?.writeText(recoveryCode)} className="self-start text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer">{cloudText.copy}</button>
+                  </div>
+                )}
+                <form
+                  className="flex gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!recoveryInput.trim()) return;
+                    sound.playClick();
+                    setCloudBusy(true);
+                    setCloudMessage('');
+                    void onRecoverCloudPlayer(recoveryInput.trim()).then(() => {
+                      setRecoveryInput('');
+                      setCloudMessage(cloudText.restored);
+                    }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+                  }}
+                >
+                  <input value={recoveryInput} onChange={(event) => setRecoveryInput(event.target.value)} placeholder={cloudText.placeholder} autoComplete="off" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white" />
+                  <button type="submit" disabled={cloudBusy || !recoveryInput.trim()} className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer">{cloudText.recover}</button>
+                </form>
+                {cloudMessage && <p role="status" className="text-[11px] text-slate-500 dark:text-slate-400">{cloudMessage}</p>}
+                {!confirmCloudDelete ? (
+                  <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(true)} className="self-start mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 disabled:opacity-50 cursor-pointer">{cloudText.delete}</button>
+                ) : (
+                  <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3 flex flex-col gap-2">
+                    <strong className="text-xs text-rose-800 dark:text-rose-200">{cloudText.deleteTitle}</strong>
+                    <p className="text-[11px] leading-relaxed text-rose-700 dark:text-rose-300">{cloudText.deleteBody}</p>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(false)} className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 cursor-pointer">{cloudText.cancel}</button>
+                      <button type="button" disabled={cloudBusy} onClick={() => {
+                        setCloudBusy(true);
+                        void onDeleteCloudAccount().then(() => { setRecoveryCode(null); setRecoveryInput(''); setCloudMessage(cloudText.deleted); setConfirmCloudDelete(false); }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+                      }} className="px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{cloudText.confirmDelete}</button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
+                <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">{cloudText.loginRequired}</p>
+                <button type="button" onClick={() => document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="self-start px-3 py-2 rounded-lg bg-violet-600 text-[11px] font-semibold text-white cursor-pointer">{cloudText.enableBackup}</button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onOpenAchievements();
+            }}
+            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-3">
+              <Trophy className="w-4 h-4 text-amber-500" />
+              <span>{t.achievements}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setConfirmReset(true);
+              }}
+              className="w-full flex items-center justify-center px-4 py-2.5 rounded-2xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+            >
+              {t.resetProgress}
+            </button>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800">
+              <span className="text-xs font-semibold text-rose-700 dark:text-rose-200">
+                {t.eraseConfirm}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetProgress();
+                    setConfirmReset(false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {t.reset}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                              SETTINGS SCREEN                               */
+/* -------------------------------------------------------------------------- */
+
+interface SettingsScreenProps {
+  musicEnabled: boolean;
+  muted: boolean;
+  hapticIntensity: HapticIntensity;
+  theme: AppTheme;
+  language: AppLanguage;
+  cloudSync: boolean;
+  adsRemoved: boolean;
+  iapBusy: boolean;
+  entryAnim?: 'from-parent' | 'from-sub';
+  privacyOpen?: boolean;
+  statusNotice?: string | null;
+  onSetPrivacyOpen?: (open: boolean) => void;
+  onToggleMusic: () => void;
+  onToggleMute: () => void;
+  onChangeHapticIntensity: (intensity: HapticIntensity) => void;
+  onOpenTheme: () => void;
+  onOpenLanguage: () => void;
+  onOpenAbout: () => void;
+  onToggleCloudSync: () => void;
+  onRestorePurchases: () => void;
+  onOpenAdPrivacyOptions: () => void;
+  onShareApp: () => void;
+  onBack: () => void;
+}
+
+const SwitchToggle: React.FC<{
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}> = ({ checked, label, onToggle }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-label={label}
+    aria-checked={checked}
+    onClick={onToggle}
+    className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+      checked ? 'bg-violet-600' : 'bg-slate-300 dark:bg-slate-700'
+    }`}
+  >
+    <div
+      className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+        checked ? 'translate-x-5' : 'translate-x-0'
+      }`}
+    />
+  </button>
+);
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+  musicEnabled,
+  muted,
+  hapticIntensity,
+  theme,
+  language,
+  cloudSync,
+  adsRemoved,
+  iapBusy,
+  entryAnim = 'from-parent',
+  privacyOpen,
+  statusNotice = null,
+  onSetPrivacyOpen,
+  onToggleMusic,
+  onToggleMute,
+  onChangeHapticIntensity,
+  onOpenTheme,
+  onOpenLanguage,
+  onOpenAbout,
+  onToggleCloudSync,
+  onRestorePurchases,
+  onOpenAdPrivacyOptions,
+  onShareApp,
+  onBack,
+}) => {
+  const [localPrivacy, setLocalPrivacy] = useState(false);
+  const showPrivacy = privacyOpen ?? localPrivacy;
+  const setShowPrivacy = (open: boolean) => {
+    setLocalPrivacy(open);
+    onSetPrivacyOpen?.(open);
+  };
+  const t = getTranslations(language);
+  const themeLabel =
+    theme === 'light'
+      ? t.themeLight
+      : theme === 'dark'
+        ? t.themeDark
+        : t.themeSystem;
+
+  return (
+    <PhoneShell>
+      <div
+        className={`flex-1 flex flex-col min-h-0 ${
+          entryAnim === 'from-sub'
+            ? 'animate-screen-enter-left'
+            : 'animate-screen-enter-right'
+        }`}
+      >
+        <SubHeader title={t.settings} onBack={onBack} />
+
+        <div className="flex-1 overflow-y-auto px-5 pb-8 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-3">
+            <Music className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.music}
+            </span>
+          </div>
+          <SwitchToggle
+            checked={musicEnabled}
+            label={t.music}
+            onToggle={onToggleMusic}
+          />
+        </div>
+
+        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-3">
+            <Volume2 className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.soundEffects}
+            </span>
+          </div>
+          <SwitchToggle
+            checked={!muted}
+            label={t.soundEffects}
+            onToggle={onToggleMute}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <Smartphone className="w-5 h-5 text-slate-800 dark:text-violet-400 shrink-0" />
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                {t.vibration}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                {t.arrowClears}
+              </span>
+            </div>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t.vibration}
+            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 shrink-0"
+          >
+            {(['light', 'strong', 'off'] as HapticIntensity[]).map((mode) => {
+              const active = hapticIntensity === mode;
+              const label =
+                mode === 'light'
+                  ? t.vibeLight
+                  : mode === 'strong'
+                    ? t.vibeStrong
+                    : t.vibeOff;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChangeHapticIntensity(mode)}
+                  className={`h-10 px-2.5 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? mode === 'off'
+                        ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-xs'
+                        : 'bg-violet-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onOpenTheme();
+          }}
+          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Palette className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.theme}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+            <span>{themeLabel}</span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onOpenLanguage();
+          }}
+          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Globe className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.language}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+            <span>{t.languageNativeName}</span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </button>
+
+        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs mt-1">
+          <div className="flex items-center gap-3">
+            <Cloud className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.cloudSync}
+            </span>
+          </div>
+          <SwitchToggle
+            checked={cloudSync}
+            label={t.cloudSync}
+            onToggle={onToggleCloudSync}
+          />
+        </div>
+
+        {!adsRemoved && (
+          <button
+            type="button"
+            disabled={iapBusy}
+            onClick={() => {
+              sound.playClick();
+              onRestorePurchases();
+            }}
+            className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 disabled:opacity-60 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <RotateCcw className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+              <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                {t.restorePurchase}
+              </span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setShowPrivacy(true);
+          }}
+          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.privacyPolicy}
+            </span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
+        {!adsRemoved && (
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onOpenAdPrivacyOptions();
+            }}
+            className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Shield className="w-5 h-5 text-slate-800 dark:text-violet-400 shrink-0" />
+              <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                {t.adPrivacyOptions}
+              </span>
+            </div>
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0">
+              {t.adPrivacyManage}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onShareApp();
+          }}
+          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Share2 className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.shareApp}
+            </span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onOpenAbout();
+          }}
+          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Info className="w-5 h-5 text-slate-800 dark:text-violet-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t.aboutLabel}
+            </span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+        </div>
+      </div>
+
+      {showPrivacy && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="privacy-policy-title"
+          className="absolute inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-5"
+        >
+          <div className="w-full max-h-[82%] rounded-3xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 p-5 shadow-2xl flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3
+                  id="privacy-policy-title"
+                  className="font-display text-lg font-bold text-slate-950 dark:text-white"
+                >
+                  {t.privacyPolicy}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t.privacyUpdated}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrivacy(false)}
+                aria-label={t.close}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p>{t.privacySummary}</p>
+              <div>
+                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
+                  {t.privacySectionDataTitle}
+                </h4>
+                <p>{t.privacySectionDataBody}</p>
+              </div>
+              <div>
+                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
+                  {t.privacySectionAccountTitle}
+                </h4>
+                <p>{t.privacySectionAccountBody}</p>
+              </div>
+              <div>
+                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
+                  {t.privacySectionAdsTitle}
+                </h4>
+                <p>{t.privacySectionAdsBody}</p>
+              </div>
+              <div>
+                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
+                  {t.privacySectionBillingTitle}
+                </h4>
+                <p>{t.privacySectionBillingBody}</p>
+              </div>
+
+              {PRIVACY_POLICY_URL && (
+                <a
+                  href={PRIVACY_POLICY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold hover:underline"
+                >
+                  <span>{t.privacyExternalLink}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPrivacy(false)}
+              className="w-full h-11 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shrink-0 cursor-pointer"
+            >
+              {t.gotIt}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-slate-900/95 text-white text-xs font-medium shadow-lg whitespace-nowrap"
+        >
+          {statusNotice}
+        </div>
+      )}
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                            THEME SETTINGS SCREEN                           */
+/* -------------------------------------------------------------------------- */
+
+interface ThemeSettingsScreenProps {
+  theme: AppTheme;
+  language: AppLanguage;
+  onSelectTheme: (theme: AppTheme) => void;
+  onBack: () => void;
+}
+
+export const ThemeSettingsScreen: React.FC<ThemeSettingsScreenProps> = ({
+  theme,
+  language,
+  onSelectTheme,
+  onBack,
+}) => {
+  const t = getTranslations(language);
+
+  const options: Array<{
+    id: AppTheme;
+    label: string;
+    desc: string;
+    icon: React.ReactNode;
+    previewBg: string;
+  }> = [
+    {
+      id: 'light',
+      label: t.themeLight,
+      desc: t.themeLightDesc,
+      icon: <Sun className="w-5 h-5 text-amber-500" />,
+      previewBg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60',
+    },
+    {
+      id: 'dark',
+      label: t.themeDark,
+      desc: t.themeDarkDesc,
+      icon: <Moon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+      previewBg: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60',
+    },
+    {
+      id: 'system',
+      label: t.themeSystem,
+      desc: t.themeSystemDesc,
+      icon: <Monitor className="w-5 h-5 text-violet-600 dark:text-violet-400" />,
+      previewBg: 'bg-violet-50 dark:bg-violet-950/40 border-violet-200 dark:border-violet-800/60',
+    },
+  ];
+
+  return (
+    <PhoneShell>
+      <div className="flex-1 flex flex-col min-h-0 animate-screen-enter-right">
+        <SubHeader title={t.theme} onBack={onBack} />
+
+        <div className="flex-1 px-5 pb-7 pt-2 flex flex-col justify-between gap-4 min-h-0">
+          <div className="flex flex-col gap-3">
+            {options.map((opt) => {
+              const selected = theme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    sound.playClick();
+                    onSelectTheme(opt.id);
+                  }}
+                  className={`w-full p-4 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-violet-50/90 dark:bg-slate-800/90 border-violet-500 dark:border-violet-400 shadow-[0_8px_20px_rgba(109,40,217,0.12)]'
+                      : 'bg-white dark:bg-slate-900 hover:bg-violet-50/40 dark:hover:bg-slate-800/70 border-violet-100 dark:border-slate-800 shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div
+                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.previewBg}`}
+                    >
+                      {opt.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-display font-bold text-base text-slate-950 dark:text-white leading-tight">
+                        {opt.label}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {opt.desc}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      selected
+                        ? 'bg-violet-600 text-white'
+                        : 'border-2 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onBack();
+            }}
+            className="w-full h-11 rounded-full bg-white dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.back}</span>
+          </button>
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                          LANGUAGE SETTINGS SCREEN                          */
+/* -------------------------------------------------------------------------- */
+
+interface LanguageSettingsScreenProps {
+  language: AppLanguage;
+  onSelectLanguage: (language: AppLanguage) => void;
+  onBack: () => void;
+}
+
+export const LanguageSettingsScreen: React.FC<LanguageSettingsScreenProps> = ({
+  language,
+  onSelectLanguage,
+  onBack,
+}) => {
+  const t = getTranslations(language);
+
+  const options: Array<{
+    id: AppLanguage;
+    nativeName: string;
+    englishName: string;
+    badge: string;
+  }> = [
+    {
+      id: 'English',
+      nativeName: 'English',
+      englishName: 'English',
+      badge: 'EN',
+    },
+    {
+      id: 'Hindi',
+      nativeName: 'हिन्दी',
+      englishName: 'Hindi',
+      badge: 'हि',
+    },
+    {
+      id: 'Gujarati',
+      nativeName: 'ગુજરાતી',
+      englishName: 'Gujarati',
+      badge: 'ગુ',
+    },
+  ];
+
+  return (
+    <PhoneShell>
+      <div className="flex-1 flex flex-col min-h-0 animate-screen-enter-right">
+        <SubHeader title={t.language} onBack={onBack} />
+
+        <div className="flex-1 px-5 pb-7 pt-2 flex flex-col justify-between gap-4 min-h-0">
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400 px-1">
+              {t.languageHint}
+            </p>
+            {options.map((opt) => {
+              const selected = language === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    sound.playClick();
+                    onSelectLanguage(opt.id);
+                  }}
+                  className={`w-full p-4 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-violet-50/90 dark:bg-slate-800/90 border-violet-500 dark:border-violet-400 shadow-[0_8px_20px_rgba(109,40,217,0.12)]'
+                      : 'bg-white dark:bg-slate-900 hover:bg-violet-50/40 dark:hover:bg-slate-800/70 border-violet-100 dark:border-slate-800 shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-violet-50 dark:bg-violet-950/50 border border-violet-200 dark:border-violet-800/60 flex items-center justify-center font-display font-bold text-sm text-violet-700 dark:text-violet-300 shrink-0">
+                      {opt.badge}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-display font-bold text-base text-slate-950 dark:text-white leading-tight">
+                        {opt.nativeName}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {opt.englishName}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      selected
+                        ? 'bg-violet-600 text-white'
+                        : 'border-2 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onBack();
+            }}
+            className="w-full h-11 rounded-full bg-white dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.back}</span>
+          </button>
+        </div>
+      </div>
+    </PhoneShell>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/*                            ABOUT SETTINGS SCREEN                           */
+/* -------------------------------------------------------------------------- */
+
+interface AboutSettingsScreenProps {
+  language: AppLanguage;
+  portfolioOpen?: boolean;
+  onSetPortfolioOpen?: (open: boolean) => void;
+  onBack: () => void;
+}
+
+export const AboutSettingsScreen: React.FC<AboutSettingsScreenProps> = ({
+  language,
+  portfolioOpen,
+  onSetPortfolioOpen,
+  onBack,
+}) => {
+  const [localPortfolio, setLocalPortfolio] = useState(false);
+  const showPortfolio = portfolioOpen ?? localPortfolio;
+  const setShowPortfolio = (open: boolean) => {
+    setLocalPortfolio(open);
+    onSetPortfolioOpen?.(open);
+  };
+  const t = getTranslations(language);
+
+  return (
+    <PhoneShell>
+      <div className="flex-1 flex flex-col min-h-0 animate-screen-enter-right">
+        <SubHeader title={t.aboutLabel} onBack={onBack} />
+
+        <div className="flex-1 overflow-y-auto px-5 pb-7 pt-1 flex flex-col justify-between gap-4 min-h-0">
+          <div className="flex flex-col gap-3">
+            {/* App Emblem & Title Box */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5">
+              <div className="w-14 h-14 rounded-2xl bg-violet-50 dark:bg-slate-800 border border-violet-100 dark:border-slate-700 flex items-center justify-center shrink-0">
+                <img
+                  src="/assets/arrows/app-icon.png"
+                  alt="Arrows Logic Escape"
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 object-contain dark:invert dark:brightness-110"
+                />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-bold text-slate-950 dark:text-white leading-tight">
+                  Arrows Logic Escape
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t.subtitle}
+                </p>
+              </div>
+            </div>
+
+            {/* App Description Box */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs flex flex-col gap-2">
+              <div className="flex items-center gap-2 text-xs font-display font-bold text-violet-700 dark:text-violet-300 uppercase tracking-wide">
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.aboutHowItWorks}</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t.aboutBody}
+              </p>
+            </div>
+
+            {/* Highlights Boxes */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-violet-50/80 dark:bg-slate-900 border border-violet-100 dark:border-slate-800 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 text-violet-700 dark:text-violet-300">
+                  <Grid className="w-4 h-4 shrink-0" />
+                  <span className="font-mono-num text-sm font-bold">
+                    {TOTAL_LEVELS.toLocaleString()}
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  {t.levels}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-indigo-50/80 dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300">
+                  <Calendar className="w-4 h-4 shrink-0" />
+                  <span className="font-mono-num text-sm font-bold">365</span>
+                </div>
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  {t.daily}
+                </span>
+              </div>
+            </div>
+
+            {/* Developer Credit Box */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setShowPortfolio(true);
+              }}
+              className="w-full p-4 rounded-2xl bg-violet-50/90 dark:bg-slate-900 hover:bg-violet-100/70 dark:hover:bg-slate-800 border border-violet-200 dark:border-slate-700 shadow-xs flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-display font-bold text-violet-800 dark:text-violet-300">
+                  {t.developedBy}
+                </div>
+                <div className="text-xs font-mono-num text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  {PORTFOLIO_DISPLAY_URL}
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onBack();
+            }}
+            className="w-full h-11 rounded-full bg-white dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.back}</span>
+          </button>
+        </div>
+      </div>
+
+      {showPortfolio && (
+        <PortfolioPreviewBox
+          language={language}
+          onClose={() => setShowPortfolio(false)}
+        />
+      )}
+    </PhoneShell>
+  );
+};

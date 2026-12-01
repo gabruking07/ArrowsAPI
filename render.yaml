@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: arrows-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: PLAYER_TOKEN_PEPPER
+        sync: false
+      - key: CONFIG_ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_SERVICE_SECRET
+        sync: false
+      - key: GOOGLE_PLAY_PACKAGE_NAME
+        value: com.arrows.puzzle
+      - key: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://admin.kenoratech.com

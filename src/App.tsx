@@ -44,23 +44,20 @@ import {
   cacheVerifiedRemoveAds,
   cloudApiConfigured,
   deleteCloudAccount,
+  getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
   initializeCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
+  requestCloudPhoneOtp,
   recoverCloudPlayer,
   verifyCloudEmailOtp,
+  verifyCloudPhoneOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
   type CloudSyncResult,
 } from './game/cloud';
-import {
-  confirmFirebasePhoneCode,
-  clearFirebaseIdentitySession,
-  firebaseIdentityConfigured,
-  sendFirebasePhoneCode,
-} from './game/firebaseIdentity';
 import {
   ARROW_COLOR_COSMETICS,
   BOARD_STYLE_COSMETICS,
@@ -546,29 +543,25 @@ export default function App() {
     const guestProgress = cloudProgressRef.current;
     if (action === 'link') await prepareCloudIdentityAction();
     else pendingPhoneSignInProgressRef.current = guestProgress;
-    const result = await sendFirebasePhoneCode(phoneNumber, action);
-    if (result.session) {
-      applyCloudSession(result.session, guestProgress);
-      pendingPhoneSignInProgressRef.current = null;
-    }
-    if (action === 'link' && result.identity) {
-      storeCloudIdentityLinked(true);
-      setProgress((current) => ({ ...current, cloudSync: true }));
-    }
-    return { verificationRequired: result.verificationRequired, identity: result.identity };
+    await requestCloudPhoneOtp(phoneNumber, action);
+    return { verificationRequired: true };
   }, [applyCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
 
-  const handlePhoneCodeConfirm = useCallback(async (code: string, action: 'link' | 'sign-in') => {
-    const result = await confirmFirebasePhoneCode(code, action);
-    if (result.session) {
-      applyCloudSession(result.session, pendingPhoneSignInProgressRef.current ?? cloudProgressRef.current);
+  const handlePhoneCodeConfirm = useCallback(async (phoneNumber: string, code: string, action: 'link' | 'sign-in') => {
+    const result = await verifyCloudPhoneOtp(phoneNumber, code, action);
+    if (action === 'sign-in') {
+      const session = result as CloudIdentitySession;
+      applyCloudSession(session, pendingPhoneSignInProgressRef.current ?? cloudProgressRef.current);
       pendingPhoneSignInProgressRef.current = null;
+      return { identity: { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber } };
     }
-    if (action === 'link' && result.identity) {
+    if (action === 'link') {
+      const identity = result as CloudIdentityInfo;
       storeCloudIdentityLinked(true);
       setProgress((current) => ({ ...current, cloudSync: true }));
+      return { identity };
     }
-    return { identity: result.identity };
+    return {};
   }, [applyCloudSession, storeCloudIdentityLinked]);
 
   const handleEmailCodeSend = useCallback(async (email: string, action: 'link' | 'sign-in') => {
@@ -585,7 +578,6 @@ export default function App() {
       return { identity };
     }
     const session = result as CloudIdentitySession;
-    await clearFirebaseIdentitySession();
     applyCloudSession(session, cloudProgressRef.current);
     return { identity: { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
@@ -2367,9 +2359,8 @@ export default function App() {
           const remote = await initializeCloudPlayer({ ...progress, cloudSync: true });
           if (remote) setProgress((current) => mergeCloudProgress(current, remote));
         }}
-        identityAuthEnabled={cloudApiConfigured() && firebaseIdentityConfigured()}
-        emailOtpEnabled={cloudApiConfigured()}
         cloudIdentityLinked={cloudIdentityLinked}
+        onLoadAuthStatus={getCloudAuthStatus}
         onLoadLinkedAuth={getCloudIdentityInfo}
         onSendEmailCode={handleEmailCodeSend}
         onConfirmEmailCode={handleEmailCodeConfirm}
@@ -2377,7 +2368,6 @@ export default function App() {
         onConfirmPhoneCode={handlePhoneCodeConfirm}
         onDeleteCloudAccount={async () => {
           await deleteCloudAccount();
-          await clearFirebaseIdentitySession();
           storeCloudIdentityLinked(false);
           setProgress((p) => ({ ...p, cloudSync: false }));
         }}

@@ -12,9 +12,6 @@ const config = {
     androidScheme: 'https',
   },
   plugins: {
-    FirebaseAuthentication: {
-      providers: ['google.com', 'phone'],
-    },
     NativePurchases: {
       autoFinishTransactions: false,
     },

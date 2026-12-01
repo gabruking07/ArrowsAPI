@@ -6,22 +6,27 @@ import { env } from '../../config/env.js';
 import { CoinTransaction, DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
 import { Entitlement, Purchase } from '../../database/models/Operations.js';
-import { EmailOtpChallenge, Player, PlayerEmailIdentity, PlayerIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
+import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
 import { Redemption } from '../../database/models/Content.js';
 import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
-import { deleteFirebasePlayerIdentity, firebasePlayerAuthConfigured, verifyPlayerIdentityToken } from './firebase-auth.js';
 import { mergeProgressSnapshot } from './progress.js';
 
 export const playerRouter = Router();
 export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
+export function phoneOtpConfigured() { return Boolean(env.SMS_GATEWAY_URL && env.SMS_GATEWAY_API_KEY && env.SMS_GATEWAY_SENDER_ID); }
 
 const emailOtpRequestSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
+const phoneOtpRequestSchema = z.object({ phoneNumber: z.string().trim().max(24) }).strict();
+const phoneOtpVerifySchema = phoneOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
 const emailOtpLifetimeMs = 10 * 60_000;
 const emailOtpCooldownMs = 60_000;
 const emailOtpMaxAttempts = 5;
+const phoneOtpMaxAttempts = 5;
 function normalizeEmail(value: string) { return value.trim().toLowerCase(); }
+function normalizePhone(value: string) { return value.trim().replace(/[\s()-]/g, ''); }
 function emailOtpHash(email: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${email}\0${code}`).digest('hex'); }
+function phoneOtpHash(phoneNumber: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${phoneNumber}\0${code}`).digest('hex'); }
 function emailOtpErrorResponse(res: Response, error: unknown) {
   const issue = error as { status?: unknown; code?: unknown; message?: unknown };
   const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
@@ -82,6 +87,82 @@ async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 
   return consumed;
 }
 
+function phoneOtpErrorResponse(res: Response, error: unknown) {
+  const issue = error as { status?: unknown; code?: unknown; message?: unknown };
+  const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
+  const code = typeof issue?.code === 'string' ? issue.code : 'PHONE_OTP_ERROR';
+  const message = status < 500 || code === 'PHONE_OTP_UNCONFIGURED'
+    ? String(issue.message || 'Phone code request could not be completed.')
+    : 'Phone code service is temporarily unavailable. Check the SMS gateway configuration and try again.';
+  return res.status(status).json({ error: { code, message } });
+}
+
+async function sendPhoneOtp(phoneNumber: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
+  if (!phoneOtpConfigured()) throw Object.assign(new Error('Phone codes are not configured. Set SMS_GATEWAY_URL, SMS_GATEWAY_API_KEY, and SMS_GATEWAY_SENDER_ID on the server.'), { status: 503, code: 'PHONE_OTP_UNCONFIGURED' });
+  const now = new Date();
+  const recentlySent = await PhoneOtpChallenge.exists({ phoneNumber, createdAt: { $gt: new Date(now.getTime() - emailOtpCooldownMs) }, consumedAt: null });
+  if (recentlySent) throw Object.assign(new Error('Wait a minute before requesting another code.'), { status: 429, code: 'PHONE_OTP_COOLDOWN' });
+
+  const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const challenge = await PhoneOtpChallenge.create({ phoneNumber, codeHash: phoneOtpHash(phoneNumber, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
+  try {
+    const response = await fetch(env.SMS_GATEWAY_URL!, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { authorization: `Bearer ${env.SMS_GATEWAY_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        to: phoneNumber,
+        from: env.SMS_GATEWAY_SENDER_ID,
+        message: `Your Arrows ${action === 'link' ? 'account-linking' : 'sign-in'} code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this SMS.`,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error('SMS gateway rejected the message.');
+  } catch {
+    await PhoneOtpChallenge.deleteOne({ _id: challenge._id });
+    throw Object.assign(new Error('Phone code could not be sent. Check the SMS gateway configuration and try again.'), { status: 502, code: 'PHONE_OTP_SEND_FAILED' });
+  }
+}
+
+async function consumePhoneOtp(phoneNumber: string, code: string, action: 'sign-in' | 'link', playerId?: string) {
+  const now = new Date();
+  const filter: Record<string, unknown> = { phoneNumber, action, consumedAt: null, expiresAt: { $gt: now } };
+  if (playerId) filter.playerId = new mongoose.Types.ObjectId(playerId);
+  const challenge = await PhoneOtpChallenge.findOne(filter).sort({ createdAt: -1 }).select('+codeHash');
+  if (!challenge || challenge.attempts >= phoneOtpMaxAttempts) {
+    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
+  }
+  const expected = Buffer.from(challenge.codeHash, 'hex');
+  const actual = Buffer.from(phoneOtpHash(phoneNumber, code), 'hex');
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    await PhoneOtpChallenge.updateOne({ _id: challenge._id, consumedAt: null, attempts: challenge.attempts }, { $inc: { attempts: 1 } });
+    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
+  }
+  const consumed = await PhoneOtpChallenge.findOneAndUpdate(
+    { _id: challenge._id, consumedAt: null, expiresAt: { $gt: now }, attempts: { $lt: phoneOtpMaxAttempts } },
+    { $set: { consumedAt: now } },
+    { new: true },
+  ).lean();
+  if (!consumed) throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
+  return consumed;
+}
+
+async function loadLinkedIdentity(playerId: mongoose.Types.ObjectId | string) {
+  const [emailIdentity, phoneIdentity, legacyIdentity] = await Promise.all([
+    PlayerEmailIdentity.findOne({ playerId }).lean(),
+    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
+    LegacyPlayerIdentity.findOne({ playerId }).select('+email +phoneNumber').lean(),
+  ]);
+  const email = emailIdentity?.email ?? legacyIdentity?.email ?? null;
+  const phoneNumber = phoneIdentity?.phoneNumber ?? legacyIdentity?.phoneNumber ?? null;
+  const providers = [...new Set([...(email ? ['email'] : []), ...(phoneNumber ? ['phone'] : [])])];
+  return { providers, email, phoneNumber };
+}
+
+async function getLegacyPhoneIdentity(phoneNumber: string) {
+  return LegacyPlayerIdentity.findOne({ phoneNumber }).select('+phoneNumber +email').lean();
+}
+
 const progressSchema = z.object({
   unlockedLevel: z.number().int().min(1).max(100_000),
   completedLevels: z.number().int().min(0).max(100_000),
@@ -107,13 +188,12 @@ const progressSchema = z.object({
 }).strict();
 const guestSchema = z.object({ credential: z.string().regex(/^[A-Za-z0-9_-]{43,64}$/), displayName: z.string().trim().min(1).max(32).default('Player'), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown'), reportedProgress: z.object({ unlockedLevel: z.number().int().min(1).max(100_000), completedLevels: z.number().int().min(0).max(100_000), totalCleared: z.number().int().min(0).max(10_000_000) }).strict().optional() }).strict();
 const credentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43,64}$/);
-const identityTokenSchema = z.object({ idToken: z.string().min(100).max(8_192), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
 
 playerRouter.get('/auth/status', (_req, res) => {
-  const phoneConfigured = firebasePlayerAuthConfigured();
+  const phoneConfigured = phoneOtpConfigured();
   const emailConfigured = emailOtpConfigured();
-  res.json({ data: { configured: phoneConfigured || emailConfigured, providers: [...(phoneConfigured ? ['phone'] : []), ...(emailConfigured ? ['email'] : [])], emailOtpConfigured: emailConfigured } });
+  res.json({ data: { configured: phoneConfigured || emailConfigured, providers: [...(phoneConfigured ? ['phone'] : []), ...(emailConfigured ? ['email'] : [])], phoneOtpConfigured: phoneConfigured, emailOtpConfigured: emailConfigured } });
 });
 
 playerRouter.post('/auth/email/request', async (req, res) => {
@@ -131,10 +211,10 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
   try { await consumeEmailOtp(email, parsed.data.code, 'sign-in'); }
   catch (error) { return emailOtpErrorResponse(res, error); }
   let emailIdentity = await PlayerEmailIdentity.findOne({ email }).lean();
-  const existingFirebaseIdentity = emailIdentity ? null : await PlayerIdentity.findOne({ email }).select('+email').lean();
+  const existingLegacyIdentity = emailIdentity ? null : await LegacyPlayerIdentity.findOne({ email }).select('+email').lean();
   let playerId = emailIdentity?.playerId ?? null;
-  if (!playerId && existingFirebaseIdentity) {
-    playerId = existingFirebaseIdentity.playerId;
+  if (!playerId && existingLegacyIdentity) {
+    playerId = existingLegacyIdentity.playerId;
     await PlayerEmailIdentity.create({ playerId, email }).catch(async (error: unknown) => {
       if ((error as { code?: number }).code !== 11000) throw error;
       emailIdentity = await PlayerEmailIdentity.findOne({ email }).lean();
@@ -148,7 +228,7 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
       await dbSession.withTransaction(async () => {
         emailIdentity = await PlayerEmailIdentity.findOne({ email }).session(dbSession).lean();
         if (emailIdentity) { playerId = emailIdentity.playerId; return; }
-        const legacyIdentity = await PlayerIdentity.findOne({ email }).select('+email').session(dbSession).lean();
+        const legacyIdentity = await LegacyPlayerIdentity.findOne({ email }).select('+email').session(dbSession).lean();
         if (legacyIdentity) {
           await PlayerEmailIdentity.create([{ playerId: legacyIdentity.playerId, email }], { session: dbSession });
           playerId = legacyIdentity.playerId;
@@ -174,11 +254,8 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
   const now = new Date();
   await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
   await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
-  const [cloud, firebaseIdentity] = await Promise.all([
-    playerCloudSnapshot(player._id),
-    PlayerIdentity.findOne({ playerId: player._id }).select('+email +phoneNumber').lean(),
-  ]);
-  res.json({ data: { credential, playerId: player.publicId, providers: [...new Set(['email', ...(firebaseIdentity?.providers ?? [])])], email, phoneNumber: firebaseIdentity?.phoneNumber ?? null, cloud } });
+  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
+  res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email, phoneNumber: identity.phoneNumber, cloud } });
 });
 
 playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) => {
@@ -214,8 +291,113 @@ playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => 
   }
   if (!existingEmail) await PlayerEmailIdentity.create({ playerId: new mongoose.Types.ObjectId(req.player!.id), email });
   await Player.updateOne({ _id: req.player!.id }, { $set: { accountType: 'linked' } });
-  const firebaseIdentity = await PlayerIdentity.findOne({ playerId: req.player!.id }).select('+phoneNumber').lean();
-  res.json({ data: { providers: [...new Set(['email', ...(firebaseIdentity?.providers ?? [])])], email, phoneNumber: firebaseIdentity?.phoneNumber ?? null } });
+  const identity = await loadLinkedIdentity(req.player!.id);
+  res.json({ data: { ...identity, providers: [...new Set([...identity.providers, 'email'])], email } });
+});
+
+playerRouter.post('/auth/phone/request', async (req, res) => {
+  const parsed = phoneOtpRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code, such as +919876543210.' } });
+  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code, such as +919876543210.' } });
+  try { await sendPhoneOtp(phoneNumber, 'sign-in', null); }
+  catch (error) { return phoneOtpErrorResponse(res, error); }
+  res.json({ data: { sent: true, expiresInSeconds: 600 } });
+});
+
+playerRouter.post('/auth/phone/verify', async (req, res) => {
+  const parsed = phoneOtpVerifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number and 6-digit code.' } });
+  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
+  try { await consumePhoneOtp(phoneNumber, parsed.data.code, 'sign-in'); }
+  catch (error) { return phoneOtpErrorResponse(res, error); }
+
+  let playerId: mongoose.Types.ObjectId | null = null;
+  const dbSession = await mongoose.startSession();
+  try {
+    await dbSession.withTransaction(async () => {
+      const phoneIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).session(dbSession).lean();
+      if (phoneIdentity) { playerId = phoneIdentity.playerId; return; }
+      const legacyIdentity = await LegacyPlayerIdentity.findOne({ phoneNumber }).select('+phoneNumber').session(dbSession).lean();
+      if (legacyIdentity) {
+        playerId = legacyIdentity.playerId;
+        await PlayerPhoneIdentity.create([{ playerId, phoneNumber }], { session: dbSession });
+        return;
+      }
+      const [player] = await Player.create([{
+        publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: parsed.data.platform, lastActiveAt: new Date(),
+      }], { session: dbSession });
+      if (!player) throw new Error('Player account could not be created.');
+      playerId = player._id;
+      await PlayerPhoneIdentity.create([{ playerId, phoneNumber }], { session: dbSession });
+      await Wallet.updateOne({ playerId }, { $setOnInsert: { playerId, balance: 0 } }, { upsert: true, session: dbSession });
+    });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    const existingPhoneIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).lean();
+    playerId = existingPhoneIdentity?.playerId ?? null;
+  } finally { await dbSession.endSession(); }
+
+  const player = playerId ? await Player.findById(playerId).lean() : null;
+  if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
+  const now = new Date();
+  const credential = randomBytes(32).toString('base64url');
+  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
+  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
+  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
+  res.json({ data: { credential, playerId: player.publicId, ...identity, cloud } });
+});
+
+playerRouter.post('/auth/phone/link/request', requirePlayer, async (req, res) => {
+  const parsed = phoneOtpRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
+  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
+  const playerId = new mongoose.Types.ObjectId(req.player!.id);
+  const [existingPhone, currentPhone, legacyCurrent] = await Promise.all([
+    PlayerPhoneIdentity.findOne({ phoneNumber }).lean(),
+    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
+    LegacyPlayerIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
+  ]);
+  const legacyPhone = existingPhone ? null : await getLegacyPhoneIdentity(phoneNumber);
+  const identityOwner = existingPhone?.playerId ?? legacyPhone?.playerId;
+  if (identityOwner && !identityOwner.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
+  const currentPhoneNumber = currentPhone?.phoneNumber ?? legacyCurrent?.phoneNumber;
+  if (currentPhoneNumber && currentPhoneNumber !== phoneNumber) return res.status(409).json({ error: { code: 'PLAYER_PHONE_ALREADY_LINKED', message: 'This player already has a different phone number linked.' } });
+  try { await sendPhoneOtp(phoneNumber, 'link', playerId); }
+  catch (error) { return phoneOtpErrorResponse(res, error); }
+  res.json({ data: { sent: true, expiresInSeconds: 600 } });
+});
+
+playerRouter.post('/auth/phone/link/verify', requirePlayer, async (req, res) => {
+  const parsed = phoneOtpVerifySchema.omit({ platform: true }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number and 6-digit code.' } });
+  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
+  const playerId = new mongoose.Types.ObjectId(req.player!.id);
+  try { await consumePhoneOtp(phoneNumber, parsed.data.code, 'link', req.player!.id); }
+  catch (error) { return phoneOtpErrorResponse(res, error); }
+  const [existingPhone, currentPhone, legacyCurrent] = await Promise.all([
+    PlayerPhoneIdentity.findOne({ phoneNumber }).lean(),
+    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
+    LegacyPlayerIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
+  ]);
+  const legacyPhone = existingPhone ? null : await getLegacyPhoneIdentity(phoneNumber);
+  const identityOwner = existingPhone?.playerId ?? legacyPhone?.playerId;
+  if (identityOwner && !identityOwner.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
+  const currentPhoneNumber = currentPhone?.phoneNumber ?? legacyCurrent?.phoneNumber;
+  if (currentPhoneNumber && currentPhoneNumber !== phoneNumber) return res.status(409).json({ error: { code: 'PLAYER_PHONE_ALREADY_LINKED', message: 'This player already has a different phone number linked.' } });
+  if (!existingPhone) {
+    try { await PlayerPhoneIdentity.create({ playerId, phoneNumber }); }
+    catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      const racedIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).lean();
+      if (!racedIdentity?.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
+    }
+  }
+  await Player.updateOne({ _id: playerId }, { $set: { accountType: 'linked' } });
+  res.json({ data: await loadLinkedIdentity(playerId) });
 });
 
 async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
@@ -312,101 +494,8 @@ playerRouter.post('/guest', async (req, res) => {
   res.json({ data: { playerId: player.publicId, status: player.status, accountType: player.accountType, serverTime: now.toISOString() } });
 });
 
-playerRouter.post('/auth/session', async (req, res) => {
-  const parsed = identityTokenSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Sign-in information is invalid.' } });
-  const identity = await verifyPlayerIdentityToken(parsed.data.idToken);
-  let playerId: mongoose.Types.ObjectId | null = null;
-  let existingIdentity = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).lean();
-  if (existingIdentity) {
-    playerId = existingIdentity.playerId;
-    await PlayerIdentity.updateOne({ _id: existingIdentity._id }, { $set: { providers: identity.providers, email: identity.email?.toLowerCase() ?? null, phoneNumber: identity.phoneNumber } });
-  } else {
-    const transaction = await mongoose.startSession();
-    try {
-      await transaction.withTransaction(async () => {
-        existingIdentity = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).session(transaction).lean();
-        if (existingIdentity) {
-          playerId = existingIdentity.playerId;
-          return;
-        }
-        const [player] = await Player.create([{
-          publicId: randomBytes(12).toString('base64url'),
-          displayName: identity.displayName?.trim().slice(0, 32) || 'Player',
-          accountType: 'linked',
-          platform: parsed.data.platform,
-          lastActiveAt: new Date(),
-        }], { session: transaction });
-        if (!player) throw new Error('Player account could not be created.');
-        playerId = player._id;
-        await PlayerIdentity.create([{
-          playerId: player._id,
-          firebaseUid: identity.uid,
-          providers: identity.providers,
-          email: identity.email?.toLowerCase() ?? null,
-          phoneNumber: identity.phoneNumber,
-        }], { session: transaction });
-        await Wallet.updateOne({ playerId: player._id }, { $setOnInsert: { playerId: player._id, balance: 0 } }, { upsert: true, session: transaction });
-      });
-    } catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
-      existingIdentity = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).lean();
-      playerId = existingIdentity?.playerId ?? null;
-    } finally { await transaction.endSession(); }
-  }
-
-  if (!playerId) return res.status(503).json({ error: { code: 'PLAYER_SESSION_UNAVAILABLE', message: 'Player account could not be started.' } });
-  const player = await Player.findById(playerId).lean();
-  if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
-  const credential = randomBytes(32).toString('base64url');
-  const now = new Date();
-  await PlayerSession.create({
-    playerId,
-    credentialHash: hashPlayerCredential(credential),
-    platform: parsed.data.platform,
-    expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000),
-    lastActiveAt: now,
-  });
-  await Player.updateOne({ _id: playerId }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
-  const cloud = await playerCloudSnapshot(playerId);
-  res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email: identity.email, phoneNumber: identity.phoneNumber, cloud } });
-});
-
 playerRouter.get('/identity', requirePlayer, async (req, res) => {
-  const [identity, emailIdentity] = await Promise.all([
-    PlayerIdentity.findOne({ playerId: req.player!.id }).select('+email +phoneNumber').lean(),
-    PlayerEmailIdentity.findOne({ playerId: req.player!.id }).lean(),
-  ]);
-  const providers = [...new Set([...(identity?.providers ?? []), ...(emailIdentity ? ['email'] : [])])];
-  res.json({ data: { providers, email: emailIdentity?.email ?? identity?.email ?? null, phoneNumber: identity?.phoneNumber ?? null } });
-});
-
-playerRouter.post('/identity/link', requirePlayer, async (req, res) => {
-  const parsed = identityTokenSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Account link information is invalid.' } });
-  const identity = await verifyPlayerIdentityToken(parsed.data.idToken);
-  const playerId = new mongoose.Types.ObjectId(req.player!.id);
-  const identityForUser = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).lean();
-  if (identityForUser && !identityForUser.playerId.equals(playerId)) {
-    return res.status(409).json({ error: { code: 'IDENTITY_ALREADY_LINKED', message: 'This phone account belongs to a different Arrows player. Sign in to that account to continue.' } });
-  }
-  const identityForPlayer = await PlayerIdentity.findOne({ playerId }).lean();
-  if (identityForPlayer && identityForPlayer.firebaseUid !== identity.uid) {
-    return res.status(409).json({ error: { code: 'PLAYER_IDENTITY_MISMATCH', message: 'This player is already linked to a different sign-in account. Sign in with that account before adding another method.' } });
-  }
-  try {
-    await PlayerIdentity.updateOne({ firebaseUid: identity.uid }, {
-      $set: { playerId, providers: identity.providers, email: identity.email?.toLowerCase() ?? null, phoneNumber: identity.phoneNumber },
-      $setOnInsert: { firebaseUid: identity.uid },
-    }, { upsert: true, runValidators: true });
-  } catch (error) {
-    if ((error as { code?: number }).code === 11000) {
-      return res.status(409).json({ error: { code: 'IDENTITY_ALREADY_LINKED', message: 'This sign-in account is already linked to another Arrows player.' } });
-    }
-    throw error;
-  }
-  await Player.updateOne({ _id: playerId }, { $set: { accountType: 'linked' } });
-  res.json({ data: { providers: identity.providers, email: identity.email, phoneNumber: identity.phoneNumber } });
+  res.json({ data: await loadLinkedIdentity(req.player!.id) });
 });
 
 playerRouter.get('/me', requirePlayer, async (req, res) => {
@@ -590,15 +679,14 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
   const confirmation = z.object({ confirm: z.literal(true) }).strict().safeParse(req.body);
   if (!confirmation.success) return res.status(400).json({ error: { code: 'CONFIRMATION_REQUIRED', message: 'Confirm account deletion to continue.' } });
   const playerId = new mongoose.Types.ObjectId(req.player!.id);
-  const identity = await PlayerIdentity.findOne({ playerId }).lean();
-  if (identity) await deleteFirebasePlayerIdentity(identity.firebaseUid);
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
         PlayerSession.deleteMany({ playerId }, { session }), PlayerRecoveryCode.deleteMany({ playerId }, { session }),
-        PlayerIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }),
+        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerPhoneIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }),
+        PhoneOtpChallenge.deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),
         Inventory.deleteMany({ playerId }, { session }), Purchase.deleteMany({ playerId }, { session }), Entitlement.deleteMany({ playerId }, { session }),
         Redemption.deleteMany({ playerId }, { session }), MigrationRecord.deleteMany({ playerId }, { session }), SynchronizationEvent.deleteMany({ playerId }, { session }),

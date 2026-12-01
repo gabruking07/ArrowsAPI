@@ -50,7 +50,7 @@ import {
   parseDateKey,
 } from '../game/puzzleGenerator';
 import { getTranslations } from '../game/i18n';
-import type { CloudIdentityInfo } from '../game/cloud';
+import type { CloudAuthStatus, CloudIdentityInfo } from '../game/cloud';
 import { sound } from '../game/sound';
 import {
   AppLanguage,
@@ -1873,14 +1873,13 @@ interface ProfileScreenProps {
   onCreateRecoveryCode: () => Promise<string>;
   onRecoverCloudPlayer: (recoveryCode: string) => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
-  identityAuthEnabled: boolean;
-  emailOtpEnabled: boolean;
   cloudIdentityLinked: boolean;
+  onLoadAuthStatus: () => Promise<CloudAuthStatus>;
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
   onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
   onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onSendPhoneCode: (phoneNumber: string, action: 'link' | 'sign-in') => Promise<{ verificationRequired: boolean; identity?: CloudIdentityInfo }>;
-  onConfirmPhoneCode: (code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
+  onConfirmPhoneCode: (phoneNumber: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onResetProgress: () => void;
   onBack: () => void;
 }
@@ -1892,9 +1891,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onCreateRecoveryCode,
   onRecoverCloudPlayer,
   onDeleteCloudAccount,
-  identityAuthEnabled,
-  emailOtpEnabled,
   cloudIdentityLinked,
+  onLoadAuthStatus,
   onLoadLinkedAuth,
   onSendEmailCode,
   onConfirmEmailCode,
@@ -1913,6 +1911,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [cloudMessage, setCloudMessage] = useState('');
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
+  const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
+  const [phoneOtpEnabled, setPhoneOtpEnabled] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
@@ -1929,13 +1929,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with an email or phone code to sync this save.', enableBackup: 'Sign in with a code to sync progress' };
 
   useEffect(() => {
-    if (!identityAuthEnabled && !emailOtpEnabled) return;
     let current = true;
+    void onLoadAuthStatus().then((status) => {
+      if (!current) return;
+      setEmailOtpEnabled(status.emailOtpConfigured);
+      setPhoneOtpEnabled(status.phoneOtpConfigured);
+    }).catch(() => {
+      if (!current) return;
+      setEmailOtpEnabled(false);
+      setPhoneOtpEnabled(false);
+    });
     void onLoadLinkedAuth().then((identity) => {
       if (current) setLinkedProviders(identity.providers);
     }).catch(() => {});
     return () => { current = false; };
-  }, [emailOtpEnabled, identityAuthEnabled, onLoadLinkedAuth]);
+  }, [onLoadAuthStatus, onLoadLinkedAuth]);
 
   const requestEmailCode = async (action: 'link' | 'sign-in') => {
     sound.playClick();
@@ -1996,7 +2004,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setCloudBusy(true);
     setAuthMessage('');
     try {
-      const result = await onConfirmPhoneCode(smsCode, phoneAuthMode);
+      const result = await onConfirmPhoneCode(phoneNumber, smsCode, phoneAuthMode);
       if (result.identity) setLinkedProviders(result.identity.providers);
       setPhoneCodeSent(false);
       setPhoneAuthMode(null);
@@ -2127,7 +2135,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   Sign in with a one-time code sent to email or phone. Link both methods to one player, or use separate accounts for separate saves.
                 </p>
               </div>
-              <div id="auth-recaptcha-container" className="min-h-0" />
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                   Email address
@@ -2151,10 +2158,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </label>
               {!phoneCodeSent ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" disabled={cloudBusy || !identityAuthEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
+                  <button type="button" disabled={cloudBusy || !phoneOtpEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
                     Link phone
                   </button>
-                  <button type="button" disabled={cloudBusy || !identityAuthEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">
+                  <button type="button" disabled={cloudBusy || !phoneOtpEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">
                     Sign in by phone
                   </button>
                 </div>
@@ -2164,8 +2171,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button type="submit" disabled={cloudBusy || smsCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
                 </form>
               )}
-              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.map((provider) => provider === 'google.com' ? 'Google (legacy)' : provider === 'phone' ? 'Phone' : provider === 'email' ? 'Email' : provider).join(' · ')}</p>}
-              {!emailOtpEnabled && !identityAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Configure the Arrows server for email codes and Firebase for phone codes.</p>}
+              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.filter((provider) => provider === 'phone' || provider === 'email').map((provider) => provider === 'phone' ? 'Phone' : 'Email').join(' · ')}</p>}
+              {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
+              {!phoneOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Phone codes need an SMS gateway configured on the Arrows server.</p>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
             </div>
             {cloudIdentityLinked ? (

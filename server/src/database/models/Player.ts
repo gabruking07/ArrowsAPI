@@ -29,14 +29,20 @@ SessionSchema.index({ playerId:  1, lastActiveAt: -1 });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const PlayerSession = mongoose.model('PlayerSession', SessionSchema);
 
-const PlayerIdentitySchema = new Schema({
+// Read-only compatibility mapping for provider-linked accounts created by older releases.
+// New identities are stored in PlayerEmailIdentity / PlayerPhoneIdentity.
+const LegacyPlayerIdentitySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
-  firebaseUid: { type: String, required: true, unique: true, index: true },
-  providers: { type: [String], default: [] },
   email: { type: String, default: null, select: false },
   phoneNumber: { type: String, default: null, select: false },
-}, { timestamps: true, strict: 'throw', collection: 'player_identities' });
-export const PlayerIdentity = mongoose.model('PlayerIdentity', PlayerIdentitySchema);
+}, { timestamps: true, strict: false, collection: 'player_identities' });
+export const LegacyPlayerIdentity = mongoose.model('LegacyPlayerIdentity', LegacyPlayerIdentitySchema);
+
+const PlayerPhoneIdentitySchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
+  phoneNumber: { type: String, required: true, unique: true, trim: true, select: false },
+}, { timestamps: true, strict: 'throw', collection: 'player_phone_identities' });
+export const PlayerPhoneIdentity = mongoose.model('PlayerPhoneIdentity', PlayerPhoneIdentitySchema);
 
 const PlayerEmailIdentitySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
@@ -56,6 +62,19 @@ const EmailOtpChallengeSchema = new Schema({
 EmailOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 EmailOtpChallengeSchema.index({ email: 1, createdAt: -1 });
 export const EmailOtpChallenge = mongoose.model('EmailOtpChallenge', EmailOtpChallengeSchema);
+
+const PhoneOtpChallengeSchema = new Schema({
+  phoneNumber: { type: String, required: true, trim: true, index: true },
+  codeHash: { type: String, required: true, select: false },
+  action: { type: String, enum: ['sign-in', 'link'], required: true },
+  playerId: { type: Schema.Types.ObjectId, default: null },
+  attempts: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true },
+  consumedAt: { type: Date, default: null },
+}, { timestamps: true, strict: 'throw', collection: 'player_phone_otp_challenges' });
+PhoneOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+PhoneOtpChallengeSchema.index({ phoneNumber: 1, createdAt: -1 });
+export const PhoneOtpChallenge = mongoose.model('PhoneOtpChallenge', PhoneOtpChallengeSchema);
 
 const RecoverySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, index: true },

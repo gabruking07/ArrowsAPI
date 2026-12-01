@@ -13,10 +13,14 @@ const parsed = z.object({
   ADMIN_SERVICE_KEYS: z.string().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().default('com.arrows.puzzle'),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().optional(),
-  FIREBASE_PROJECT_ID: z.string().trim().optional(),
-  FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON: z.string().optional(),
   RESEND_API_KEY: z.string().trim().optional(),
   EMAIL_OTP_FROM: z.string().trim().optional(),
+  SMS_GATEWAY_URL: z.preprocess(
+    (value) => typeof value === 'string' && !value.trim() ? undefined : value,
+    z.string().trim().url().refine((value) => new URL(value).protocol === 'https:', 'SMS_GATEWAY_URL must use HTTPS').optional(),
+  ),
+  SMS_GATEWAY_API_KEY: z.string().trim().optional(),
+  SMS_GATEWAY_SENDER_ID: z.string().trim().optional(),
   PLAYER_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
   CORS_ORIGINS: z.string().default(''),
 }).safeParse(process.env);

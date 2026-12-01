@@ -14,12 +14,10 @@
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.5.1",
-    "@capacitor-firebase/authentication": "^8.6.0",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@capgo/native-purchases": "^8.11.0",
-    "firebase": "^12.19.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",

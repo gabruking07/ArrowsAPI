@@ -22,9 +22,15 @@ services:
         value: com.arrows.puzzle
       - key: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
         sync: false
-      - key: FIREBASE_PROJECT_ID
+      - key: RESEND_API_KEY
         sync: false
-      - key: FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON
+      - key: EMAIL_OTP_FROM
+        sync: false
+      - key: SMS_GATEWAY_URL
+        sync: false
+      - key: SMS_GATEWAY_API_KEY
+        sync: false
+      - key: SMS_GATEWAY_SENDER_ID
         sync: false
       - key: CORS_ORIGINS
         value: https://admin.kenoratech.com

@@ -103,6 +103,7 @@ export type CloudSyncResult = {
 };
 export type CloudIdentityInfo = { providers: string[]; email: string | null; phoneNumber: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
+export type CloudAuthStatus = { emailOtpConfigured: boolean; phoneOtpConfigured: boolean };
 
 async function saveCredential(credential: string) {
   if (Capacitor.isNativePlatform()) await SecureCredential.set({ key: credentialKey, value: credential });
@@ -187,12 +188,16 @@ export async function getCloudIdentityInfo(): Promise<CloudIdentityInfo> {
   return payload.data;
 }
 
-export async function linkCloudFirebaseIdentity(idToken: string): Promise<CloudIdentityInfo> {
-  const credential = await getCredential();
-  const response = await request('/api/v1/player/identity/link', credential, { method: 'POST', body: JSON.stringify({ idToken, platform: Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web' }) }, 12_000);
-  const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo; error?: { message?: string } } | null;
-  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Sign-in method could not be linked.');
-  return payload.data;
+export async function getCloudAuthStatus(): Promise<CloudAuthStatus> {
+  if (!apiBase) return { emailOtpConfigured: false, phoneOtpConfigured: false };
+  try {
+    const response = await fetch(`${apiBase}/api/v1/player/auth/status`, { signal: AbortSignal.timeout(8_000) });
+    const payload = await response.json().catch(() => null) as { data?: CloudAuthStatus } | null;
+    if (!response.ok || !payload?.data) return { emailOtpConfigured: false, phoneOtpConfigured: false };
+    return payload.data;
+  } catch {
+    return { emailOtpConfigured: false, phoneOtpConfigured: false };
+  }
 }
 
 export async function requestCloudEmailOtp(email: string, action: 'sign-in' | 'link'): Promise<void> {
@@ -224,18 +229,33 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
   return payload.data as CloudIdentityInfo;
 }
 
-export async function createCloudFirebaseSession(idToken: string): Promise<CloudIdentitySession> {
-  if (!apiBase) throw new Error('Cloud sign-in is not configured.');
-  const response = await fetch(`${apiBase}/api/v1/player/auth/session`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ idToken, platform: Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web' }),
-    signal: AbortSignal.timeout(12_000),
-  });
-  const payload = await response.json().catch(() => null) as { data?: CloudIdentitySession; error?: { message?: string } } | null;
-  if (!response.ok || !payload?.data?.credential || !payload.data.cloud) throw new Error(payload?.error?.message || 'Cloud account could not be opened.');
-  await saveCredential(payload.data.credential);
-  return payload.data;
+export async function requestCloudPhoneOtp(phoneNumber: string, action: 'sign-in' | 'link'): Promise<void> {
+  if (!apiBase) throw new Error('Phone sign-in is not configured.');
+  const path = action === 'link' ? '/api/v1/player/auth/phone/link/request' : '/api/v1/player/auth/phone/request';
+  const response = action === 'link'
+    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify({ phoneNumber }) }, 12_000)
+    : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phoneNumber }), signal: AbortSignal.timeout(12_000) });
+  const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+  if (!response.ok) throw new Error(payload?.error?.message || 'Phone code could not be sent. Please try again.');
+}
+
+export async function verifyCloudPhoneOtp(phoneNumber: string, code: string, action: 'sign-in' | 'link'): Promise<CloudIdentityInfo | CloudIdentitySession> {
+  if (!apiBase) throw new Error('Phone sign-in is not configured.');
+  const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
+  const path = action === 'link' ? '/api/v1/player/auth/phone/link/verify' : '/api/v1/player/auth/phone/verify';
+  const body = action === 'link' ? { phoneNumber, code } : { phoneNumber, code, platform };
+  const response = action === 'link'
+    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify(body) }, 12_000)
+    : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000) });
+  const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo | CloudIdentitySession; error?: { message?: string } } | null;
+  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Phone code could not be verified.');
+  if (action === 'sign-in') {
+    const session = payload.data as CloudIdentitySession;
+    if (!session.credential || !session.cloud) throw new Error('Phone account could not be opened.');
+    await saveCredential(session.credential);
+    return session;
+  }
+  return payload.data as CloudIdentityInfo;
 }
 
 export async function purchaseCloudCosmetic(cosmeticId: string): Promise<CloudCosmeticPurchase> {

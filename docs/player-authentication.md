@@ -1,35 +1,29 @@
 # Player authentication
 
-Player email and phone sign-in are handled by the Arrows API.
+Player sign-in is handled by the Arrows API. The profile offers email one-time codes and Google OAuth. Phone sign-in is disabled.
 
 ## Email codes
 
 The server generates a six-digit code, stores only its keyed hash in MongoDB, and sends the code with Resend. Configure `RESEND_API_KEY` and `EMAIL_OTP_FROM` in the server environment. The sender must belong to a verified Resend domain.
 
-## Phone codes
+## Google sign-in
 
-The server generates and verifies the code, stores only its keyed hash in MongoDB, and sends the message to an SMS adapter. Configure these server-only environment values:
+Create a Google OAuth **Web application** client ID in Google Cloud Console. Set the same ID in both environments:
 
 ```env
-SMS_GATEWAY_URL=https://your-sms-adapter.example/send
-SMS_GATEWAY_API_KEY=your-secret-api-key
-SMS_GATEWAY_SENDER_ID=ARROWS
+# App root .env, used when building the web app or APK
+VITE_GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+
+# Arrows API server/.env and Render environment
+GOOGLE_OAUTH_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
-The adapter receives an HTTPS `POST`, a Bearer authorization header, and JSON with this shape:
+For Android, also create an Android OAuth client using package name `com.arrows.puzzle` and the SHA-1 certificate fingerprints for each build key (debug and Play App Signing). The Android client ID is registered in Google Cloud Console; the app uses the Web client ID to request an ID token. The API verifies that token with Google before creating or linking a player. Firebase is not used for sign-in.
 
-```json
-{
-  "to": "+919876543210",
-  "from": "ARROWS",
-  "message": "Your Arrows sign-in code is 123456. It expires in 10 minutes."
-}
-```
-
-The adapter should return a successful 2xx response only after accepting the SMS. Provider-specific API details belong in that adapter; do not put SMS credentials in the app or APK. Add provider credentials in Render's private environment. Phone sign-in stays disabled until all three settings are configured.
+Google OAuth does not send email codes. Email OTP remains available separately, and a player can link both methods to the same account.
 
 ## Account linking and old accounts
 
-Email and phone can be linked to one Arrows player, or used for separate players. Phone numbers are normalized to international format and can belong to one player only. Old provider identity rows remain available as compatibility mappings so users can sign in with a previously verified email or phone and keep the corresponding Arrows save.
+Google sign-in can reconnect a previously linked Google account. A verified Google email that matches an existing email identity opens that player account. Older provider identity rows remain as compatibility mappings; removing phone sign-in does not delete those rows or player saves. Phone OTP routes and SMS configuration are no longer used.
 
-OTP challenges expire after 10 minutes, have a one-minute resend cooldown, and allow at most five verification attempts. API-level request limits also apply.
+Email codes expire after 10 minutes, have a one-minute resend cooldown, and allow at most five verification attempts. API-level request limits also apply.

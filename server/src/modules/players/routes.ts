@@ -2,31 +2,28 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { Router, type Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { OAuth2Client } from 'google-auth-library';
 import { env } from '../../config/env.js';
 import { CoinTransaction, DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
 import { Entitlement, Purchase } from '../../database/models/Operations.js';
-import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
+import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerGoogleIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
 import { Redemption } from '../../database/models/Content.js';
 import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
 import { mergeProgressSnapshot } from './progress.js';
 
 export const playerRouter = Router();
 export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
-export function phoneOtpConfigured() { return Boolean(env.SMS_GATEWAY_URL && env.SMS_GATEWAY_API_KEY && env.SMS_GATEWAY_SENDER_ID); }
+export function googleOAuthConfigured() { return Boolean(env.GOOGLE_OAUTH_WEB_CLIENT_ID); }
+const googleOAuthClient = new OAuth2Client();
 
 const emailOtpRequestSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
-const phoneOtpRequestSchema = z.object({ phoneNumber: z.string().trim().max(24) }).strict();
-const phoneOtpVerifySchema = phoneOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
 const emailOtpLifetimeMs = 10 * 60_000;
 const emailOtpCooldownMs = 60_000;
 const emailOtpMaxAttempts = 5;
-const phoneOtpMaxAttempts = 5;
 function normalizeEmail(value: string) { return value.trim().toLowerCase(); }
-function normalizePhone(value: string) { return value.trim().replace(/[\s()-]/g, ''); }
 function emailOtpHash(email: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${email}\0${code}`).digest('hex'); }
-function phoneOtpHash(phoneNumber: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${phoneNumber}\0${code}`).digest('hex'); }
 function emailOtpErrorResponse(res: Response, error: unknown) {
   const issue = error as { status?: unknown; code?: unknown; message?: unknown };
   const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
@@ -87,80 +84,15 @@ async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 
   return consumed;
 }
 
-function phoneOtpErrorResponse(res: Response, error: unknown) {
-  const issue = error as { status?: unknown; code?: unknown; message?: unknown };
-  const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
-  const code = typeof issue?.code === 'string' ? issue.code : 'PHONE_OTP_ERROR';
-  const message = status < 500 || code === 'PHONE_OTP_UNCONFIGURED'
-    ? String(issue.message || 'Phone code request could not be completed.')
-    : 'Phone code service is temporarily unavailable. Check the SMS gateway configuration and try again.';
-  return res.status(status).json({ error: { code, message } });
-}
-
-async function sendPhoneOtp(phoneNumber: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
-  if (!phoneOtpConfigured()) throw Object.assign(new Error('Phone codes are not configured. Set SMS_GATEWAY_URL, SMS_GATEWAY_API_KEY, and SMS_GATEWAY_SENDER_ID on the server.'), { status: 503, code: 'PHONE_OTP_UNCONFIGURED' });
-  const now = new Date();
-  const recentlySent = await PhoneOtpChallenge.exists({ phoneNumber, createdAt: { $gt: new Date(now.getTime() - emailOtpCooldownMs) }, consumedAt: null });
-  if (recentlySent) throw Object.assign(new Error('Wait a minute before requesting another code.'), { status: 429, code: 'PHONE_OTP_COOLDOWN' });
-
-  const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-  const challenge = await PhoneOtpChallenge.create({ phoneNumber, codeHash: phoneOtpHash(phoneNumber, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
-  try {
-    const response = await fetch(env.SMS_GATEWAY_URL!, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { authorization: `Bearer ${env.SMS_GATEWAY_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        to: phoneNumber,
-        from: env.SMS_GATEWAY_SENDER_ID,
-        message: `Your Arrows ${action === 'link' ? 'account-linking' : 'sign-in'} code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this SMS.`,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error('SMS gateway rejected the message.');
-  } catch {
-    await PhoneOtpChallenge.deleteOne({ _id: challenge._id });
-    throw Object.assign(new Error('Phone code could not be sent. Check the SMS gateway configuration and try again.'), { status: 502, code: 'PHONE_OTP_SEND_FAILED' });
-  }
-}
-
-async function consumePhoneOtp(phoneNumber: string, code: string, action: 'sign-in' | 'link', playerId?: string) {
-  const now = new Date();
-  const filter: Record<string, unknown> = { phoneNumber, action, consumedAt: null, expiresAt: { $gt: now } };
-  if (playerId) filter.playerId = new mongoose.Types.ObjectId(playerId);
-  const challenge = await PhoneOtpChallenge.findOne(filter).sort({ createdAt: -1 }).select('+codeHash');
-  if (!challenge || challenge.attempts >= phoneOtpMaxAttempts) {
-    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
-  }
-  const expected = Buffer.from(challenge.codeHash, 'hex');
-  const actual = Buffer.from(phoneOtpHash(phoneNumber, code), 'hex');
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    await PhoneOtpChallenge.updateOne({ _id: challenge._id, consumedAt: null, attempts: challenge.attempts }, { $inc: { attempts: 1 } });
-    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
-  }
-  const consumed = await PhoneOtpChallenge.findOneAndUpdate(
-    { _id: challenge._id, consumedAt: null, expiresAt: { $gt: now }, attempts: { $lt: phoneOtpMaxAttempts } },
-    { $set: { consumedAt: now } },
-    { new: true },
-  ).lean();
-  if (!consumed) throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'PHONE_OTP_INVALID' });
-  return consumed;
-}
-
 async function loadLinkedIdentity(playerId: mongoose.Types.ObjectId | string) {
-  const [emailIdentity, phoneIdentity, legacyIdentity] = await Promise.all([
+  const [emailIdentity, googleIdentity, legacyIdentity] = await Promise.all([
     PlayerEmailIdentity.findOne({ playerId }).lean(),
-    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
-    LegacyPlayerIdentity.findOne({ playerId }).select('+email +phoneNumber').lean(),
+    PlayerGoogleIdentity.findOne({ playerId }).lean(),
+    LegacyPlayerIdentity.findOne({ playerId }).select('+email').lean(),
   ]);
   const email = emailIdentity?.email ?? legacyIdentity?.email ?? null;
-  const phoneNumber = phoneIdentity?.phoneNumber ?? legacyIdentity?.phoneNumber ?? null;
-  const providers = [...new Set([...(email ? ['email'] : []), ...(phoneNumber ? ['phone'] : [])])];
-  return { providers, email, phoneNumber };
-}
-
-async function getLegacyPhoneIdentity(phoneNumber: string) {
-  return LegacyPlayerIdentity.findOne({ phoneNumber }).select('+phoneNumber +email').lean();
+  const providers = [...new Set([...(email ? ['email'] : []), ...(googleIdentity ? ['google'] : [])])];
+  return { providers, email };
 }
 
 const progressSchema = z.object({
@@ -191,9 +123,106 @@ const credentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43,64}$/);
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
 
 playerRouter.get('/auth/status', (_req, res) => {
-  const phoneConfigured = phoneOtpConfigured();
   const emailConfigured = emailOtpConfigured();
-  res.json({ data: { configured: phoneConfigured || emailConfigured, providers: [...(phoneConfigured ? ['phone'] : []), ...(emailConfigured ? ['email'] : [])], phoneOtpConfigured: phoneConfigured, emailOtpConfigured: emailConfigured } });
+  const googleConfigured = googleOAuthConfigured();
+  res.json({ data: { configured: emailConfigured || googleConfigured, providers: [...(emailConfigured ? ['email'] : []), ...(googleConfigured ? ['google'] : [])], emailOtpConfigured: emailConfigured, googleOAuthConfigured: googleConfigured } });
+});
+
+const googleAuthSchema = z.object({ idToken: z.string().min(20).max(10_000), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
+async function verifyGoogleIdToken(idToken: string) {
+  if (!googleOAuthConfigured()) throw Object.assign(new Error('Google sign-in is not configured on the Arrows server.'), { status: 503, code: 'GOOGLE_OAUTH_UNCONFIGURED' });
+  const ticket = await googleOAuthClient.verifyIdToken({ idToken, audience: env.GOOGLE_OAUTH_WEB_CLIENT_ID });
+  const payload = ticket.getPayload();
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+    throw Object.assign(new Error('Google did not return a verified email address.'), { status: 401, code: 'GOOGLE_IDENTITY_INVALID' });
+  }
+  return { googleSub: payload.sub, email: normalizeEmail(payload.email) };
+}
+
+function googleAuthErrorResponse(res: Response, error: unknown) {
+  const issue = error as { status?: unknown; code?: unknown; message?: unknown };
+  const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 401;
+  const code = typeof issue?.code === 'string' ? issue.code : 'GOOGLE_AUTH_FAILED';
+  const message = status < 500 ? String(issue.message || 'Google sign-in could not be verified.') : 'Google sign-in is temporarily unavailable.';
+  return res.status(status).json({ error: { code, message } });
+}
+
+async function createPlayerAuthSession(playerId: mongoose.Types.ObjectId, platform: 'android' | 'web' | 'windows' | 'unknown') {
+  const player = await Player.findById(playerId).lean();
+  if (!player || player.status !== 'active') throw Object.assign(new Error('This player account is unavailable.'), { status: 403, code: 'PLAYER_ACCOUNT_UNAVAILABLE' });
+  const credential = randomBytes(32).toString('base64url');
+  const now = new Date();
+  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
+  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform, accountType: 'linked' } });
+  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
+  return { credential, playerId: player.publicId, ...identity, cloud };
+}
+
+playerRouter.post('/auth/google/verify', async (req, res) => {
+  const parsed = googleAuthSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A valid Google ID token is required.' } });
+  let identity: { googleSub: string; email: string };
+  try { identity = await verifyGoogleIdToken(parsed.data.idToken); }
+  catch (error) { return googleAuthErrorResponse(res, error); }
+
+  let playerId: mongoose.Types.ObjectId | null = null;
+  const dbSession = await mongoose.startSession();
+  try {
+    await dbSession.withTransaction(async () => {
+      const existingGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).session(dbSession).lean();
+      if (existingGoogle) { playerId = existingGoogle.playerId; return; }
+      const emailIdentity = await PlayerEmailIdentity.findOne({ email: identity.email }).session(dbSession).lean();
+      const legacyIdentity = emailIdentity ? null : await LegacyPlayerIdentity.findOne({ email: identity.email }).select('+email').session(dbSession).lean();
+      if (emailIdentity) playerId = emailIdentity.playerId;
+      else if (legacyIdentity) playerId = legacyIdentity.playerId;
+      else {
+        const [createdPlayer] = await Player.create([{
+          publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: parsed.data.platform, lastActiveAt: new Date(),
+        }], { session: dbSession });
+        if (!createdPlayer) throw new Error('Player account could not be created.');
+        playerId = createdPlayer._id;
+        await PlayerEmailIdentity.create([{ playerId, email: identity.email }], { session: dbSession });
+        await Wallet.updateOne({ playerId }, { $setOnInsert: { playerId, balance: 0 } }, { upsert: true, session: dbSession });
+      }
+      await PlayerGoogleIdentity.create([{ playerId, googleSub: identity.googleSub, email: identity.email }], { session: dbSession });
+      if (legacyIdentity && !emailIdentity) await PlayerEmailIdentity.create([{ playerId, email: identity.email }], { session: dbSession });
+    });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) return googleAuthErrorResponse(res, error);
+    const racedGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean();
+    playerId = racedGoogle?.playerId ?? null;
+  } finally { await dbSession.endSession(); }
+  if (!playerId) return res.status(409).json({ error: { code: 'GOOGLE_ACCOUNT_CONFLICT', message: 'This Google account could not be linked safely. Sign in with the email code for the existing player.' } });
+  try { res.json({ data: await createPlayerAuthSession(playerId, parsed.data.platform) }); }
+  catch (error) { return googleAuthErrorResponse(res, error); }
+});
+
+playerRouter.post('/auth/google/link', requirePlayer, async (req, res) => {
+  const parsed = googleAuthSchema.omit({ platform: true }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A valid Google ID token is required.' } });
+  let identity: { googleSub: string; email: string };
+  try { identity = await verifyGoogleIdToken(parsed.data.idToken); }
+  catch (error) { return googleAuthErrorResponse(res, error); }
+  const playerId = new mongoose.Types.ObjectId(req.player!.id);
+  const [googleOwner, currentGoogle, emailOwner, currentEmail] = await Promise.all([
+    PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean(),
+    PlayerGoogleIdentity.findOne({ playerId }).lean(),
+    PlayerEmailIdentity.findOne({ email: identity.email }).lean(),
+    PlayerEmailIdentity.findOne({ playerId }).lean(),
+  ]);
+  if (googleOwner && !googleOwner.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'GOOGLE_ALREADY_LINKED', message: 'This Google account is linked to a different Arrows player.' } });
+  if (currentGoogle && currentGoogle.googleSub !== identity.googleSub) return res.status(409).json({ error: { code: 'PLAYER_GOOGLE_ALREADY_LINKED', message: 'This player already has a different Google account linked.' } });
+  if (emailOwner && !emailOwner.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'EMAIL_ALREADY_LINKED', message: 'This Gmail address is linked to a different Arrows player.' } });
+  try {
+    if (!googleOwner) await PlayerGoogleIdentity.create({ playerId, googleSub: identity.googleSub, email: identity.email });
+    if (!emailOwner && !currentEmail) await PlayerEmailIdentity.create({ playerId, email: identity.email });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) return googleAuthErrorResponse(res, error);
+    const racedGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean();
+    if (!racedGoogle?.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'GOOGLE_ALREADY_LINKED', message: 'This Google account is linked to a different Arrows player.' } });
+  }
+  await Player.updateOne({ _id: playerId }, { $set: { accountType: 'linked' } });
+  res.json({ data: await loadLinkedIdentity(playerId) });
 });
 
 playerRouter.post('/auth/email/request', async (req, res) => {
@@ -255,7 +284,7 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
   await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
   await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
   const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
-  res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email, phoneNumber: identity.phoneNumber, cloud } });
+  res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email, cloud } });
 });
 
 playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) => {
@@ -293,111 +322,6 @@ playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => 
   await Player.updateOne({ _id: req.player!.id }, { $set: { accountType: 'linked' } });
   const identity = await loadLinkedIdentity(req.player!.id);
   res.json({ data: { ...identity, providers: [...new Set([...identity.providers, 'email'])], email } });
-});
-
-playerRouter.post('/auth/phone/request', async (req, res) => {
-  const parsed = phoneOtpRequestSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code, such as +919876543210.' } });
-  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
-  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code, such as +919876543210.' } });
-  try { await sendPhoneOtp(phoneNumber, 'sign-in', null); }
-  catch (error) { return phoneOtpErrorResponse(res, error); }
-  res.json({ data: { sent: true, expiresInSeconds: 600 } });
-});
-
-playerRouter.post('/auth/phone/verify', async (req, res) => {
-  const parsed = phoneOtpVerifySchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number and 6-digit code.' } });
-  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
-  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
-  try { await consumePhoneOtp(phoneNumber, parsed.data.code, 'sign-in'); }
-  catch (error) { return phoneOtpErrorResponse(res, error); }
-
-  let playerId: mongoose.Types.ObjectId | null = null;
-  const dbSession = await mongoose.startSession();
-  try {
-    await dbSession.withTransaction(async () => {
-      const phoneIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).session(dbSession).lean();
-      if (phoneIdentity) { playerId = phoneIdentity.playerId; return; }
-      const legacyIdentity = await LegacyPlayerIdentity.findOne({ phoneNumber }).select('+phoneNumber').session(dbSession).lean();
-      if (legacyIdentity) {
-        playerId = legacyIdentity.playerId;
-        await PlayerPhoneIdentity.create([{ playerId, phoneNumber }], { session: dbSession });
-        return;
-      }
-      const [player] = await Player.create([{
-        publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: parsed.data.platform, lastActiveAt: new Date(),
-      }], { session: dbSession });
-      if (!player) throw new Error('Player account could not be created.');
-      playerId = player._id;
-      await PlayerPhoneIdentity.create([{ playerId, phoneNumber }], { session: dbSession });
-      await Wallet.updateOne({ playerId }, { $setOnInsert: { playerId, balance: 0 } }, { upsert: true, session: dbSession });
-    });
-  } catch (error) {
-    if ((error as { code?: number }).code !== 11000) throw error;
-    const existingPhoneIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).lean();
-    playerId = existingPhoneIdentity?.playerId ?? null;
-  } finally { await dbSession.endSession(); }
-
-  const player = playerId ? await Player.findById(playerId).lean() : null;
-  if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
-  const now = new Date();
-  const credential = randomBytes(32).toString('base64url');
-  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
-  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
-  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
-  res.json({ data: { credential, playerId: player.publicId, ...identity, cloud } });
-});
-
-playerRouter.post('/auth/phone/link/request', requirePlayer, async (req, res) => {
-  const parsed = phoneOtpRequestSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
-  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
-  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
-  const playerId = new mongoose.Types.ObjectId(req.player!.id);
-  const [existingPhone, currentPhone, legacyCurrent] = await Promise.all([
-    PlayerPhoneIdentity.findOne({ phoneNumber }).lean(),
-    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
-    LegacyPlayerIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
-  ]);
-  const legacyPhone = existingPhone ? null : await getLegacyPhoneIdentity(phoneNumber);
-  const identityOwner = existingPhone?.playerId ?? legacyPhone?.playerId;
-  if (identityOwner && !identityOwner.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
-  const currentPhoneNumber = currentPhone?.phoneNumber ?? legacyCurrent?.phoneNumber;
-  if (currentPhoneNumber && currentPhoneNumber !== phoneNumber) return res.status(409).json({ error: { code: 'PLAYER_PHONE_ALREADY_LINKED', message: 'This player already has a different phone number linked.' } });
-  try { await sendPhoneOtp(phoneNumber, 'link', playerId); }
-  catch (error) { return phoneOtpErrorResponse(res, error); }
-  res.json({ data: { sent: true, expiresInSeconds: 600 } });
-});
-
-playerRouter.post('/auth/phone/link/verify', requirePlayer, async (req, res) => {
-  const parsed = phoneOtpVerifySchema.omit({ platform: true }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number and 6-digit code.' } });
-  const phoneNumber = normalizePhone(parsed.data.phoneNumber);
-  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
-  const playerId = new mongoose.Types.ObjectId(req.player!.id);
-  try { await consumePhoneOtp(phoneNumber, parsed.data.code, 'link', req.player!.id); }
-  catch (error) { return phoneOtpErrorResponse(res, error); }
-  const [existingPhone, currentPhone, legacyCurrent] = await Promise.all([
-    PlayerPhoneIdentity.findOne({ phoneNumber }).lean(),
-    PlayerPhoneIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
-    LegacyPlayerIdentity.findOne({ playerId }).select('+phoneNumber').lean(),
-  ]);
-  const legacyPhone = existingPhone ? null : await getLegacyPhoneIdentity(phoneNumber);
-  const identityOwner = existingPhone?.playerId ?? legacyPhone?.playerId;
-  if (identityOwner && !identityOwner.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
-  const currentPhoneNumber = currentPhone?.phoneNumber ?? legacyCurrent?.phoneNumber;
-  if (currentPhoneNumber && currentPhoneNumber !== phoneNumber) return res.status(409).json({ error: { code: 'PLAYER_PHONE_ALREADY_LINKED', message: 'This player already has a different phone number linked.' } });
-  if (!existingPhone) {
-    try { await PlayerPhoneIdentity.create({ playerId, phoneNumber }); }
-    catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
-      const racedIdentity = await PlayerPhoneIdentity.findOne({ phoneNumber }).lean();
-      if (!racedIdentity?.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'PHONE_ALREADY_LINKED', message: 'This phone number belongs to a different Arrows player.' } });
-    }
-  }
-  await Player.updateOne({ _id: playerId }, { $set: { accountType: 'linked' } });
-  res.json({ data: await loadLinkedIdentity(playerId) });
 });
 
 async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
@@ -685,7 +609,7 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
         PlayerSession.deleteMany({ playerId }, { session }), PlayerRecoveryCode.deleteMany({ playerId }, { session }),
-        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerPhoneIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }),
+        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerPhoneIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }), PlayerGoogleIdentity.deleteMany({ playerId }, { session }),
         PhoneOtpChallenge.deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),
         Inventory.deleteMany({ playerId }, { session }), Purchase.deleteMany({ playerId }, { session }), Entitlement.deleteMany({ playerId }, { session }),

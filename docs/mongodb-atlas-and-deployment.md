@@ -24,11 +24,9 @@ Set these values in the API environment:
 | `ADMIN_SERVICE_KEYS` | JSON map of scoped KenoraTech Admin service keys. Generate a key with `npm run bootstrap:admin-key` in `server/`. |
 | `GOOGLE_PLAY_PACKAGE_NAME` | Keep `com.arrows.puzzle`. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Private service-account JSON with Google Play Developer API access for purchase verification, acknowledgement and consumption. |
+| `GOOGLE_OAUTH_WEB_CLIENT_ID` | Public Google OAuth Web client ID used to verify Google sign-in tokens. Set the same value as the app's `VITE_GOOGLE_WEB_CLIENT_ID`. |
 | `RESEND_API_KEY` | Secret Resend API key used by the API to send email login codes. |
 | `EMAIL_OTP_FROM` | Sender address at a verified Resend domain. |
-| `SMS_GATEWAY_URL` | HTTPS endpoint for the SMS adapter. It receives JSON `{ "to", "from", "message" }`. |
-| `SMS_GATEWAY_API_KEY` | Bearer credential for the SMS adapter; keep it server-side. |
-| `SMS_GATEWAY_SENDER_ID` | Sender ID passed to the SMS adapter. |
 | `CORS_ORIGINS` | Comma-separated trusted browser origins, including `https://admin.kenoratech.com` when the portal calls from a browser. |
 | `PLAYER_TOKEN_TTL_DAYS` | Optional guest/session credential lifetime; defaults to 365 days. |
 
@@ -51,7 +49,7 @@ The repository's Render service definition builds and runs this API independentl
 
 Google Play purchase verification stays disabled until the service-account JSON and Play Console products are configured. A KenoraTech Admin Super Admin can manage the package name and service-account JSON in the central Settings page; the Arrows API encrypts the JSON in its database using `CONFIG_ENCRYPTION_KEY` and never returns the private key. Keep that key stable. Environment values remain available as defaults until a dashboard value overrides or disables them. Without valid credentials, the API refuses to grant paid coins or Remove Ads entitlements. Purchase tokens are sent to Google Play from the API, stored only as keyed hashes, and never returned in admin responses.
 
-Player sign-in is owned by the Arrows API. Email OTP uses Resend. Phone OTP uses the configured SMS adapter: the API sends a `POST` request with a Bearer API key and JSON `{ "to": "+...", "from": "...", "message": "..." }`. Configure an adapter endpoint that accepts this contract and forwards the message to your SMS provider. OTPs are generated and verified by Arrows; the app never receives the SMS provider key.
+Player sign-in is owned by the Arrows API. Email OTP uses Resend, and Google OAuth tokens are verified by the API using `GOOGLE_OAUTH_WEB_CLIENT_ID`. The app build also needs the same Web client ID as `VITE_GOOGLE_WEB_CLIENT_ID`. Phone sign-in is disabled.
 
 ## Verification
 

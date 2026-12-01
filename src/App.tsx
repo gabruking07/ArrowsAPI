@@ -46,14 +46,13 @@ import {
   deleteCloudAccount,
   getCloudAuthStatus,
   getCloudIdentityInfo,
+  authenticateCloudGoogle,
   hasCachedVerifiedRemoveAds,
   initializeCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
-  requestCloudPhoneOtp,
   recoverCloudPlayer,
   verifyCloudEmailOtp,
-  verifyCloudPhoneOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
   type CloudSyncResult,
@@ -477,7 +476,6 @@ export default function App() {
     return loaded;
   });
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
-  const pendingPhoneSignInProgressRef = useRef<SavedProgress | null>(null);
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
       if (linked) localStorage.setItem(CLOUD_IDENTITY_MARKER_KEY, 'true');
@@ -539,31 +537,6 @@ export default function App() {
     setProgress({ ...restored, cloudSync: true });
   }, [storeCloudIdentityLinked]);
 
-  const handlePhoneCodeSend = useCallback(async (phoneNumber: string, action: 'link' | 'sign-in') => {
-    const guestProgress = cloudProgressRef.current;
-    if (action === 'link') await prepareCloudIdentityAction();
-    else pendingPhoneSignInProgressRef.current = guestProgress;
-    await requestCloudPhoneOtp(phoneNumber, action);
-    return { verificationRequired: true };
-  }, [applyCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
-
-  const handlePhoneCodeConfirm = useCallback(async (phoneNumber: string, code: string, action: 'link' | 'sign-in') => {
-    const result = await verifyCloudPhoneOtp(phoneNumber, code, action);
-    if (action === 'sign-in') {
-      const session = result as CloudIdentitySession;
-      applyCloudSession(session, pendingPhoneSignInProgressRef.current ?? cloudProgressRef.current);
-      pendingPhoneSignInProgressRef.current = null;
-      return { identity: { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber } };
-    }
-    if (action === 'link') {
-      const identity = result as CloudIdentityInfo;
-      storeCloudIdentityLinked(true);
-      setProgress((current) => ({ ...current, cloudSync: true }));
-      return { identity };
-    }
-    return {};
-  }, [applyCloudSession, storeCloudIdentityLinked]);
-
   const handleEmailCodeSend = useCallback(async (email: string, action: 'link' | 'sign-in') => {
     if (action === 'link') await prepareCloudIdentityAction();
     await requestCloudEmailOtp(email, action);
@@ -579,8 +552,22 @@ export default function App() {
     }
     const session = result as CloudIdentitySession;
     applyCloudSession(session, cloudProgressRef.current);
-    return { identity: { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber } };
+    return { identity: { providers: session.providers, email: session.email } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
+
+  const handleGoogleAuth = useCallback(async (action: 'link' | 'sign-in') => {
+    if (action === 'link') await prepareCloudIdentityAction();
+    const result = await authenticateCloudGoogle(action);
+    if (action === 'sign-in') {
+      const session = result as CloudIdentitySession;
+      applyCloudSession(session, cloudProgressRef.current);
+      return { identity: { providers: session.providers, email: session.email } };
+    }
+    const identity = result as CloudIdentityInfo;
+    storeCloudIdentityLinked(true);
+    setProgress((current) => ({ ...current, cloudSync: true }));
+    return { identity };
+  }, [applyCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
 
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [returnToScreen, setReturnToScreen] = useState<ScreenView>('HOME');
@@ -2364,8 +2351,7 @@ export default function App() {
         onLoadLinkedAuth={getCloudIdentityInfo}
         onSendEmailCode={handleEmailCodeSend}
         onConfirmEmailCode={handleEmailCodeConfirm}
-        onSendPhoneCode={handlePhoneCodeSend}
-        onConfirmPhoneCode={handlePhoneCodeConfirm}
+        onGoogleAuth={handleGoogleAuth}
         onDeleteCloudAccount={async () => {
           await deleteCloudAccount();
           storeCloudIdentityLinked(false);

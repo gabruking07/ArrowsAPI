@@ -50,6 +50,13 @@ const PlayerEmailIdentitySchema = new Schema({
 }, { timestamps: true, strict: 'throw', collection: 'player_email_identities' });
 export const PlayerEmailIdentity = mongoose.model('PlayerEmailIdentity', PlayerEmailIdentitySchema);
 
+const PlayerGoogleIdentitySchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
+  googleSub: { type: String, required: true, unique: true, trim: true, maxlength: 255 },
+  email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
+}, { timestamps: true, strict: 'throw', collection: 'player_google_identities' });
+export const PlayerGoogleIdentity = mongoose.model('PlayerGoogleIdentity', PlayerGoogleIdentitySchema);
+
 const EmailOtpChallengeSchema = new Schema({
   email: { type: String, required: true, lowercase: true, trim: true, index: true },
   codeHash: { type: String, required: true, select: false },

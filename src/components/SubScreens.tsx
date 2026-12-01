@@ -1878,8 +1878,7 @@ interface ProfileScreenProps {
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
   onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
   onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
-  onSendPhoneCode: (phoneNumber: string, action: 'link' | 'sign-in') => Promise<{ verificationRequired: boolean; identity?: CloudIdentityInfo }>;
-  onConfirmPhoneCode: (phoneNumber: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
+  onGoogleAuth: (action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onResetProgress: () => void;
   onBack: () => void;
 }
@@ -1896,8 +1895,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onLoadLinkedAuth,
   onSendEmailCode,
   onConfirmEmailCode,
-  onSendPhoneCode,
-  onConfirmPhoneCode,
+  onGoogleAuth,
   onResetProgress,
   onBack,
 }) => {
@@ -1912,32 +1910,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
-  const [phoneOtpEnabled, setPhoneOtpEnabled] = useState(false);
+  const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [smsCode, setSmsCode] = useState('');
-  const [phoneCodeSent, setPhoneCodeSent] = useState(false);
-  const [phoneAuthMode, setPhoneAuthMode] = useState<'link' | 'sign-in' | null>(null);
   const cloudText = progress.language === 'Hindi'
-    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड बैकअप चालू करने के लिए साइन इन करें। इस सेव को सुरक्षित रखने के लिए Google या फोन को इसी प्लेयर से लिंक करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
+    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड सिंक के लिए ईमेल या Google से साइन इन करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
     : progress.language === 'Gujarati'
-      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ બેકઅપ ચાલુ કરવા સાઇન ઇન કરો. આ સેવ રાખવા Google અથવા ફોનને આ પ્લેયર સાથે લિંક કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
-      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with an email or phone code to sync this save.', enableBackup: 'Sign in with a code to sync progress' };
+      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ સિંક માટે ઇમેઇલ અથવા Google થી સાઇન ઇન કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
+      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with email or Google to sync progress.', enableBackup: 'Sign in with a code to sync progress' };
 
   useEffect(() => {
     let current = true;
     void onLoadAuthStatus().then((status) => {
       if (!current) return;
       setEmailOtpEnabled(status.emailOtpConfigured);
-      setPhoneOtpEnabled(status.phoneOtpConfigured);
+      setGoogleOAuthEnabled(status.googleOAuthConfigured);
     }).catch(() => {
       if (!current) return;
       setEmailOtpEnabled(false);
-      setPhoneOtpEnabled(false);
+      setGoogleOAuthEnabled(false);
     });
     void onLoadLinkedAuth().then((identity) => {
       if (current) setLinkedProviders(identity.providers);
@@ -1976,45 +1970,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     } finally { setCloudBusy(false); }
   };
 
-  const requestPhoneCode = async (action: 'link' | 'sign-in') => {
+  const startGoogleAuth = async (action: 'link' | 'sign-in') => {
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
     try {
-      const result = await onSendPhoneCode(phoneNumber, action);
+      const result = await onGoogleAuth(action);
       if (result.identity) setLinkedProviders(result.identity.providers);
-      if (result.verificationRequired) {
-        setPhoneAuthMode(action);
-        setPhoneCodeSent(true);
-        setAuthMessage(`SMS code sent to ${phoneNumber.trim()}.`);
-      } else {
-        setPhoneCodeSent(false);
-        setSmsCode('');
-        setPhoneAuthMode(null);
-        setAuthMessage(action === 'link' ? 'Phone number linked to this player.' : 'Signed in. This device now uses that account’s progress.');
-      }
+      setAuthMessage(action === 'link' ? 'Google linked to this player.' : 'Signed in with Google. This device now uses that account’s progress.');
     } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : 'The SMS code could not be sent. Please try again.');
+      setAuthMessage(error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.');
     } finally { setCloudBusy(false); }
   };
-
-  const verifyPhoneCode = async () => {
-    if (!phoneAuthMode) return;
-    sound.playClick();
-    setCloudBusy(true);
-    setAuthMessage('');
-    try {
-      const result = await onConfirmPhoneCode(phoneNumber, smsCode, phoneAuthMode);
-      if (result.identity) setLinkedProviders(result.identity.providers);
-      setPhoneCodeSent(false);
-      setPhoneAuthMode(null);
-      setSmsCode('');
-      setAuthMessage(phoneAuthMode === 'link' ? 'Phone number linked to this player.' : 'Signed in. This device now uses that account’s progress.');
-    } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : 'The SMS code could not be verified. Please try again.');
-    } finally { setCloudBusy(false); }
-  };
-
   const totalStars = getTotalStars(progress);
   const bestMoves = getBestMovesEver(progress);
   const streak = getDailyStreak(progress.dailyCompletedDates, getTodayDateKey());
@@ -2132,7 +2099,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Sign in with a one-time code sent to email or phone. Link both methods to one player, or use separate accounts for separate saves.
+                  Sign in with an email code or continue with Google. Link both to one player, or use separate accounts for separate saves.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -2152,28 +2119,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </form>
                 )}
               </div>
-              <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                Phone number with country code
-                <input type="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} placeholder="+919876543210" autoComplete="tel" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
-              </label>
-              {!phoneCodeSent ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" disabled={cloudBusy || !phoneOtpEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
-                    Link phone
-                  </button>
-                  <button type="button" disabled={cloudBusy || !phoneOtpEnabled || !phoneNumber.trim()} onClick={() => void requestPhoneCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">
-                    Sign in by phone
-                  </button>
-                </div>
-              ) : (
-                <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void verifyPhoneCode(); }}>
-                  <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={smsCode} onChange={(event) => setSmsCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit SMS code" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
-                  <button type="submit" disabled={cloudBusy || smsCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
-                </form>
-              )}
-              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.filter((provider) => provider === 'phone' || provider === 'email').map((provider) => provider === 'phone' ? 'Phone' : 'Email').join(' · ')}</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={cloudBusy || !googleOAuthEnabled} onClick={() => void startGoogleAuth('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link Google</button>
+                <button type="button" disabled={cloudBusy || !googleOAuthEnabled} onClick={() => void startGoogleAuth('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Continue with Google</button>
+              </div>
+              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.filter((provider) => provider === 'email' || provider === 'google').map((provider) => provider === 'google' ? 'Google' : 'Email').join(' · ')}</p>}
               {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
-              {!phoneOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Phone codes need an SMS gateway configured on the Arrows server.</p>}
+              {!googleOAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Google sign-in needs a Web client ID configured in the app and Arrows server.</p>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
             </div>
             {cloudIdentityLinked ? (
@@ -2237,10 +2189,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
                 <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
                   {progress.language === 'Hindi'
-                    ? 'क्लाउड सिंक के लिए ईमेल या फोन कोड से साइन इन करें। तब तक आपका सेव केवल इस डिवाइस पर रहेगा।'
+                    ? 'क्लाउड सिंक के लिए ईमेल कोड या Google से साइन इन करें। तब तक सेव इसी डिवाइस पर रहेगा।'
                     : progress.language === 'Gujarati'
-                      ? 'ક્લાઉડ સિંક માટે ઇમેઇલ અથવા ફોન કોડથી સાઇન ઇન કરો. ત્યાં સુધી તમારી સેવ આ ઉપકરણમાં જ રહેશે.'
-                      : 'Sign in with an email or phone code to sync progress. Until then, your save stays on this device only.'}
+                      ? 'ક્લાઉડ સિંક માટે ઇમેઇલ કોડ અથવા Google થી સાઇન ઇન કરો. ત્યાં સુધી સેવ આ ઉપકરણમાં રહેશે.'
+                      : 'Sign in with an email code or Google to sync progress. Until then, your save stays on this device only.'}
                 </p>
               </div>
             )}

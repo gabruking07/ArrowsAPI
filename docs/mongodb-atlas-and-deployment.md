@@ -24,7 +24,7 @@ Set these values in the API environment:
 | `ADMIN_SERVICE_KEYS` | JSON map of scoped KenoraTech Admin service keys. Generate a key with `npm run bootstrap:admin-key` in `server/`. |
 | `GOOGLE_PLAY_PACKAGE_NAME` | Keep `com.arrows.puzzle`. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Private service-account JSON with Google Play Developer API access for purchase verification, acknowledgement and consumption. |
-| `GOOGLE_OAUTH_WEB_CLIENT_ID` | Public Google OAuth Web client ID used to verify Google sign-in tokens. Set the same value as the app's `VITE_GOOGLE_WEB_CLIENT_ID`. |
+| `GOOGLE_OAUTH_WEB_CLIENT_ID` | Legacy Google OAuth Web client ID used to verify sign-in tokens from older app versions. Current app builds use email codes and do not require this value. |
 | `RESEND_API_KEY` | Secret Resend API key used by the API to send email login codes. |
 | `EMAIL_OTP_FROM` | Sender address at a verified Resend domain. |
 | `CORS_ORIGINS` | Comma-separated trusted browser origins, including `https://admin.kenoratech.com` when the portal calls from a browser. |
@@ -49,7 +49,7 @@ The repository's Render service definition builds and runs this API independentl
 
 Google Play purchase verification stays disabled until the service-account JSON and Play Console products are configured. A KenoraTech Admin Super Admin can manage the package name and service-account JSON in the central Settings page; the Arrows API encrypts the JSON in its database using `CONFIG_ENCRYPTION_KEY` and never returns the private key. Keep that key stable. Environment values remain available as defaults until a dashboard value overrides or disables them. Without valid credentials, the API refuses to grant paid coins or Remove Ads entitlements. Purchase tokens are sent to Google Play from the API, stored only as keyed hashes, and never returned in admin responses.
 
-Player sign-in is owned by the Arrows API. Email OTP uses Resend, and Google OAuth tokens are verified by the API using `GOOGLE_OAUTH_WEB_CLIENT_ID`. The app build also needs the same Web client ID as `VITE_GOOGLE_WEB_CLIENT_ID`. Phone sign-in is disabled.
+Player sign-in is owned by the Arrows API. Current app builds use email OTP through Resend. The API retains Google OAuth verification for older app versions; those builds use `GOOGLE_OAUTH_WEB_CLIENT_ID` and `VITE_GOOGLE_WEB_CLIENT_ID`. Phone sign-in is disabled.
 
 ## Verification
 

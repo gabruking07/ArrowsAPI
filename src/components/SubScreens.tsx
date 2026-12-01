@@ -1878,7 +1878,6 @@ interface ProfileScreenProps {
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
   onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
   onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
-  onGoogleAuth: (action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onResetProgress: () => void;
   onBack: () => void;
 }
@@ -1895,7 +1894,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onLoadLinkedAuth,
   onSendEmailCode,
   onConfirmEmailCode,
-  onGoogleAuth,
   onResetProgress,
   onBack,
 }) => {
@@ -1910,28 +1908,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
-  const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
   const cloudText = progress.language === 'Hindi'
-    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड सिंक के लिए ईमेल या Google से साइन इन करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
+    ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड सिंक के लिए ईमेल से साइन इन करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
     : progress.language === 'Gujarati'
-      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ સિંક માટે ઇમેઇલ અથવા Google થી સાઇન ઇન કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
-      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with email or Google to sync progress.', enableBackup: 'Sign in with a code to sync progress' };
+      ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ સિંક માટે ઇમેઇલથી સાઇન ઇન કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
+      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with email to sync progress.', enableBackup: 'Sign in with a code to sync progress' };
 
   useEffect(() => {
     let current = true;
     void onLoadAuthStatus().then((status) => {
       if (!current) return;
       setEmailOtpEnabled(status.emailOtpConfigured);
-      setGoogleOAuthEnabled(status.googleOAuthConfigured);
     }).catch(() => {
       if (!current) return;
       setEmailOtpEnabled(false);
-      setGoogleOAuthEnabled(false);
     });
     void onLoadLinkedAuth().then((identity) => {
       if (current) setLinkedProviders(identity.providers);
@@ -1970,18 +1965,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     } finally { setCloudBusy(false); }
   };
 
-  const startGoogleAuth = async (action: 'link' | 'sign-in') => {
-    sound.playClick();
-    setCloudBusy(true);
-    setAuthMessage('');
-    try {
-      const result = await onGoogleAuth(action);
-      if (result.identity) setLinkedProviders(result.identity.providers);
-      setAuthMessage(action === 'link' ? 'Google linked to this player.' : 'Signed in with Google. This device now uses that account’s progress.');
-    } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.');
-    } finally { setCloudBusy(false); }
-  };
   const totalStars = getTotalStars(progress);
   const bestMoves = getBestMovesEver(progress);
   const streak = getDailyStreak(progress.dailyCompletedDates, getTodayDateKey());
@@ -2099,7 +2082,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Sign in with an email code or continue with Google. Link both to one player, or use separate accounts for separate saves.
+                  Sign in with an email code to sync progress across devices.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -2119,13 +2102,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </form>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={cloudBusy || !googleOAuthEnabled} onClick={() => void startGoogleAuth('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link Google</button>
-                <button type="button" disabled={cloudBusy || !googleOAuthEnabled} onClick={() => void startGoogleAuth('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Continue with Google</button>
-              </div>
-              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.filter((provider) => provider === 'email' || provider === 'google').map((provider) => provider === 'google' ? 'Google' : 'Email').join(' · ')}</p>}
+              {linkedProviders.includes('email') && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Email linked</p>}
               {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
-              {!googleOAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Google sign-in needs a Web client ID configured in the app and Arrows server.</p>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
             </div>
             {cloudIdentityLinked ? (
@@ -2189,10 +2167,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
                 <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
                   {progress.language === 'Hindi'
-                    ? 'क्लाउड सिंक के लिए ईमेल कोड या Google से साइन इन करें। तब तक सेव इसी डिवाइस पर रहेगा।'
+                    ? 'क्लाउड सिंक के लिए ईमेल कोड से साइन इन करें। तब तक सेव इसी डिवाइस पर रहेगा।'
                     : progress.language === 'Gujarati'
-                      ? 'ક્લાઉડ સિંક માટે ઇમેઇલ કોડ અથવા Google થી સાઇન ઇન કરો. ત્યાં સુધી સેવ આ ઉપકરણમાં રહેશે.'
-                      : 'Sign in with an email code or Google to sync progress. Until then, your save stays on this device only.'}
+                      ? 'ક્લાઉડ સિંક માટે ઇમેઇલ કોડથી સાઇન ઇન કરો. ત્યાં સુધી સેવ આ ઉપકરણમાં રહેશે.'
+                      : 'Sign in with an email code to sync progress. Until then, your save stays on this device only.'}
                 </p>
               </div>
             )}

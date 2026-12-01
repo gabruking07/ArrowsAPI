@@ -12,9 +12,6 @@ const config = {
     androidScheme: 'https',
   },
   plugins: {
-    SocialLogin: {
-      providers: { google: true, facebook: false, apple: false, twitter: false },
-    },
     NativePurchases: {
       autoFinishTransactions: false,
     },

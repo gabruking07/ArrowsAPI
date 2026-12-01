@@ -390,9 +390,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionDataTitle: '1. Game Progress & Settings',
     privacySectionDataBody:
       'Levels, stars, coins, hints, streaks, player name, and preferences are stored locally. If you sign in or enable cloud sync, Arrows stores your synced game progress and settings with your player account.',
-    privacySectionAccountTitle: '2. Email codes and Google sign-in',
+    privacySectionAccountTitle: '2. Email sign-in',
     privacySectionAccountBody:
-      'Email OTP codes are sent through Resend. Google sign-in tokens are verified by the Arrows server. Arrows stores your email address and linked player-account reference to sign you in, link methods, and sync progress. Deleting your cloud player account deletes its linked identity data.',
+      'Email OTP codes are sent through Resend. Arrows stores your email address and account sign-in identifiers to sign you in and sync progress. Deleting your cloud player account deletes its linked identity data.',
     privacySectionAdsTitle: '3. Advertising & Consent (Google AdMob)',
     privacySectionAdsBody:
       'Free users may see banner, interstitial, app-open, or optional rewarded ads served by Google AdMob. AdMob may collect device advertising identifiers and diagnostics subject to Google privacy policies and your regional consent choice.',
@@ -693,9 +693,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionDataTitle: '1. गेम प्रगति और सेटिंग्स',
     privacySectionDataBody:
       'लेवल, सितारे, सिक्के, संकेत, स्ट्रीक, खिलाड़ी का नाम और सेटिंग्स डिवाइस पर सहेजे जाते हैं। साइन-इन या क्लाउड सिंक चुनने पर Arrows आपकी सिंक की गई गेम प्रगति और सेटिंग्स प्लेयर खाते में रखता है।',
-    privacySectionAccountTitle: '2. ईमेल OTP और Google साइन-इन',
+    privacySectionAccountTitle: '2. ईमेल से साइन-इन',
     privacySectionAccountBody:
-      'ईमेल OTP कोड Resend से भेजे जाते हैं। Google साइन-इन टोकन Arrows सर्वर पर सत्यापित होते हैं। साइन-इन और प्रगति सिंक करने के लिए Arrows आपका ईमेल और प्लेयर खाते का संदर्भ रखता है। क्लाउड खाता हटाने पर उससे जुड़ा पहचान डेटा भी हट जाता है।',
+      'ईमेल OTP कोड Resend से भेजे जाते हैं। Arrows साइन-इन और प्रगति सिंक करने के लिए आपका ईमेल पता और खाते के साइन-इन पहचान विवरण संग्रहीत करता है। क्लाउड खाता हटाने पर उससे जुड़ा पहचान डेटा भी हट जाता है।',
     privacySectionAdsTitle: '3. विज्ञापन और सहमति (Google AdMob)',
     privacySectionAdsBody:
       'मुफ़्त उपयोगकर्ताओं को Google AdMob के बैनर, इंटरस्टिशियल, ऐप-ओपन या रिवॉर्ड विज्ञापन दिख सकते हैं। AdMob आपकी क्षेत्रीय सहमति और Google नीतियों के अनुसार डिवाइस विज्ञापन आईडी उपयोग कर सकता है।',
@@ -995,9 +995,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionDataTitle: '1. ગેમ પ્રગતિ અને સેટિંગ્સ',
     privacySectionDataBody:
       'લેવલ, સ્ટાર્સ, સિક્કા, સંકેતો, સ્ટ્રીક, પ્લેયરનું નામ અને સેટિંગ્સ ઉપકરણ પર સાચવાય છે. સાઇન-ઇન અથવા ક્લાઉડ સિંક પસંદ કરો ત્યારે Arrows તમારી સિંક થયેલી ગેમ પ્રગતિ અને સેટિંગ્સ પ્લેયર એકાઉન્ટ સાથે રાખે છે.',
-    privacySectionAccountTitle: '2. ઇમેઇલ OTP અને Google સાઇન-ઇન',
+    privacySectionAccountTitle: '2. ઇમેઇલથી સાઇન ઇન',
     privacySectionAccountBody:
-      'ઇમેઇલ OTP કોડ Resend દ્વારા મોકલાય છે. Google સાઇન-ઇન ટોકન Arrows સર્વર પર ચકાસાય છે. સાઇન-ઇન અને પ્રગતિ સિંક કરવા Arrows તમારું ઇમેઇલ અને પ્લેયર એકાઉન્ટનો સંદર્ભ રાખે છે. ક્લાઉડ એકાઉન્ટ કાઢતાં તેની સાથે જોડાયેલ ઓળખ માહિતી પણ કાઢી નાખવામાં આવે છે.',
+      'ઇમેઇલ OTP કોડ Resend દ્વારા મોકલાય છે. Arrows સાઇન ઇન અને પ્રગતિ સિંક કરવા માટે તમારું ઇમેઇલ સરનામું અને એકાઉન્ટના સાઇન-ઇન ઓળખ વિગતો સંગ્રહે છે. ક્લાઉડ એકાઉન્ટ કાઢી નાખતાં તેની સાથે જોડાયેલ ઓળખ માહિતી પણ કાઢી નાખવામાં આવે છે.',
     privacySectionAdsTitle: '3. જાહેરાતો અને સંમતિ (Google AdMob)',
     privacySectionAdsBody:
       'મફત વપરાશકર્તાઓને Google AdMob દ્વારા બેનર, ઇન્ટર્સ્ટિશિયલ, એપ-ઓપન અથવા રિવૉર્ડેડ જાહેરાતો દેખાઈ શકે છે. AdMob Google ની ગોપનીયતા નીતિ અને તમારી પ્રાદેશિક સંમતિ મુજબ ઉપકરણ જાહેરાત ID વાપરી શકે છે.',

@@ -46,7 +46,6 @@ import {
   deleteCloudAccount,
   getCloudAuthStatus,
   getCloudIdentityInfo,
-  authenticateCloudGoogle,
   hasCachedVerifiedRemoveAds,
   initializeCloudPlayer,
   purchaseCloudCosmetic,
@@ -554,20 +553,6 @@ export default function App() {
     applyCloudSession(session, cloudProgressRef.current);
     return { identity: { providers: session.providers, email: session.email } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
-
-  const handleGoogleAuth = useCallback(async (action: 'link' | 'sign-in') => {
-    if (action === 'link') await prepareCloudIdentityAction();
-    const result = await authenticateCloudGoogle(action);
-    if (action === 'sign-in') {
-      const session = result as CloudIdentitySession;
-      applyCloudSession(session, cloudProgressRef.current);
-      return { identity: { providers: session.providers, email: session.email } };
-    }
-    const identity = result as CloudIdentityInfo;
-    storeCloudIdentityLinked(true);
-    setProgress((current) => ({ ...current, cloudSync: true }));
-    return { identity };
-  }, [applyCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
 
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [returnToScreen, setReturnToScreen] = useState<ScreenView>('HOME');
@@ -2351,7 +2336,6 @@ export default function App() {
         onLoadLinkedAuth={getCloudIdentityInfo}
         onSendEmailCode={handleEmailCodeSend}
         onConfirmEmailCode={handleEmailCodeConfirm}
-        onGoogleAuth={handleGoogleAuth}
         onDeleteCloudAccount={async () => {
           await deleteCloudAccount();
           storeCloudIdentityLinked(false);

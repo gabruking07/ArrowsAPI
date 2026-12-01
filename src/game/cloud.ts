@@ -1,5 +1,4 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { SocialLogin } from '@capgo/capacitor-social-login';
 import type { SavedProgress } from './types';
 
 type SecureCredentialPlugin = {
@@ -104,7 +103,7 @@ export type CloudSyncResult = {
 };
 export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
-export type CloudAuthStatus = { emailOtpConfigured: boolean; googleOAuthConfigured: boolean };
+export type CloudAuthStatus = { emailOtpConfigured: boolean };
 
 async function saveCredential(credential: string) {
   if (Capacitor.isNativePlatform()) await SecureCredential.set({ key: credentialKey, value: credential });
@@ -190,14 +189,14 @@ export async function getCloudIdentityInfo(): Promise<CloudIdentityInfo> {
 }
 
 export async function getCloudAuthStatus(): Promise<CloudAuthStatus> {
-  if (!apiBase) return { emailOtpConfigured: false, googleOAuthConfigured: false };
+  if (!apiBase) return { emailOtpConfigured: false };
   try {
     const response = await fetch(`${apiBase}/api/v1/player/auth/status`, { signal: AbortSignal.timeout(8_000) });
     const payload = await response.json().catch(() => null) as { data?: CloudAuthStatus } | null;
-    if (!response.ok || !payload?.data) return { emailOtpConfigured: false, googleOAuthConfigured: false };
-    return { ...payload.data, googleOAuthConfigured: payload.data.googleOAuthConfigured && Boolean((import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim()) };
+    if (!response.ok || !payload?.data) return { emailOtpConfigured: false };
+    return payload.data;
   } catch {
-    return { emailOtpConfigured: false, googleOAuthConfigured: false };
+    return { emailOtpConfigured: false };
   }
 }
 
@@ -224,38 +223,6 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
   if (action === 'sign-in') {
     const session = payload.data as CloudIdentitySession;
     if (!session.credential || !session.cloud) throw new Error('Email account could not be opened.');
-    await saveCredential(session.credential);
-    return session;
-  }
-  return payload.data as CloudIdentityInfo;
-}
-
-let googleLoginInitialization: Promise<void> | null = null;
-async function getGoogleIdToken(): Promise<string> {
-  const webClientId = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim();
-  if (!webClientId) throw new Error('Google sign-in is not configured in this app build. Add VITE_GOOGLE_WEB_CLIENT_ID and rebuild.');
-  googleLoginInitialization ??= SocialLogin.initialize({ google: { webClientId, mode: 'online', skipAuthOnlyAuthorizationAfterSignIn: true } });
-  await googleLoginInitialization;
-  const result = await SocialLogin.login({ provider: 'google', options: {} });
-  const idToken = result.result.responseType === 'online' ? result.result.idToken : null;
-  if (!idToken) throw new Error('Google did not return a sign-in token. Check the Web client ID and Android package/SHA-1 configuration.');
-  return idToken;
-}
-
-export async function authenticateCloudGoogle(action: 'sign-in' | 'link'): Promise<CloudIdentityInfo | CloudIdentitySession> {
-  if (!apiBase) throw new Error('Google sign-in is not configured.');
-  const idToken = await getGoogleIdToken();
-  const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
-  const path = action === 'link' ? '/api/v1/player/auth/google/link' : '/api/v1/player/auth/google/verify';
-  const body = action === 'link' ? { idToken } : { idToken, platform };
-  const response = action === 'link'
-    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify(body) }, 12_000)
-    : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000) });
-  const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo | CloudIdentitySession; error?: { message?: string } } | null;
-  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Google sign-in could not be completed.');
-  if (action === 'sign-in') {
-    const session = payload.data as CloudIdentitySession;
-    if (!session.credential || !session.cloud) throw new Error('Google account could not be opened.');
     await saveCredential(session.credential);
     return session;
   }

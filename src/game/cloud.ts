@@ -18,14 +18,15 @@ type PendingSync = { eventId: string; progress: unknown };
 let cloudRetryDelayMs = 1_000;
 let cloudRetryTimer: number | null = null;
 let referenceRefreshInFlight = false;
+let cloudSessionVersion = 0;
 
-function scheduleCloudRetry(progress: SavedProgress) {
-  if (!apiBase || !progress.cloudSync || typeof window === 'undefined' || cloudRetryTimer !== null) return;
+function scheduleCloudRetry(progress: SavedProgress, sessionVersion = cloudSessionVersion) {
+  if (sessionVersion !== cloudSessionVersion || !apiBase || !progress.cloudSync || typeof window === 'undefined' || cloudRetryTimer !== null) return;
   const delay = cloudRetryDelayMs;
   cloudRetryDelayMs = Math.min(300_000, cloudRetryDelayMs * 2);
   cloudRetryTimer = window.setTimeout(() => {
     cloudRetryTimer = null;
-    void initializeCloudPlayer(progress);
+    if (sessionVersion === cloudSessionVersion) void initializeCloudPlayer(progress);
   }, delay);
 }
 
@@ -41,9 +42,10 @@ function randomToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-async function getCredential(): Promise<string> {
+async function getCredential(expectedSessionVersion?: number): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     const saved = await SecureCredential.get({ key: credentialKey }).then((result) => result.value).catch(() => null);
+    if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) return '';
     if (saved && /^[A-Za-z0-9_-]{43,64}$/.test(saved)) {
       localStorage.removeItem(credentialKey);
       return saved;
@@ -51,13 +53,23 @@ async function getCredential(): Promise<string> {
     const legacy = localStorage.getItem(credentialKey);
     if (legacy && /^[A-Za-z0-9_-]{43,64}$/.test(legacy)) {
       await SecureCredential.set({ key: credentialKey, value: legacy });
+      if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) {
+        await SecureCredential.remove({ key: credentialKey }).catch(() => {});
+        return '';
+      }
       localStorage.removeItem(credentialKey);
       return legacy;
     }
+    if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) return '';
     const credential = randomToken();
     await SecureCredential.set({ key: credentialKey, value: credential });
+    if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) {
+      await SecureCredential.remove({ key: credentialKey }).catch(() => {});
+      return '';
+    }
     return credential;
   }
+  if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) return '';
   const saved = localStorage.getItem(credentialKey);
   if (saved && /^[A-Za-z0-9_-]{43,64}$/.test(saved)) return saved;
   const credential = randomToken();
@@ -104,6 +116,14 @@ export type CloudSyncResult = {
 export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
 export type CloudAuthStatus = { emailOtpConfigured: boolean };
+
+/** Signs out this device while preserving its local save and the remote player account. */
+export async function logoutCloudPlayer(): Promise<void> {
+  cloudSessionVersion += 1;
+  clearCloudRetry();
+  if (Capacitor.isNativePlatform()) await SecureCredential.remove({ key: credentialKey }).catch(() => {});
+  try { localStorage.removeItem(credentialKey); } catch { /* Secure storage is authoritative on native devices. */ }
+}
 
 async function saveCredential(credential: string) {
   if (Capacitor.isNativePlatform()) await SecureCredential.set({ key: credentialKey, value: credential });
@@ -317,26 +337,32 @@ function randomUuid(): string {
 /** Registers the guest, submits a one-time reviewable legacy claim, then syncs progress. Local save keys are never deleted. */
 export async function initializeCloudPlayer(progress: SavedProgress): Promise<CloudSyncResult | null> {
   if (!apiBase || !progress.cloudSync) return null;
+  const sessionVersion = cloudSessionVersion;
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    scheduleCloudRetry(progress);
+    scheduleCloudRetry(progress, sessionVersion);
     return null;
   }
   try {
-    const credential = await getCredential();
+    const credential = await getCredential(sessionVersion);
+    if (!credential || sessionVersion !== cloudSessionVersion) return null;
     const account = await ensureGuest(credential, progress);
+    if (sessionVersion !== cloudSessionVersion) return null;
     void refreshCloudReferenceData();
     const migrationMarkerKey = `${migrationMarkerPrefix}${account.data.playerId}`;
     const pendingSyncKey = `${pendingSyncPrefix}${account.data.playerId}`;
 
     if (!localStorage.getItem(migrationMarkerKey)) {
       const migrationResponse = await request('/api/v1/player/migrate', credential, { method: 'POST', body: JSON.stringify(createLegacyClaim(progress)) });
+      if (sessionVersion !== cloudSessionVersion) return null;
       if (migrationResponse.status === 409) {
         const error = await migrationResponse.json().catch(() => null) as { error?: { code?: string } } | null;
+        if (sessionVersion !== cloudSessionVersion) return null;
         if (error?.error?.code !== 'MIGRATION_ALREADY_CLAIMED') return null;
-      } else if (!migrationResponse.ok) { scheduleCloudRetry(progress); return null; }
+      } else if (!migrationResponse.ok) { scheduleCloudRetry(progress, sessionVersion); return null; }
       else {
       const migrationResult = await migrationResponse.json() as { data?: { migrated?: boolean } };
-        if (!migrationResult.data?.migrated) { scheduleCloudRetry(progress); return null; }
+        if (sessionVersion !== cloudSessionVersion) return null;
+        if (!migrationResult.data?.migrated) { scheduleCloudRetry(progress, sessionVersion); return null; }
       }
       localStorage.setItem(migrationMarkerKey, 'acknowledged-v1');
     }
@@ -349,15 +375,17 @@ export async function initializeCloudPlayer(progress: SavedProgress): Promise<Cl
       localStorage.setItem(pendingSyncKey, JSON.stringify(queued));
     }
     const syncResponse = await request('/api/v1/player/sync', credential, { method: 'POST', body: JSON.stringify(queued) });
-    if (!syncResponse.ok) { scheduleCloudRetry(progress); return null; }
+    if (sessionVersion !== cloudSessionVersion) return null;
+    if (!syncResponse.ok) { scheduleCloudRetry(progress, sessionVersion); return null; }
     const syncResult = await syncResponse.json() as { data?: CloudSyncResult };
+    if (sessionVersion !== cloudSessionVersion) return null;
     const savedQueue = localStorage.getItem(pendingSyncKey);
     if (savedQueue === JSON.stringify(queued)) localStorage.removeItem(pendingSyncKey);
     clearCloudRetry();
     return syncResult.data ?? null;
   } catch {
     // Keep the last local snapshot queued; sync retries on the next save, resume, or network recovery.
-    scheduleCloudRetry(progress);
+    scheduleCloudRetry(progress, sessionVersion);
     return null;
   }
 }

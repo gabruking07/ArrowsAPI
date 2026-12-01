@@ -17,6 +17,7 @@ import {
   Info,
   Lightbulb,
   Lock,
+  LogOut,
   Monitor,
   Moon,
   Music,
@@ -1872,6 +1873,7 @@ interface ProfileScreenProps {
   onOpenAchievements: () => void;
   onCreateRecoveryCode: () => Promise<string>;
   onRecoverCloudPlayer: (recoveryCode: string) => Promise<void>;
+  onLogoutCloudAccount: () => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
   onLoadAuthStatus: () => Promise<CloudAuthStatus>;
@@ -1888,6 +1890,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenAchievements,
   onCreateRecoveryCode,
   onRecoverCloudPlayer,
+  onLogoutCloudAccount,
   onDeleteCloudAccount,
   cloudIdentityLinked,
   onLoadAuthStatus,
@@ -2147,6 +2150,29 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button type="submit" disabled={cloudBusy || !recoveryInput.trim()} className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer">{cloudText.recover}</button>
                 </form>
                 {cloudMessage && <p role="status" className="text-[11px] text-slate-500 dark:text-slate-400">{cloudMessage}</p>}
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={() => {
+                    sound.playClick();
+                    setCloudBusy(true);
+                    setCloudMessage('');
+                    void onLogoutCloudAccount().then(() => {
+                      setRecoveryCode(null);
+                      setRecoveryInput('');
+                      setLinkedProviders([]);
+                      setEmail('');
+                      setEmailCode('');
+                      setEmailCodeSent(false);
+                      setEmailAuthMode(null);
+                      setAuthMessage('Signed out. Your progress remains saved on this device.');
+                    }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Log out
+                </button>
                 {!confirmCloudDelete ? (
                   <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(true)} className="self-start mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 disabled:opacity-50 cursor-pointer">{cloudText.delete}</button>
                 ) : (

@@ -48,6 +48,7 @@ import {
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
   initializeCloudPlayer,
+  logoutCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
   recoverCloudPlayer,
@@ -2330,6 +2331,11 @@ export default function App() {
           await recoverCloudPlayer(code);
           const remote = await initializeCloudPlayer({ ...progress, cloudSync: true });
           if (remote) setProgress((current) => mergeCloudProgress(current, remote));
+        }}
+        onLogoutCloudAccount={async () => {
+          await logoutCloudPlayer();
+          storeCloudIdentityLinked(false);
+          setProgress((current) => ({ ...current, cloudSync: false }));
         }}
         cloudIdentityLinked={cloudIdentityLinked}
         onLoadAuthStatus={getCloudAuthStatus}

@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SecureCredentialPlugin.class);
+        registerPlugin(FrameRatePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

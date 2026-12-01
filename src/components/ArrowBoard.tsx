@@ -21,6 +21,7 @@ import {
   BoardStyleId,
   BoardThemeId,
   Cell,
+  FpsLimit,
   FlyingArrowAnim,
   Particle,
 } from '../game/types';
@@ -45,6 +46,7 @@ interface ArrowBoardProps {
   arrowColorId?: ArrowColorId;
   boardStyleId?: BoardStyleId;
   boardThemeId?: BoardThemeId;
+  fpsLimit?: FpsLimit;
 }
 
 const CELL_UNIT = 100;
@@ -530,6 +532,7 @@ interface AnimatedEffectsOverlaySvgProps {
   blockedAnims: BlockedArrowAnim[];
   particles: Particle[];
   reduceMotion: boolean;
+  fpsLimit: FpsLimit;
 }
 
 const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
@@ -551,6 +554,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
   blockedAnims,
   particles,
   reduceMotion,
+  fpsLimit,
 }) => {
   const [now, setNow] = useState(() => performance.now());
   const rafRef = useRef<number | null>(null);
@@ -571,7 +575,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
     let lastPaintAt = 0;
     const tick = (timestamp: number) => {
       if (!running) return;
-      if (timestamp - lastPaintAt >= 1000 / 30) {
+      if (timestamp - lastPaintAt >= 1000 / fpsLimit) {
         lastPaintAt = timestamp;
         setNow(timestamp);
       }
@@ -587,7 +591,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
         rafRef.current = null;
       }
     };
-  }, [hasActiveAnims]);
+  }, [fpsLimit, hasActiveAnims]);
 
   const flyingTrails = useMemo(() => {
     const map = new Map<
@@ -935,6 +939,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
   arrowColorId = 'classic_ink',
   boardStyleId = 'classic_dots',
   boardThemeId = 'pure_white',
+  fpsLimit = 60,
 }) => {
   const patternId = useId();
   const clipId = useId();
@@ -1103,7 +1108,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
         <div
           ref={frameRef}
         style={{
-          width: `min(100%, ${maxBoardPx}px, 55dvh)`,
+          width: `min(100%, ${maxBoardPx}px, 57dvh)`,
           aspectRatio: `${width} / ${height}`,
           touchAction: allowZoom ? 'none' : undefined,
         }}
@@ -1290,6 +1295,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
               blockedAnims={blockedAnims}
               particles={particles}
               reduceMotion={reduceMotion}
+              fpsLimit={fpsLimit}
             />
           </div>
         </div>

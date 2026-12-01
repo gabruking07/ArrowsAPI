@@ -83,6 +83,8 @@ export interface Translations {
   music: string;
   soundEffects: string;
   vibration: string;
+  fpsLimitTitle: string;
+  fpsLimitHint: string;
   arrowClears: string;
   vibeLight: string;
   vibeStrong: string;
@@ -365,6 +367,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'Music',
     soundEffects: 'Sound Effects',
     vibration: 'Vibration',
+    fpsLimitTitle: 'FPS cap',
+    fpsLimitHint: 'Actual FPS depends on your screen and device performance. Higher caps may use more battery.',
     arrowClears: 'Arrow clears',
     vibeLight: 'Light',
     vibeStrong: 'Strong',
@@ -668,6 +672,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'संगीत',
     soundEffects: 'ध्वनि प्रभाव',
     vibration: 'कंपन (वाइब्रेशन)',
+    fpsLimitTitle: 'FPS सीमा',
+    fpsLimitHint: 'वास्तविक FPS स्क्रीन और फ़ोन के प्रदर्शन पर निर्भर करता है। अधिक FPS से बैटरी जल्दी खर्च हो सकती है।',
     arrowClears: 'तीर हटने पर',
     vibeLight: 'हल्का',
     vibeStrong: 'तेज़',
@@ -970,6 +976,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'સંગીત',
     soundEffects: 'અવાજની અસરો',
     vibration: 'વાઇબ્રેશન',
+    fpsLimitTitle: 'FPS મર્યાદા',
+    fpsLimitHint: 'વાસ્તવિક FPS સ્ક્રીન અને ફોનના પ્રદર્શન પર આધારિત છે. વધુ FPSથી બૅટરી વધુ વપરાઈ શકે છે.',
     arrowClears: 'તીર હટાવતી વખતે',
     vibeLight: 'હળવું',
     vibeStrong: 'મજબૂત',

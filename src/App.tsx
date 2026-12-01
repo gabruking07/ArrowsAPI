@@ -64,6 +64,7 @@ import {
   getBoardThemeCosmetic,
 } from './game/cosmetics';
 import { getTranslations } from './game/i18n';
+import { requestNativeFrameRate } from './game/frameRate';
 import {
   DEFAULT_REMOVE_ADS_PRICE,
   getDefaultCoinPackPrices,
@@ -97,6 +98,7 @@ import {
   ChallengeModeId,
   CustomLevelEntry,
   FlyingArrowAnim,
+  FpsLimit,
   GameOverReason,
   HapticIntensity,
   INITIAL_HINTS,
@@ -115,7 +117,20 @@ const LEGACY_KEY_V2 = 'arrows_puzzle_progress_v2';
 const GRANTED_COIN_TOKENS_KEY = 'arrows_granted_coin_tokens_v1';
 const LEGACY_BACKUP_KEY = 'arrows_puzzle_legacy_backup_v1';
 const CLOUD_IDENTITY_MARKER_KEY = 'arrows_cloud_identity_linked_v1';
+const FPS_LIMIT_STORAGE_KEY = 'arrows_game_fps_limit_v1';
 const MAX_HEARTS = 3;
+
+function loadFpsLimit(): FpsLimit {
+  try {
+    const saved = localStorage.getItem(FPS_LIMIT_STORAGE_KEY);
+    if (saved === '30' || saved === '60' || saved === '90' || saved === '120') {
+      return Number(saved) as FpsLimit;
+    }
+  } catch {
+    // Use the default if local storage is unavailable.
+  }
+  return 60;
+}
 
 function hasLinkedCloudIdentity(): boolean {
   try { return localStorage.getItem(CLOUD_IDENTITY_MARKER_KEY) === 'true'; }
@@ -467,6 +482,7 @@ function mergeCloudProgress(
 }
 
 export default function App() {
+  const [fpsLimit, setFpsLimit] = useState<FpsLimit>(loadFpsLimit);
   const [progress, setProgress] = useState<SavedProgress>(() => {
     const loaded = loadProgress();
     sound.setMuted(loaded.muted);
@@ -555,6 +571,10 @@ export default function App() {
   }, [applyCloudSession, storeCloudIdentityLinked]);
 
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
+  useEffect(() => {
+    requestNativeFrameRate(screen === 'PLAYING' ? fpsLimit : 60);
+  }, [fpsLimit, screen]);
+
   const [returnToScreen, setReturnToScreen] = useState<ScreenView>('HOME');
   const [coinStoreReturnTo, setCoinStoreReturnTo] =
     useState<ScreenView>('HOME');
@@ -1191,6 +1211,16 @@ export default function App() {
     },
     []
   );
+
+  const handleChangeFpsLimit = useCallback((fps: FpsLimit) => {
+    sound.playClick();
+    setFpsLimit(fps);
+    try {
+      localStorage.setItem(FPS_LIMIT_STORAGE_KEY, String(fps));
+    } catch {
+      // Keep the setting for this session if storage is unavailable.
+    }
+  }, []);
 
   const handleSelectTheme = useCallback((theme: AppTheme) => {
     setProgress((p) => (p.theme === theme ? p : { ...p, theme }));
@@ -2368,6 +2398,7 @@ export default function App() {
         musicEnabled={progress.musicEnabled}
         muted={progress.muted}
         hapticIntensity={progress.hapticIntensity}
+        fpsLimit={fpsLimit}
         theme={progress.theme}
         language={progress.language}
         adsRemoved={progress.adsRemoved}
@@ -2379,6 +2410,7 @@ export default function App() {
         onToggleMusic={toggleMusic}
         onToggleMute={toggleMute}
         onChangeHapticIntensity={handleChangeHapticIntensity}
+        onChangeFpsLimit={handleChangeFpsLimit}
         onOpenTheme={() => setScreen('SETTINGS_THEME')}
         onOpenLanguage={() => setScreen('SETTINGS_LANGUAGE')}
         onOpenAbout={() => {
@@ -2663,7 +2695,7 @@ export default function App() {
         </div>
 
         {/* Playfield with Customized Animated Arrows */}
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 pb-3 min-h-0">
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-2 pb-3 min-h-0">
           <div
             className={`w-full h-full flex items-center justify-center min-h-0 ${
               playEntryAnim === 'from-levels' ? 'animate-play-board-enter' : ''
@@ -2684,10 +2716,11 @@ export default function App() {
               boardShakeAt={boardShakeAt}
               onArrowClick={handleArrowClick}
               interactive={overlay === 'NONE' && !hintShopOpen}
-              maxBoardPx={368}
+              maxBoardPx={400}
               arrowColorId={progress.equippedArrowColor}
               boardStyleId={progress.equippedBoardStyle}
               boardThemeId={progress.equippedBoardTheme}
+              fpsLimit={fpsLimit}
               footerLeft={
                 challengeMode === 'NO_HINTS' ? (
                   <div className="inline-flex items-center gap-1.5 px-3 h-10 rounded-full bg-slate-200/80 text-slate-600 text-xs font-semibold">

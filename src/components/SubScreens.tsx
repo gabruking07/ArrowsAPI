@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   Flame,
+  Gauge,
   Gift,
   Globe,
   Grid,
@@ -57,6 +58,7 @@ import {
   AppLanguage,
   AppTheme,
   DAILY_STREAK_REWARDS,
+  FpsLimit,
   HapticIntensity,
   LevelUnlockAnimation,
   SavedProgress,
@@ -2255,6 +2257,7 @@ interface SettingsScreenProps {
   musicEnabled: boolean;
   muted: boolean;
   hapticIntensity: HapticIntensity;
+  fpsLimit: FpsLimit;
   theme: AppTheme;
   language: AppLanguage;
   adsRemoved: boolean;
@@ -2266,6 +2269,7 @@ interface SettingsScreenProps {
   onToggleMusic: () => void;
   onToggleMute: () => void;
   onChangeHapticIntensity: (intensity: HapticIntensity) => void;
+  onChangeFpsLimit: (fps: FpsLimit) => void;
   onOpenTheme: () => void;
   onOpenLanguage: () => void;
   onOpenAbout: () => void;
@@ -2302,6 +2306,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   musicEnabled,
   muted,
   hapticIntensity,
+  fpsLimit,
   theme,
   language,
   adsRemoved,
@@ -2313,6 +2318,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onToggleMusic,
   onToggleMute,
   onChangeHapticIntensity,
+  onChangeFpsLimit,
   onOpenTheme,
   onOpenLanguage,
   onOpenAbout,
@@ -2416,6 +2422,46 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   }`}
                 >
                   {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-3">
+            <Gauge className="w-5 h-5 text-slate-800 dark:text-violet-400 shrink-0" />
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                {t.fpsLimitTitle}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                {t.fpsLimitHint}
+              </span>
+            </div>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t.fpsLimitTitle}
+            className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70"
+          >
+            {([30, 60, 90, 120] as FpsLimit[]).map((fps) => {
+              const active = fpsLimit === fps;
+              return (
+                <button
+                  key={fps}
+                  type="button"
+                  role="radio"
+                  aria-label={`${fps} FPS`}
+                  aria-checked={active}
+                  onClick={() => onChangeFpsLimit(fps)}
+                  className={`h-10 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {fps}
                 </button>
               );
             })}

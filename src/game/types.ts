@@ -96,6 +96,8 @@ export type PlayOverlay = 'NONE' | 'PAUSED' | 'LEVEL_COMPLETE' | 'GAME_OVER';
 export type GameOverReason = 'hearts' | 'moves' | 'time';
 
 export type AppTheme = 'light' | 'dark' | 'system';
+
+export type FpsLimit = 30 | 60 | 90 | 120;
 export type AppLanguage = 'English' | 'Hindi' | 'Gujarati';
 export type HapticIntensity = 'light' | 'strong' | 'off';
 

@@ -195,6 +195,35 @@ export async function linkCloudFirebaseIdentity(idToken: string): Promise<CloudI
   return payload.data;
 }
 
+export async function requestCloudEmailOtp(email: string, action: 'sign-in' | 'link'): Promise<void> {
+  if (!apiBase) throw new Error('Email sign-in is not configured.');
+  const path = action === 'link' ? '/api/v1/player/auth/email/link/request' : '/api/v1/player/auth/email/request';
+  const response = action === 'link'
+    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify({ email }) }, 12_000)
+    : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(12_000) });
+  const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+  if (!response.ok) throw new Error(payload?.error?.message || 'Email code could not be sent. Please try again.');
+}
+
+export async function verifyCloudEmailOtp(email: string, code: string, action: 'sign-in' | 'link'): Promise<CloudIdentityInfo | CloudIdentitySession> {
+  if (!apiBase) throw new Error('Email sign-in is not configured.');
+  const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
+  const path = action === 'link' ? '/api/v1/player/auth/email/link/verify' : '/api/v1/player/auth/email/verify';
+  const body = action === 'link' ? { email, code } : { email, code, platform };
+  const response = action === 'link'
+    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify(body) }, 12_000)
+    : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000) });
+  const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo | CloudIdentitySession; error?: { message?: string } } | null;
+  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Email code could not be verified.');
+  if (action === 'sign-in') {
+    const session = payload.data as CloudIdentitySession;
+    if (!session.credential || !session.cloud) throw new Error('Email account could not be opened.');
+    await saveCredential(session.credential);
+    return session;
+  }
+  return payload.data as CloudIdentityInfo;
+}
+
 export async function createCloudFirebaseSession(idToken: string): Promise<CloudIdentitySession> {
   if (!apiBase) throw new Error('Cloud sign-in is not configured.');
   const response = await fetch(`${apiBase}/api/v1/player/auth/session`, {

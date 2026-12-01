@@ -38,6 +38,25 @@ const PlayerIdentitySchema = new Schema({
 }, { timestamps: true, strict: 'throw', collection: 'player_identities' });
 export const PlayerIdentity = mongoose.model('PlayerIdentity', PlayerIdentitySchema);
 
+const PlayerEmailIdentitySchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
+}, { timestamps: true, strict: 'throw', collection: 'player_email_identities' });
+export const PlayerEmailIdentity = mongoose.model('PlayerEmailIdentity', PlayerEmailIdentitySchema);
+
+const EmailOtpChallengeSchema = new Schema({
+  email: { type: String, required: true, lowercase: true, trim: true, index: true },
+  codeHash: { type: String, required: true, select: false },
+  action: { type: String, enum: ['sign-in', 'link'], required: true },
+  playerId: { type: Schema.Types.ObjectId, default: null },
+  attempts: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true },
+  consumedAt: { type: Date, default: null },
+}, { timestamps: true, strict: 'throw', collection: 'player_email_otp_challenges' });
+EmailOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+EmailOtpChallengeSchema.index({ email: 1, createdAt: -1 });
+export const EmailOtpChallenge = mongoose.model('EmailOtpChallenge', EmailOtpChallengeSchema);
+
 const RecoverySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, index: true },
   codeHash: { type: String, required: true, unique: true, select: false },

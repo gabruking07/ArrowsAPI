@@ -48,16 +48,18 @@ import {
   hasCachedVerifiedRemoveAds,
   initializeCloudPlayer,
   purchaseCloudCosmetic,
+  requestCloudEmailOtp,
   recoverCloudPlayer,
+  verifyCloudEmailOtp,
+  type CloudIdentityInfo,
+  type CloudIdentitySession,
   type CloudSyncResult,
 } from './game/cloud';
 import {
   confirmFirebasePhoneCode,
   clearFirebaseIdentitySession,
   firebaseIdentityConfigured,
-  linkGoogleToCurrentPlayer,
   sendFirebasePhoneCode,
-  signInWithGoogleAccount,
 } from './game/firebaseIdentity';
 import {
   ARROW_COLOR_COSMETICS,
@@ -296,7 +298,7 @@ function loadProgress(): SavedProgress {
           parsed.language === 'Hindi' || parsed.language === 'Gujarati'
             ? parsed.language
             : 'English',
-        cloudSync: hasLinkedCloudIdentity() && parsed.cloudSync === true,
+        cloudSync: hasLinkedCloudIdentity(),
         tutorialSeen: Boolean(parsed.tutorialSeen),
         adsRemoved: false,
       };
@@ -396,7 +398,7 @@ function loadProgress(): SavedProgress {
           legacy.language === 'Hindi' || legacy.language === 'Gujarati'
             ? legacy.language
             : 'English',
-        cloudSync: hasLinkedCloudIdentity() && legacy.cloudSync === true,
+        cloudSync: hasLinkedCloudIdentity(),
         tutorialSeen: Boolean(legacy.tutorialSeen),
         adsRemoved: false,
       };
@@ -478,37 +480,38 @@ export default function App() {
     return loaded;
   });
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
-  const [cloudBackupLoginRequired, setCloudBackupLoginRequired] = useState(false);
   const pendingPhoneSignInProgressRef = useRef<SavedProgress | null>(null);
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
       if (linked) localStorage.setItem(CLOUD_IDENTITY_MARKER_KEY, 'true');
       else localStorage.removeItem(CLOUD_IDENTITY_MARKER_KEY);
-    } catch { /* The marker only controls the backup prompt; the API remains authoritative. */ }
+    } catch { /* The marker enables automatic sync; the API remains authoritative. */ }
     setCloudIdentityLinkedState(linked);
-    setCloudBackupLoginRequired(false);
   }, []);
   const cloudProgressRef = useRef(progress);
   cloudProgressRef.current = progress;
   const cloudIdentityLinkedRef = useRef(cloudIdentityLinked);
   cloudIdentityLinkedRef.current = cloudIdentityLinked;
   const syncAndApplyCloudProgress = (snapshot: SavedProgress) => {
-    if (!cloudIdentityLinkedRef.current || !snapshot.cloudSync) return;
-    void initializeCloudPlayer(snapshot).then((remote) => {
+    if (!cloudIdentityLinkedRef.current) return;
+    void initializeCloudPlayer({ ...snapshot, cloudSync: true }).then((remote) => {
       if (!remote) return;
       if (remote.entitlements.some((item) => item.entitlement === 'remove_ads')) void cacheVerifiedRemoveAds();
-      setProgress((current) => mergeCloudProgress(current, remote));
+      setProgress((current) => {
+        const merged = mergeCloudProgress(current, remote);
+        return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
+      });
     });
   };
   useEffect(() => {
-    if (!cloudIdentityLinked || !progress.cloudSync) return;
+    if (!cloudIdentityLinked) return;
     const timer = window.setTimeout(() => syncAndApplyCloudProgress(progress), 900);
     return () => window.clearTimeout(timer);
   }, [cloudIdentityLinked, progress]);
 
   useEffect(() => {
     const retry = () => {
-      if (cloudIdentityLinkedRef.current && cloudProgressRef.current.cloudSync) syncAndApplyCloudProgress(cloudProgressRef.current);
+      if (cloudIdentityLinkedRef.current) syncAndApplyCloudProgress(cloudProgressRef.current);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') retry();
@@ -532,27 +535,12 @@ export default function App() {
     if (!synced) throw new Error('Connect to the internet and make sure cloud sync is available before changing accounts.');
   }, []);
 
-  const applyFirebaseCloudSession = useCallback((session: Awaited<ReturnType<typeof signInWithGoogleAccount>>, guestProgress: SavedProgress = DEFAULT_PROGRESS) => {
+  const applyCloudSession = useCallback((session: CloudIdentitySession, guestProgress: SavedProgress = DEFAULT_PROGRESS) => {
     const baseProgress = session.cloud.progress ? DEFAULT_PROGRESS : guestProgress;
     const restored = mergeCloudProgress(baseProgress, session.cloud);
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
   }, [storeCloudIdentityLinked]);
-
-  const handleGoogleCloudSignIn = useCallback(async () => {
-    const guestProgress = cloudProgressRef.current;
-    const session = await signInWithGoogleAccount();
-    applyFirebaseCloudSession(session, guestProgress);
-    return { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber };
-  }, [applyFirebaseCloudSession]);
-
-  const handleGoogleCloudLink = useCallback(async () => {
-    await prepareCloudIdentityAction();
-    const identity = await linkGoogleToCurrentPlayer();
-    storeCloudIdentityLinked(true);
-    setProgress((current) => ({ ...current, cloudSync: true }));
-    return identity;
-  }, [prepareCloudIdentityAction, storeCloudIdentityLinked]);
 
   const handlePhoneCodeSend = useCallback(async (phoneNumber: string, action: 'link' | 'sign-in') => {
     const guestProgress = cloudProgressRef.current;
@@ -560,7 +548,7 @@ export default function App() {
     else pendingPhoneSignInProgressRef.current = guestProgress;
     const result = await sendFirebasePhoneCode(phoneNumber, action);
     if (result.session) {
-      applyFirebaseCloudSession(result.session, guestProgress);
+      applyCloudSession(result.session, guestProgress);
       pendingPhoneSignInProgressRef.current = null;
     }
     if (action === 'link' && result.identity) {
@@ -568,12 +556,12 @@ export default function App() {
       setProgress((current) => ({ ...current, cloudSync: true }));
     }
     return { verificationRequired: result.verificationRequired, identity: result.identity };
-  }, [applyFirebaseCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
+  }, [applyCloudSession, prepareCloudIdentityAction, storeCloudIdentityLinked]);
 
   const handlePhoneCodeConfirm = useCallback(async (code: string, action: 'link' | 'sign-in') => {
     const result = await confirmFirebasePhoneCode(code, action);
     if (result.session) {
-      applyFirebaseCloudSession(result.session, pendingPhoneSignInProgressRef.current ?? cloudProgressRef.current);
+      applyCloudSession(result.session, pendingPhoneSignInProgressRef.current ?? cloudProgressRef.current);
       pendingPhoneSignInProgressRef.current = null;
     }
     if (action === 'link' && result.identity) {
@@ -581,7 +569,26 @@ export default function App() {
       setProgress((current) => ({ ...current, cloudSync: true }));
     }
     return { identity: result.identity };
-  }, [applyFirebaseCloudSession, storeCloudIdentityLinked]);
+  }, [applyCloudSession, storeCloudIdentityLinked]);
+
+  const handleEmailCodeSend = useCallback(async (email: string, action: 'link' | 'sign-in') => {
+    if (action === 'link') await prepareCloudIdentityAction();
+    await requestCloudEmailOtp(email, action);
+  }, [prepareCloudIdentityAction]);
+
+  const handleEmailCodeConfirm = useCallback(async (email: string, code: string, action: 'link' | 'sign-in') => {
+    const result = await verifyCloudEmailOtp(email, code, action);
+    if (action === 'link') {
+      const identity = result as CloudIdentityInfo;
+      storeCloudIdentityLinked(true);
+      setProgress((current) => ({ ...current, cloudSync: true }));
+      return { identity };
+    }
+    const session = result as CloudIdentitySession;
+    await clearFirebaseIdentitySession();
+    applyCloudSession(session, cloudProgressRef.current);
+    return { identity: { providers: session.providers, email: session.email, phoneNumber: session.phoneNumber } };
+  }, [applyCloudSession, storeCloudIdentityLinked]);
 
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [returnToScreen, setReturnToScreen] = useState<ScreenView>('HOME');
@@ -1026,19 +1033,19 @@ export default function App() {
       const pattern: number | number[] =
         kind === 'clear'
           ? strong
-            ? 36
-            : 12
+            ? 55
+            : 24
           : kind === 'blocked_repeat'
             ? strong
-              ? 32
-              : 15
+              ? 50
+              : 22
             : kind === 'blocked_mistake'
               ? strong
-                ? [55, 30, 55]
-                : [28, 28, 28]
+                ? [60, 35, 60]
+                : [30, 30, 30]
               : strong
-                ? [30, 45, 50]
-                : [15, 38, 24];
+                ? [45, 40, 65]
+                : [22, 38, 30];
       try {
         navigator.vibrate(pattern);
       } catch {
@@ -1207,7 +1214,7 @@ export default function App() {
         navigator.vibrate
       ) {
         try {
-          navigator.vibrate(intensity === 'strong' ? 36 : 12);
+          navigator.vibrate(intensity === 'strong' ? [50, 35, 50] : 25);
         } catch {
           // Ignore
         }
@@ -1224,17 +1231,6 @@ export default function App() {
   const handleSelectLanguage = useCallback((language: AppLanguage) => {
     setProgress((p) => (p.language === language ? p : { ...p, language }));
   }, []);
-
-  const toggleCloudSync = useCallback(() => {
-    sound.playClick();
-    if (!cloudIdentityLinked) {
-      setCloudBackupLoginRequired(true);
-      setScreen('PROFILE');
-      return;
-    }
-    setCloudBackupLoginRequired(false);
-    setProgress((p) => ({ ...p, cloudSync: !p.cloudSync }));
-  }, [cloudIdentityLinked]);
 
   const handleHint = useCallback(() => {
     if (
@@ -2372,11 +2368,11 @@ export default function App() {
           if (remote) setProgress((current) => mergeCloudProgress(current, remote));
         }}
         identityAuthEnabled={cloudApiConfigured() && firebaseIdentityConfigured()}
+        emailOtpEnabled={cloudApiConfigured()}
         cloudIdentityLinked={cloudIdentityLinked}
-        cloudBackupLoginRequired={cloudBackupLoginRequired}
         onLoadLinkedAuth={getCloudIdentityInfo}
-        onGoogleSignIn={handleGoogleCloudSignIn}
-        onGoogleLink={handleGoogleCloudLink}
+        onSendEmailCode={handleEmailCodeSend}
+        onConfirmEmailCode={handleEmailCodeConfirm}
         onSendPhoneCode={handlePhoneCodeSend}
         onConfirmPhoneCode={handlePhoneCodeConfirm}
         onDeleteCloudAccount={async () => {
@@ -2398,7 +2394,6 @@ export default function App() {
           });
         }}
         onBack={() => {
-          setCloudBackupLoginRequired(false);
           setHomeEntryAnim('from-sub');
           setScreen('HOME');
         }}
@@ -2414,7 +2409,6 @@ export default function App() {
         hapticIntensity={progress.hapticIntensity}
         theme={progress.theme}
         language={progress.language}
-        cloudSync={progress.cloudSync}
         adsRemoved={progress.adsRemoved}
         iapBusy={iapBusy}
         entryAnim={settingsEntryAnim}
@@ -2430,7 +2424,6 @@ export default function App() {
           setSettingsPortfolioOpen(false);
           setScreen('SETTINGS_ABOUT');
         }}
-        onToggleCloudSync={toggleCloudSync}
         onRestorePurchases={() => {
           void handleRestorePurchases();
         }}

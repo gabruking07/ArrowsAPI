@@ -6,7 +6,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Cloud,
   Coins,
   Crown,
   ExternalLink,
@@ -1875,11 +1874,11 @@ interface ProfileScreenProps {
   onRecoverCloudPlayer: (recoveryCode: string) => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
   identityAuthEnabled: boolean;
+  emailOtpEnabled: boolean;
   cloudIdentityLinked: boolean;
-  cloudBackupLoginRequired: boolean;
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
-  onGoogleSignIn: () => Promise<CloudIdentityInfo>;
-  onGoogleLink: () => Promise<CloudIdentityInfo>;
+  onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
+  onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onSendPhoneCode: (phoneNumber: string, action: 'link' | 'sign-in') => Promise<{ verificationRequired: boolean; identity?: CloudIdentityInfo }>;
   onConfirmPhoneCode: (code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
   onResetProgress: () => void;
@@ -1894,11 +1893,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onRecoverCloudPlayer,
   onDeleteCloudAccount,
   identityAuthEnabled,
+  emailOtpEnabled,
   cloudIdentityLinked,
-  cloudBackupLoginRequired,
   onLoadLinkedAuth,
-  onGoogleSignIn,
-  onGoogleLink,
+  onSendEmailCode,
+  onConfirmEmailCode,
   onSendPhoneCode,
   onConfirmPhoneCode,
   onResetProgress,
@@ -1915,6 +1914,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [authMessage, setAuthMessage] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
+  const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [smsCode, setSmsCode] = useState('');
   const [phoneCodeSent, setPhoneCodeSent] = useState(false);
@@ -1923,35 +1926,45 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     ? { title: 'क्लाउड खाता', description: 'दूसरे डिवाइस पर प्रगति वापस पाने के लिए रिकवरी कोड बनाएं।', create: 'रिकवरी कोड बनाएं', recover: 'दूसरे डिवाइस पर रिकवर करें', placeholder: 'रिकवरी कोड दर्ज करें', copy: 'कोड कॉपी करें', saved: 'कोड दिखाया गया है। इसे सुरक्षित रखें।', restored: 'खाता रिकवर हो गया है।', deleted: 'क्लाउड खाता हट गया। स्थानीय गेम डेटा इस डिवाइस पर रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है।', warning: 'जिसके पास कोड होगा, वह इस खाते तक पहुंच सकता है।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा मिटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें', loginRequired: 'क्लाउड बैकअप चालू करने के लिए साइन इन करें। इस सेव को सुरक्षित रखने के लिए Google या फोन को इसी प्लेयर से लिंक करें।', enableBackup: 'बैकअप चालू करने के लिए साइन इन करें' }
     : progress.language === 'Gujarati'
       ? { title: 'ક્લાઉડ એકાઉન્ટ', description: 'બીજા ઉપકરણ પર પ્રગતિ પાછી મેળવવા રિકવરી કોડ બનાવો.', create: 'રિકવરી કોડ બનાવો', recover: 'બીજા ઉપકરણ પર પુનઃપ્રાપ્ત કરો', placeholder: 'રિકવરી કોડ દાખલ કરો', copy: 'કોડ કૉપી કરો', saved: 'કોડ બતાવ્યો છે. તેને સુરક્ષિત રાખો.', restored: 'એકાઉન્ટ પુનઃપ્રાપ્ત થયું.', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. સ્થાનિક ગેમ ડેટા આ ઉપકરણ પર રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી.', warning: 'કોડ ધરાવનાર કોઈપણ વ્યક્તિ આ એકાઉન્ટ ઍક્સેસ કરી શકે છે.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખવું છે?', deleteBody: 'સર્વર પરથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખવામાં આવશે. આ ઉપકરણનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો', loginRequired: 'ક્લાઉડ બેકઅપ ચાલુ કરવા સાઇન ઇન કરો. આ સેવ રાખવા Google અથવા ફોનને આ પ્લેયર સાથે લિંક કરો.', enableBackup: 'બેકઅપ ચાલુ કરવા સાઇન ઇન કરો' }
-      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in to turn on cloud backup. Link Google or phone to this player to keep this save.', enableBackup: 'Sign in to enable cloud backup' };
+      : { title: 'Cloud account', description: 'Create a recovery code to restore progress on another device.', create: 'Create recovery code', recover: 'Recover on this device', placeholder: 'Enter recovery code', copy: 'Copy code', saved: 'Code shown once. Store it somewhere safe.', restored: 'Account recovered. Sync will resume shortly.', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', warning: 'Anyone with this code can access this player account.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel', loginRequired: 'Sign in with an email or phone code to sync this save.', enableBackup: 'Sign in with a code to sync progress' };
 
   useEffect(() => {
-    if (!identityAuthEnabled) return;
+    if (!identityAuthEnabled && !emailOtpEnabled) return;
     let current = true;
     void onLoadLinkedAuth().then((identity) => {
       if (current) setLinkedProviders(identity.providers);
     }).catch(() => {});
     return () => { current = false; };
-  }, [identityAuthEnabled, onLoadLinkedAuth]);
+  }, [emailOtpEnabled, identityAuthEnabled, onLoadLinkedAuth]);
 
-  useEffect(() => {
-    if (!cloudBackupLoginRequired) return;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [cloudBackupLoginRequired]);
-
-  const runAuthAction = async (action: () => Promise<CloudIdentityInfo>, success: string) => {
+  const requestEmailCode = async (action: 'link' | 'sign-in') => {
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
     try {
-      const identity = await action();
-      setLinkedProviders(identity.providers);
-      setAuthMessage(success);
+      await onSendEmailCode(email, action);
+      setEmailAuthMode(action);
+      setEmailCodeSent(true);
+      setAuthMessage(`A one-time code was sent to ${email.trim()}.`);
     } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : 'Sign-in could not be completed. Please try again.');
+      setAuthMessage(error instanceof Error ? error.message : 'The email code could not be sent. Please try again.');
+    } finally { setCloudBusy(false); }
+  };
+
+  const verifyEmailCode = async () => {
+    if (!emailAuthMode) return;
+    sound.playClick();
+    setCloudBusy(true);
+    setAuthMessage('');
+    try {
+      const result = await onConfirmEmailCode(email, emailCode, emailAuthMode);
+      if (result.identity) setLinkedProviders(result.identity.providers);
+      setEmailCodeSent(false);
+      setEmailCode('');
+      setEmailAuthMode(null);
+      setAuthMessage(emailAuthMode === 'link' ? 'Email linked to this player.' : 'Signed in. This device now uses that account’s progress.');
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'The email code could not be verified. Please try again.');
     } finally { setCloudBusy(false); }
   };
 
@@ -2095,43 +2108,42 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}
-            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-3">
-              <Cloud className="w-4 h-4 text-indigo-600" />
-              <span>{t.cloudBackup}</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-          </button>
-
           <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>{cloudText.title}</span>
             </div>
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{cloudText.description}</p>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {progress.language === 'Hindi'
+                ? 'प्रगति इस डिवाइस पर सेव रहती है और साइन इन करने के बाद इंटरनेट उपलब्ध होने पर अपने आप सिंक होती है।'
+                : progress.language === 'Gujarati'
+                  ? 'પ્રગતિ આ ઉપકરણમાં સેવ રહે છે અને સાઇન ઇન કર્યા પછી ઇન્ટરનેટ ઉપલબ્ધ થાય ત્યારે આપમેળે સિંક થાય છે.'
+                  : 'Progress stays saved on this device and syncs automatically when you are signed in and the internet is available.'}
+            </p>
             <div id="sign-in-methods" className="rounded-xl border border-violet-100 dark:border-slate-700 bg-violet-50/60 dark:bg-slate-950/50 p-3 flex flex-col gap-2.5">
-              {cloudBackupLoginRequired && <p role="status" className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">{cloudText.loginRequired}</p>}
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Link Google and phone to use either on one player, or sign in with another account to keep its save separate.
+                  Sign in with a one-time code sent to email or phone. Link both methods to one player, or use separate accounts for separate saves.
                 </p>
               </div>
               <div id="auth-recaptcha-container" className="min-h-0" />
               <div className="flex flex-col gap-2">
-                <button type="button" disabled={cloudBusy || !identityAuthEnabled} onClick={() => void runAuthAction(onGoogleSignIn, 'Signed in with Google. This device now uses that account’s progress.')} className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer">
-                  Sign in with Google
-                </button>
-                <button type="button" disabled={cloudBusy || !identityAuthEnabled} onClick={() => void runAuthAction(onGoogleLink, 'Google linked to this player.')} className="w-full px-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
-                  Link Google to this player
-                </button>
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  Email address
+                  <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                </label>
+                {!emailCodeSent ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('link')} className="px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link email</button>
+                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Sign in by email</button>
+                  </div>
+                ) : (
+                  <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void verifyEmailCode(); }}>
+                    <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit email code" className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                    <button type="submit" disabled={cloudBusy || emailCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
+                  </form>
+                )}
               </div>
               <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 Phone number with country code
@@ -2152,8 +2164,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button type="submit" disabled={cloudBusy || smsCode.length !== 6} className="px-3 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer">Verify</button>
                 </form>
               )}
-              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.map((provider) => provider === 'google.com' ? 'Google' : provider === 'phone' ? 'Phone' : provider).join(' · ')}</p>}
-              {!identityAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Add Firebase app settings and configure the server before enabling sign-in.</p>}
+              {linkedProviders.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Linked: {linkedProviders.map((provider) => provider === 'google.com' ? 'Google (legacy)' : provider === 'phone' ? 'Phone' : provider === 'email' ? 'Email' : provider).join(' · ')}</p>}
+              {!emailOtpEnabled && !identityAuthEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Configure the Arrows server for email codes and Firebase for phone codes.</p>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
             </div>
             {cloudIdentityLinked ? (
@@ -2215,8 +2227,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </>
             ) : (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
-                <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">{cloudText.loginRequired}</p>
-                <button type="button" onClick={() => document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="self-start px-3 py-2 rounded-lg bg-violet-600 text-[11px] font-semibold text-white cursor-pointer">{cloudText.enableBackup}</button>
+                <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  {progress.language === 'Hindi'
+                    ? 'क्लाउड सिंक के लिए ईमेल या फोन कोड से साइन इन करें। तब तक आपका सेव केवल इस डिवाइस पर रहेगा।'
+                    : progress.language === 'Gujarati'
+                      ? 'ક્લાઉડ સિંક માટે ઇમેઇલ અથવા ફોન કોડથી સાઇન ઇન કરો. ત્યાં સુધી તમારી સેવ આ ઉપકરણમાં જ રહેશે.'
+                      : 'Sign in with an email or phone code to sync progress. Until then, your save stays on this device only.'}
+                </p>
               </div>
             )}
           </div>
@@ -2289,7 +2306,6 @@ interface SettingsScreenProps {
   hapticIntensity: HapticIntensity;
   theme: AppTheme;
   language: AppLanguage;
-  cloudSync: boolean;
   adsRemoved: boolean;
   iapBusy: boolean;
   entryAnim?: 'from-parent' | 'from-sub';
@@ -2302,7 +2318,6 @@ interface SettingsScreenProps {
   onOpenTheme: () => void;
   onOpenLanguage: () => void;
   onOpenAbout: () => void;
-  onToggleCloudSync: () => void;
   onRestorePurchases: () => void;
   onOpenAdPrivacyOptions: () => void;
   onShareApp: () => void;
@@ -2338,7 +2353,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   hapticIntensity,
   theme,
   language,
-  cloudSync,
   adsRemoved,
   iapBusy,
   entryAnim = 'from-parent',
@@ -2351,7 +2365,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenTheme,
   onOpenLanguage,
   onOpenAbout,
-  onToggleCloudSync,
   onRestorePurchases,
   onOpenAdPrivacyOptions,
   onShareApp,
@@ -2497,20 +2510,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <ChevronRight className="w-4 h-4" />
           </div>
         </button>
-
-        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs mt-1">
-          <div className="flex items-center gap-3">
-            <Cloud className="w-5 h-5 text-slate-800 dark:text-violet-400" />
-            <span className="text-sm font-semibold text-slate-900 dark:text-white">
-              {t.cloudSync}
-            </span>
-          </div>
-          <SwitchToggle
-            checked={cloudSync}
-            label={t.cloudSync}
-            onToggle={onToggleCloudSync}
-          />
-        </div>
 
         {!adsRemoved && (
           <button

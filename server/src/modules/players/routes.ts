@@ -1,18 +1,87 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { Router } from 'express';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { Router, type Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { CoinTransaction, DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
 import { Entitlement, Purchase } from '../../database/models/Operations.js';
-import { Player, PlayerIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
+import { EmailOtpChallenge, Player, PlayerEmailIdentity, PlayerIdentity, PlayerProgress, PlayerRecoveryCode, PlayerSession } from '../../database/models/Player.js';
 import { Redemption } from '../../database/models/Content.js';
 import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
 import { deleteFirebasePlayerIdentity, firebasePlayerAuthConfigured, verifyPlayerIdentityToken } from './firebase-auth.js';
 import { mergeProgressSnapshot } from './progress.js';
 
 export const playerRouter = Router();
+export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
+
+const emailOtpRequestSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
+const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
+const emailOtpLifetimeMs = 10 * 60_000;
+const emailOtpCooldownMs = 60_000;
+const emailOtpMaxAttempts = 5;
+function normalizeEmail(value: string) { return value.trim().toLowerCase(); }
+function emailOtpHash(email: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${email}\0${code}`).digest('hex'); }
+function emailOtpErrorResponse(res: Response, error: unknown) {
+  const issue = error as { status?: unknown; code?: unknown; message?: unknown };
+  const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
+  const code = typeof issue?.code === 'string' ? issue.code : 'EMAIL_OTP_ERROR';
+  const message = status < 500 || code === 'EMAIL_OTP_UNCONFIGURED'
+    ? String(issue.message || 'Email code request could not be completed.')
+    : 'Email code service is temporarily unavailable. Check the email sender configuration and try again.';
+  return res.status(status).json({ error: { code, message } });
+}
+
+async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
+  if (!emailOtpConfigured()) throw Object.assign(new Error('Email codes are not configured. Set RESEND_API_KEY and EMAIL_OTP_FROM on the server.'), { status: 503, code: 'EMAIL_OTP_UNCONFIGURED' });
+  const now = new Date();
+  const recentlySent = await EmailOtpChallenge.exists({ email, createdAt: { $gt: new Date(now.getTime() - emailOtpCooldownMs) }, consumedAt: null });
+  if (recentlySent) throw Object.assign(new Error('Wait a minute before requesting another code.'), { status: 429, code: 'EMAIL_OTP_COOLDOWN' });
+
+  const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const challenge = await EmailOtpChallenge.create({ email, codeHash: emailOtpHash(email, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: env.EMAIL_OTP_FROM,
+        to: [email],
+        subject: 'Your Arrows sign-in code',
+        text: `Your Arrows ${action === 'link' ? 'account-linking' : 'sign-in'} code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error('Email provider rejected the message.');
+  } catch {
+    await EmailOtpChallenge.deleteOne({ _id: challenge._id });
+    throw Object.assign(new Error('Email code could not be sent. Check the verified sender address and try again.'), { status: 502, code: 'EMAIL_OTP_SEND_FAILED' });
+  }
+}
+
+async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 'link', playerId?: string) {
+  const now = new Date();
+  const filter: Record<string, unknown> = { email, action, consumedAt: null, expiresAt: { $gt: now } };
+  if (playerId) filter.playerId = new mongoose.Types.ObjectId(playerId);
+  const challenge = await EmailOtpChallenge.findOne(filter).sort({ createdAt: -1 }).select('+codeHash');
+  if (!challenge || challenge.attempts >= emailOtpMaxAttempts) {
+    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'EMAIL_OTP_INVALID' });
+  }
+  const expected = Buffer.from(challenge.codeHash, 'hex');
+  const actual = Buffer.from(emailOtpHash(email, code), 'hex');
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    await EmailOtpChallenge.updateOne({ _id: challenge._id, consumedAt: null, attempts: challenge.attempts }, { $inc: { attempts: 1 } });
+    throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'EMAIL_OTP_INVALID' });
+  }
+  const consumed = await EmailOtpChallenge.findOneAndUpdate(
+    { _id: challenge._id, consumedAt: null, expiresAt: { $gt: now }, attempts: { $lt: emailOtpMaxAttempts } },
+    { $set: { consumedAt: now } },
+    { new: true },
+  ).lean();
+  if (!consumed) throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'EMAIL_OTP_INVALID' });
+  return consumed;
+}
+
 const progressSchema = z.object({
   unlockedLevel: z.number().int().min(1).max(100_000),
   completedLevels: z.number().int().min(0).max(100_000),
@@ -42,7 +111,111 @@ const identityTokenSchema = z.object({ idToken: z.string().min(100).max(8_192), 
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
 
 playerRouter.get('/auth/status', (_req, res) => {
-  res.json({ data: { configured: firebasePlayerAuthConfigured(), providers: ['google.com', 'phone'] } });
+  const phoneConfigured = firebasePlayerAuthConfigured();
+  const emailConfigured = emailOtpConfigured();
+  res.json({ data: { configured: phoneConfigured || emailConfigured, providers: [...(phoneConfigured ? ['phone'] : []), ...(emailConfigured ? ['email'] : [])], emailOtpConfigured: emailConfigured } });
+});
+
+playerRouter.post('/auth/email/request', async (req, res) => {
+  const parsed = emailOtpRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
+  try { await sendEmailOtp(normalizeEmail(parsed.data.email), 'sign-in', null); }
+  catch (error) { return emailOtpErrorResponse(res, error); }
+  res.json({ data: { sent: true, expiresInSeconds: 600 } });
+});
+
+playerRouter.post('/auth/email/verify', async (req, res) => {
+  const parsed = emailOtpVerifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email and 6-digit code.' } });
+  const email = normalizeEmail(parsed.data.email);
+  try { await consumeEmailOtp(email, parsed.data.code, 'sign-in'); }
+  catch (error) { return emailOtpErrorResponse(res, error); }
+  let emailIdentity = await PlayerEmailIdentity.findOne({ email }).lean();
+  const existingFirebaseIdentity = emailIdentity ? null : await PlayerIdentity.findOne({ email }).select('+email').lean();
+  let playerId = emailIdentity?.playerId ?? null;
+  if (!playerId && existingFirebaseIdentity) {
+    playerId = existingFirebaseIdentity.playerId;
+    await PlayerEmailIdentity.create({ playerId, email }).catch(async (error: unknown) => {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      emailIdentity = await PlayerEmailIdentity.findOne({ email }).lean();
+      if (!emailIdentity) throw error;
+      playerId = emailIdentity.playerId;
+    });
+  }
+  if (!playerId) {
+    const dbSession = await mongoose.startSession();
+    try {
+      await dbSession.withTransaction(async () => {
+        emailIdentity = await PlayerEmailIdentity.findOne({ email }).session(dbSession).lean();
+        if (emailIdentity) { playerId = emailIdentity.playerId; return; }
+        const legacyIdentity = await PlayerIdentity.findOne({ email }).select('+email').session(dbSession).lean();
+        if (legacyIdentity) {
+          await PlayerEmailIdentity.create([{ playerId: legacyIdentity.playerId, email }], { session: dbSession });
+          playerId = legacyIdentity.playerId;
+          return;
+        }
+        const [createdPlayer] = await Player.create([{
+          publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: parsed.data.platform, lastActiveAt: new Date(),
+        }], { session: dbSession });
+        if (!createdPlayer) throw new Error('Player account could not be created.');
+        await PlayerEmailIdentity.create([{ playerId: createdPlayer._id, email }], { session: dbSession });
+        await Wallet.updateOne({ playerId: createdPlayer._id }, { $setOnInsert: { playerId: createdPlayer._id, balance: 0 } }, { upsert: true, session: dbSession });
+        playerId = createdPlayer._id;
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      emailIdentity = await PlayerEmailIdentity.findOne({ email }).lean();
+      playerId = emailIdentity?.playerId ?? null;
+    } finally { await dbSession.endSession(); }
+  }
+  const player = playerId ? await Player.findById(playerId).lean() : null;
+  if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
+  const credential = randomBytes(32).toString('base64url');
+  const now = new Date();
+  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
+  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
+  const [cloud, firebaseIdentity] = await Promise.all([
+    playerCloudSnapshot(player._id),
+    PlayerIdentity.findOne({ playerId: player._id }).select('+email +phoneNumber').lean(),
+  ]);
+  res.json({ data: { credential, playerId: player.publicId, providers: [...new Set(['email', ...(firebaseIdentity?.providers ?? [])])], email, phoneNumber: firebaseIdentity?.phoneNumber ?? null, cloud } });
+});
+
+playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) => {
+  const parsed = emailOtpRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
+  const email = normalizeEmail(parsed.data.email);
+  const existingEmail = await PlayerEmailIdentity.findOne({ email }).lean();
+  if (existingEmail && String(existingEmail.playerId) !== req.player!.id) {
+    return res.status(409).json({ error: { code: 'EMAIL_ALREADY_LINKED', message: 'That email is linked to another player account.' } });
+  }
+  const existingPlayerEmail = await PlayerEmailIdentity.findOne({ playerId: req.player!.id }).lean();
+  if (existingPlayerEmail && existingPlayerEmail.email !== email) {
+    return res.status(409).json({ error: { code: 'PLAYER_EMAIL_ALREADY_LINKED', message: 'This player already has a different email linked.' } });
+  }
+  try { await sendEmailOtp(email, 'link', new mongoose.Types.ObjectId(req.player!.id)); }
+  catch (error) { return emailOtpErrorResponse(res, error); }
+  res.json({ data: { sent: true, expiresInSeconds: 600 } });
+});
+
+playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => {
+  const parsed = emailOtpVerifySchema.omit({ platform: true }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email and 6-digit code.' } });
+  const email = normalizeEmail(parsed.data.email);
+  try { await consumeEmailOtp(email, parsed.data.code, 'link', req.player!.id); }
+  catch (error) { return emailOtpErrorResponse(res, error); }
+  const existingEmail = await PlayerEmailIdentity.findOne({ email }).lean();
+  if (existingEmail && String(existingEmail.playerId) !== req.player!.id) {
+    return res.status(409).json({ error: { code: 'EMAIL_ALREADY_LINKED', message: 'That email is linked to another player account.' } });
+  }
+  const existingPlayerEmail = await PlayerEmailIdentity.findOne({ playerId: req.player!.id }).lean();
+  if (existingPlayerEmail && existingPlayerEmail.email !== email) {
+    return res.status(409).json({ error: { code: 'PLAYER_EMAIL_ALREADY_LINKED', message: 'This player already has a different email linked.' } });
+  }
+  if (!existingEmail) await PlayerEmailIdentity.create({ playerId: new mongoose.Types.ObjectId(req.player!.id), email });
+  await Player.updateOne({ _id: req.player!.id }, { $set: { accountType: 'linked' } });
+  const firebaseIdentity = await PlayerIdentity.findOne({ playerId: req.player!.id }).select('+phoneNumber').lean();
+  res.json({ data: { providers: [...new Set(['email', ...(firebaseIdentity?.providers ?? [])])], email, phoneNumber: firebaseIdentity?.phoneNumber ?? null } });
 });
 
 async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
@@ -147,7 +320,7 @@ playerRouter.post('/auth/session', async (req, res) => {
   let existingIdentity = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).lean();
   if (existingIdentity) {
     playerId = existingIdentity.playerId;
-    await PlayerIdentity.updateOne({ _id: existingIdentity._id }, { $set: { providers: identity.providers, email: identity.email, phoneNumber: identity.phoneNumber } });
+    await PlayerIdentity.updateOne({ _id: existingIdentity._id }, { $set: { providers: identity.providers, email: identity.email?.toLowerCase() ?? null, phoneNumber: identity.phoneNumber } });
   } else {
     const transaction = await mongoose.startSession();
     try {
@@ -170,7 +343,7 @@ playerRouter.post('/auth/session', async (req, res) => {
           playerId: player._id,
           firebaseUid: identity.uid,
           providers: identity.providers,
-          email: identity.email,
+          email: identity.email?.toLowerCase() ?? null,
           phoneNumber: identity.phoneNumber,
         }], { session: transaction });
         await Wallet.updateOne({ playerId: player._id }, { $setOnInsert: { playerId: player._id, balance: 0 } }, { upsert: true, session: transaction });
@@ -200,8 +373,12 @@ playerRouter.post('/auth/session', async (req, res) => {
 });
 
 playerRouter.get('/identity', requirePlayer, async (req, res) => {
-  const identity = await PlayerIdentity.findOne({ playerId: req.player!.id }).select('+email +phoneNumber').lean();
-  res.json({ data: identity ? { providers: identity.providers, email: identity.email, phoneNumber: identity.phoneNumber } : { providers: [], email: null, phoneNumber: null } });
+  const [identity, emailIdentity] = await Promise.all([
+    PlayerIdentity.findOne({ playerId: req.player!.id }).select('+email +phoneNumber').lean(),
+    PlayerEmailIdentity.findOne({ playerId: req.player!.id }).lean(),
+  ]);
+  const providers = [...new Set([...(identity?.providers ?? []), ...(emailIdentity ? ['email'] : [])])];
+  res.json({ data: { providers, email: emailIdentity?.email ?? identity?.email ?? null, phoneNumber: identity?.phoneNumber ?? null } });
 });
 
 playerRouter.post('/identity/link', requirePlayer, async (req, res) => {
@@ -211,7 +388,7 @@ playerRouter.post('/identity/link', requirePlayer, async (req, res) => {
   const playerId = new mongoose.Types.ObjectId(req.player!.id);
   const identityForUser = await PlayerIdentity.findOne({ firebaseUid: identity.uid }).lean();
   if (identityForUser && !identityForUser.playerId.equals(playerId)) {
-    return res.status(409).json({ error: { code: 'IDENTITY_ALREADY_LINKED', message: 'This Google or phone account belongs to a different Arrows player. Sign in to that account to continue.' } });
+    return res.status(409).json({ error: { code: 'IDENTITY_ALREADY_LINKED', message: 'This phone account belongs to a different Arrows player. Sign in to that account to continue.' } });
   }
   const identityForPlayer = await PlayerIdentity.findOne({ playerId }).lean();
   if (identityForPlayer && identityForPlayer.firebaseUid !== identity.uid) {
@@ -219,7 +396,7 @@ playerRouter.post('/identity/link', requirePlayer, async (req, res) => {
   }
   try {
     await PlayerIdentity.updateOne({ firebaseUid: identity.uid }, {
-      $set: { playerId, providers: identity.providers, email: identity.email, phoneNumber: identity.phoneNumber },
+      $set: { playerId, providers: identity.providers, email: identity.email?.toLowerCase() ?? null, phoneNumber: identity.phoneNumber },
       $setOnInsert: { firebaseUid: identity.uid },
     }, { upsert: true, runValidators: true });
   } catch (error) {
@@ -421,7 +598,7 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
         PlayerSession.deleteMany({ playerId }, { session }), PlayerRecoveryCode.deleteMany({ playerId }, { session }),
-        PlayerIdentity.deleteMany({ playerId }, { session }),
+        PlayerIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),
         Inventory.deleteMany({ playerId }, { session }), Purchase.deleteMany({ playerId }, { session }), Entitlement.deleteMany({ playerId }, { session }),
         Redemption.deleteMany({ playerId }, { session }), MigrationRecord.deleteMany({ playerId }, { session }), SynchronizationEvent.deleteMany({ playerId }, { session }),

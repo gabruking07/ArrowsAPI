@@ -40,7 +40,7 @@ export function firebasePlayerAuthConfigured(): boolean {
 }
 
 function auth() {
-  if (!firebaseApp) throw Object.assign(new Error('Google and phone sign-in are not configured on the server.'), { status: 503, code: 'IDENTITY_AUTH_UNCONFIGURED' });
+  if (!firebaseApp) throw Object.assign(new Error('Phone sign-in is not configured on the server.'), { status: 503, code: 'IDENTITY_AUTH_UNCONFIGURED' });
   return getAuth(firebaseApp);
 }
 
@@ -58,7 +58,7 @@ export async function verifyPlayerIdentityToken(idToken: string): Promise<Verifi
   const providers = [...new Set(user.providerData.map((provider) => provider.providerId))]
     .filter((providerId) => providerId === 'google.com' || providerId === 'phone');
   if (!providers.length) {
-    throw Object.assign(new Error('Sign in with Google or verify a phone number before continuing.'), { status: 403, code: 'IDENTITY_PROVIDER_UNSUPPORTED' });
+    throw Object.assign(new Error('Verify a phone number before continuing.'), { status: 403, code: 'IDENTITY_PROVIDER_UNSUPPORTED' });
   }
 
   return {

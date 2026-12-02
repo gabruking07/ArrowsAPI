@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
 import { app } from './app.js';
 import { env } from './config/env.js';
+import { seedCosmetics } from './modules/cosmetics/catalog.js';
 
 await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 });
+await seedCosmetics();
 const server = app.listen(env.PORT, '0.0.0.0', () => console.info(`Arrows API listening on ${env.PORT}`));
 async function shutdown(signal: string) {
   console.info(`${signal} received; closing Arrows API`);

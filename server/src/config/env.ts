@@ -1,7 +1,10 @@
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-dotenv.config({ path: process.env.ARROWS_ENV_FILE || 'secret/arrows.env' });
+dotenv.config({
+  path: process.env.ARROWS_ENV_FILE || fileURLToPath(new URL('../../../secret/server/arrows.env', import.meta.url)),
+});
 
 const parsed = z.object({
   NODE_ENV: z.enum(['development','test','production']).default('development'),

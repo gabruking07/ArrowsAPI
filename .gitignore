@@ -8,6 +8,12 @@ coverage/
 .env*
 !.env.example
 /guide.txt
+/secret/**
+!/secret/
+!/secret/frontend/
+!/secret/frontend/.env.example
+!/secret/server/
+!/secret/server/.env.example
 server/secret/**
 !server/secret/.gitkeep
 android/.gradle/

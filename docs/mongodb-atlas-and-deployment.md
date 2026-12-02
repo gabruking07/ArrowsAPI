@@ -10,7 +10,7 @@ The API is an independent service under `server/`. It connects only to the Arrow
 4. Use an Atlas deployment that supports multi-document transactions. Economy purchases, rewards, migration and audited adjustments rely on transactions.
 5. Copy the driver connection URI and set its database path to `arrows_prod`. Percent-encode reserved characters in the database password.
 
-Never put the URI or credentials in the root Vite environment, Android project, APK, or source control. For local API work, put the secrets in the ignored `server/secret/arrows.env` file. For Render, set them in the service's private environment configuration.
+Never put the URI or credentials in the frontend environment, Android project, APK, or source control. Frontend settings belong in `secret/frontend/.env`, starting from `secret/frontend/.env.example`. For local API work, put server secrets in the ignored `secret/server/arrows.env` file. For Render, set them in the service's private environment configuration.
 
 ## API environment
 

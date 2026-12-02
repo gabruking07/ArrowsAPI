@@ -1874,13 +1874,11 @@ interface ProfileScreenProps {
   onUpdateName: (name: string) => void;
   onOpenAchievements: () => void;
   onLogoutCloudAccount: () => Promise<void>;
-  onDeleteCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
   onLoadAuthStatus: () => Promise<CloudAuthStatus>;
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
   onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
   onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
-  onResetProgress: () => void;
   onBack: () => void;
 }
 
@@ -1889,24 +1887,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onUpdateName,
   onOpenAchievements,
   onLogoutCloudAccount,
-  onDeleteCloudAccount,
   cloudIdentityLinked,
   onLoadAuthStatus,
   onLoadLinkedAuth,
   onSendEmailCode,
   onConfirmEmailCode,
-  onResetProgress,
   onBack,
 }) => {
   const t = getTranslations(progress.language);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(progress.playerName);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [syncingProgress, setSyncingProgress] = useState(false);
   const [syncElapsedSeconds, setSyncElapsedSeconds] = useState(0);
   const [cloudMessage, setCloudMessage] = useState('');
-  const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
@@ -2177,21 +2171,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <LogOut className="w-3.5 h-3.5" />
                   Log out
                 </button>
-                {!confirmCloudDelete ? (
-                  <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(true)} className="self-start mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 disabled:opacity-50 cursor-pointer">{cloudText.delete}</button>
-                ) : (
-                  <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3 flex flex-col gap-2">
-                    <strong className="text-xs text-rose-800 dark:text-rose-200">{cloudText.deleteTitle}</strong>
-                    <p className="text-[11px] leading-relaxed text-rose-700 dark:text-rose-300">{cloudText.deleteBody}</p>
-                    <div className="flex gap-2">
-                      <button type="button" disabled={cloudBusy} onClick={() => setConfirmCloudDelete(false)} className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 cursor-pointer">{cloudText.cancel}</button>
-                      <button type="button" disabled={cloudBusy} onClick={() => {
-                        setCloudBusy(true);
-                        void onDeleteCloudAccount().then(() => { setCloudMessage(cloudText.deleted); setConfirmCloudDelete(false); }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
-                      }} className="px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{cloudText.confirmDelete}</button>
-                    </div>
-                  </div>
-                )}
               </>
             ) : (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
@@ -2221,43 +2200,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setConfirmReset(true);
-              }}
-              className="w-full flex items-center justify-center px-4 py-2.5 rounded-2xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-            >
-              {t.resetProgress}
-            </button>
-          ) : (
-            <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800">
-              <span className="text-xs font-semibold text-rose-700 dark:text-rose-200">
-                {t.eraseConfirm}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
-                >
-                  {t.cancel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetProgress();
-                    setConfirmReset(false);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  {t.reset}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </PhoneShell>

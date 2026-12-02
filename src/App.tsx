@@ -42,7 +42,6 @@ import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
   cloudApiConfigured,
-  deleteCloudAccount,
   getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
@@ -432,7 +431,8 @@ function saveProgress(p: SavedProgress): void {
 
 function mergeCloudProgress(
   local: SavedProgress,
-  cloud: CloudSyncResult
+  cloud: CloudSyncResult,
+  preserveLocalHints = false
 ): SavedProgress {
   const remote = cloud.progress;
   const stars = { ...local.starsByLevel };
@@ -457,7 +457,7 @@ function mergeCloudProgress(
     starsByLevel: stars,
     bestMovesByLevel: bestMoves,
     dailyCompletedDates: [...new Set([...local.dailyCompletedDates, ...(remote?.dailyCompletedDates ?? [])])],
-    hints: Math.max(local.hints, remote?.hints ?? 0),
+    hints: preserveLocalHints ? local.hints : (remote?.hints ?? local.hints),
     loginStreakCount: Math.max(local.loginStreakCount, remote?.loginStreakCount ?? 0),
     lastLoginClaimDate: [local.lastLoginClaimDate ?? '', remote?.lastLoginClaimDate ?? ''].sort().at(-1) || null,
     totalCleared: Math.max(local.totalCleared, remote?.totalCleared ?? 0),
@@ -508,7 +508,7 @@ export default function App() {
       if (!remote) return;
       if (remote.entitlements.some((item) => item.entitlement === 'remove_ads')) void cacheVerifiedRemoveAds();
       setProgress((current) => {
-        const merged = mergeCloudProgress(current, remote);
+        const merged = mergeCloudProgress(current, remote, current.hints !== snapshot.hints);
         return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
       });
     });
@@ -1941,7 +1941,7 @@ export default function App() {
         } catch {
           showAdNotice(t.notices.purchaseError);
           void initializeCloudPlayer(progress).then((remote) => {
-            if (remote) setProgress((current) => mergeCloudProgress(current, remote));
+            if (remote) setProgress((current) => mergeCloudProgress(current, remote, current.hints !== progress.hints));
           });
         }
         return;
@@ -2367,23 +2367,6 @@ export default function App() {
         onLoadLinkedAuth={getCloudIdentityInfo}
         onSendEmailCode={handleEmailCodeSend}
         onConfirmEmailCode={handleEmailCodeConfirm}
-        onDeleteCloudAccount={async () => {
-          await deleteCloudAccount();
-          storeCloudIdentityLinked(false);
-          setProgress((p) => ({ ...p, cloudSync: false }));
-        }}
-        onResetProgress={() => {
-          setPendingUnlockAnim(null);
-          setProgress({
-            ...DEFAULT_PROGRESS,
-            muted: progress.muted,
-            musicEnabled: progress.musicEnabled,
-            hapticIntensity: progress.hapticIntensity,
-            theme: progress.theme,
-            language: progress.language,
-            adsRemoved: progress.adsRemoved,
-          });
-        }}
         onBack={() => {
           setHomeEntryAnim('from-sub');
           setScreen('HOME');

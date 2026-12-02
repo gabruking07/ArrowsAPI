@@ -36,7 +36,7 @@ export function mergeProgressSnapshot(current: Partial<ProgressSnapshot> | null 
     unlockedLevel: Math.max(current?.unlockedLevel ?? 1, incoming.unlockedLevel),
     completedLevels: Math.max(current?.completedLevels ?? 0, incoming.completedLevels),
     totalCleared: Math.max(current?.totalCleared ?? 0, incoming.totalCleared),
-    hints: Math.max(current?.hints ?? 0, incoming.hints),
+    hints: incomingIsNewer ? incoming.hints : (current?.hints ?? incoming.hints),
     loginStreakCount: Math.max(current?.loginStreakCount ?? 0, incoming.loginStreakCount),
     lastLoginClaimDate: [current?.lastLoginClaimDate ?? '', incoming.lastLoginClaimDate ?? ''].sort().at(-1) || null,
     perfectClears: Math.max(current?.perfectClears ?? 0, incoming.perfectClears),

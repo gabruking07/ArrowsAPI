@@ -570,9 +570,10 @@ export default function App() {
     if (!synced) throw new Error('Connect to the internet and make sure cloud sync is available before changing accounts.');
   }, []);
 
-  const applyCloudSession = useCallback((session: CloudIdentitySession, guestProgress: SavedProgress = DEFAULT_PROGRESS) => {
-    const baseProgress = session.cloud.progress ? DEFAULT_PROGRESS : guestProgress;
-    const restored = mergeCloudProgress(baseProgress, session.cloud);
+  const applyCloudSession = useCallback((session: CloudIdentitySession) => {
+    // Email sign-in opens that email's account. A first-time email starts clean;
+    // guest progress is transferred only through the explicit Link email flow.
+    const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
   }, [storeCloudIdentityLinked]);
@@ -591,7 +592,7 @@ export default function App() {
       return { identity };
     }
     const session = result as CloudIdentitySession;
-    applyCloudSession(session, cloudProgressRef.current);
+    applyCloudSession(session);
     return { identity: { providers: session.providers, email: session.email } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
 

@@ -1941,7 +1941,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   }, [onLoadAuthStatus, onLoadLinkedAuth]);
 
   const requestEmailCode = async (action: 'link' | 'sign-in') => {
-    if ((action === 'sign-in' && cloudIdentityLinked) || (action === 'link' && !cloudIdentityLinked)) return;
+    if ((action === 'sign-in' && cloudIdentityLinked) || (action === 'link' && linkedProviders.includes('email'))) return;
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
@@ -1975,8 +1975,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmailAuthMode(null);
       const elapsed = Math.max(1, Math.ceil((Date.now() - startedAt) / 1000));
       setAuthMessage(emailAuthMode === 'link'
-        ? 'Email linked to this player.'
-        : `Signed in. Progress restored and synced in ${elapsed}s.`);
+        ? 'Email linked. This device’s current save is now attached to that email.'
+        : `Signed in. This email’s save is active (synced in ${elapsed}s).`);
     } catch (error) {
       setAuthMessage(error instanceof Error ? error.message : 'The email code could not be verified. Please try again.');
     } finally {
@@ -2102,7 +2102,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Sign in with an email code to sync progress across devices.
+                  Sign in loads that email’s save. A new email starts fresh. To keep this device’s guest progress, link the current save to the email.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -2117,7 +2117,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       <button type="button" disabled className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 opacity-60 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-not-allowed">Sign in by email (already signed in)</button>
                     </div>
                   ) : (
-                    <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Sign in by email</button>
+                    <div className="flex flex-col gap-2">
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@') || linkedProviders.includes('email')} onClick={() => void requestEmailCode('link')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link current save to email</button>
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Sign in by email</button>
+                    </div>
                   )
                 ) : (
                   <div className="flex flex-col gap-2">

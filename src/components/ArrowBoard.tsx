@@ -60,6 +60,7 @@ interface CachedArrowGeometry {
   gridHeight: number;
   track: ReturnType<typeof buildArrowTrack>;
   pathD: string;
+  exitDirection: Point;
   tipPx: Point;
   tipAngleDeg: number;
   headLabel: string;
@@ -84,6 +85,13 @@ function getArrowGeometry(
   const track = buildArrowTrack(arrow, gridWidth, gridHeight);
   const pathD = pointsToRoundedSvgPath(track.baseSpine, CELL_UNIT, 0.15);
   const tip = track.baseSpine[track.baseSpine.length - 1];
+  const exitEnd = track.extendedTrack[track.extendedTrack.length - 1];
+  const exitStart = track.extendedTrack[track.extendedTrack.length - 2];
+  const exitSegmentLength = Math.hypot(exitEnd.x - exitStart.x, exitEnd.y - exitStart.y) || 1;
+  const exitDirection = {
+    x: (exitEnd.x - exitStart.x) / exitSegmentLength,
+    y: (exitEnd.y - exitStart.y) / exitSegmentLength,
+  };
   const tipPx = { x: tip.x * CELL_UNIT, y: tip.y * CELL_UNIT };
   const tipAngleDeg = dirAngleDeg(arrow.dir);
   const head = arrow.cells[arrow.cells.length - 1];
@@ -94,6 +102,7 @@ function getArrowGeometry(
     gridHeight,
     track,
     pathD,
+    exitDirection,
     tipPx,
     tipAngleDeg,
     headLabel,
@@ -588,9 +597,9 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
     >();
 
     for (const f of flyingArrows) {
-      const { track } = getArrowGeometry(f.arrow, width, height);
+      const { track, exitDirection } = getArrowGeometry(f.arrow, width, height);
       const head = track.baseSpine[track.baseSpine.length - 1];
-      const direction = dirVector(f.arrow.dir);
+      const direction = exitDirection;
       const normal = { x: -direction.y, y: direction.x };
       const startDist = Math.min(track.exitDistance * 0.12, track.baseLength * 0.12);
       const endDist = track.exitDistance * 0.86;
@@ -742,13 +751,14 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
       flyingArrows.forEach((animation, index) => {
         const nodes = flyingNodes[index];
         if (!nodes) return;
-        const { track } = getArrowGeometry(animation.arrow, width, height);
+        const geometry = getArrowGeometry(animation.arrow, width, height);
+        const { track, exitDirection } = geometry;
         const elapsedMs = Math.max(0, timestamp - animation.startTime);
         const duration = reduceMotion ? Math.min(animation.duration, 150) : animation.duration;
         const rawProgress = Math.min(1, elapsedMs / duration);
         const eased = easeInOutCubic(rawProgress);
         const travel = eased * track.exitDistance;
-        const direction = dirVector(animation.arrow.dir);
+        const direction = exitDirection;
         const translateX = direction.x * travel * CELL_UNIT;
         const translateY = direction.y * travel * CELL_UNIT;
         const trailMotes = flyingTrails.get(animation.arrow.id) ?? [];
@@ -976,13 +986,13 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
       <g clipPath={`url(#${clipId})`}>
         {flyingArrows.map((f, index) => {
           const geometry = getArrowGeometry(f.arrow, width, height);
-          const { track } = geometry;
+          const { track, exitDirection } = geometry;
           const elapsedMs = Math.max(0, nowRef.current - f.startTime);
           const duration = reduceMotion ? Math.min(f.duration, 150) : f.duration;
           const rawP = Math.min(1, elapsedMs / duration);
           const eased = easeInOutCubic(rawP);
           const travel = eased * track.exitDistance;
-          const direction = dirVector(f.arrow.dir);
+          const direction = exitDirection;
           const translateX = direction.x * travel * CELL_UNIT;
           const translateY = direction.y * travel * CELL_UNIT;
 

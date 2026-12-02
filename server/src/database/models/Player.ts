@@ -29,33 +29,19 @@ SessionSchema.index({ playerId:  1, lastActiveAt: -1 });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const PlayerSession = mongoose.model('PlayerSession', SessionSchema);
 
-// Read-only compatibility mapping for provider-linked accounts created by older releases.
-// New identities are stored in PlayerEmailIdentity / PlayerPhoneIdentity.
+// Read-only email compatibility mapping for accounts created by older releases.
+// New email identities are stored in PlayerEmailIdentity.
 const LegacyPlayerIdentitySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   email: { type: String, default: null, select: false },
-  phoneNumber: { type: String, default: null, select: false },
 }, { timestamps: true, strict: false, collection: 'player_identities' });
 export const LegacyPlayerIdentity = mongoose.model('LegacyPlayerIdentity', LegacyPlayerIdentitySchema);
-
-const PlayerPhoneIdentitySchema = new Schema({
-  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
-  phoneNumber: { type: String, required: true, unique: true, trim: true, select: false },
-}, { timestamps: true, strict: 'throw', collection: 'player_phone_identities' });
-export const PlayerPhoneIdentity = mongoose.model('PlayerPhoneIdentity', PlayerPhoneIdentitySchema);
 
 const PlayerEmailIdentitySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
 }, { timestamps: true, strict: 'throw', collection: 'player_email_identities' });
 export const PlayerEmailIdentity = mongoose.model('PlayerEmailIdentity', PlayerEmailIdentitySchema);
-
-const PlayerGoogleIdentitySchema = new Schema({
-  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
-  googleSub: { type: String, required: true, unique: true, trim: true, maxlength: 255 },
-  email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
-}, { timestamps: true, strict: 'throw', collection: 'player_google_identities' });
-export const PlayerGoogleIdentity = mongoose.model('PlayerGoogleIdentity', PlayerGoogleIdentitySchema);
 
 const EmailOtpChallengeSchema = new Schema({
   email: { type: String, required: true, lowercase: true, trim: true, index: true },
@@ -69,19 +55,6 @@ const EmailOtpChallengeSchema = new Schema({
 EmailOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 EmailOtpChallengeSchema.index({ email: 1, createdAt: -1 });
 export const EmailOtpChallenge = mongoose.model('EmailOtpChallenge', EmailOtpChallengeSchema);
-
-const PhoneOtpChallengeSchema = new Schema({
-  phoneNumber: { type: String, required: true, trim: true, index: true },
-  codeHash: { type: String, required: true, select: false },
-  action: { type: String, enum: ['sign-in', 'link'], required: true },
-  playerId: { type: Schema.Types.ObjectId, default: null },
-  attempts: { type: Number, default: 0 },
-  expiresAt: { type: Date, required: true },
-  consumedAt: { type: Date, default: null },
-}, { timestamps: true, strict: 'throw', collection: 'player_phone_otp_challenges' });
-PhoneOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-PhoneOtpChallengeSchema.index({ phoneNumber: 1, createdAt: -1 });
-export const PhoneOtpChallenge = mongoose.model('PhoneOtpChallenge', PhoneOtpChallengeSchema);
 
 const ProgressSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },

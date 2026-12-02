@@ -13,7 +13,6 @@ const parsed = z.object({
   ADMIN_SERVICE_KEYS: z.string().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().default('com.arrows.puzzle'),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().optional(),
-  GOOGLE_OAUTH_WEB_CLIENT_ID: z.string().trim().optional(),
   RESEND_API_KEY: z.string().trim().optional(),
   EMAIL_OTP_FROM: z.string().trim().optional(),
   PLAYER_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(365),

@@ -2,20 +2,17 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { Router, type Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { OAuth2Client } from 'google-auth-library';
 import { env } from '../../config/env.js';
 import { CoinTransaction, DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
 import { Entitlement, Purchase } from '../../database/models/Operations.js';
-import { EmailOtpChallenge, LegacyPlayerIdentity, PhoneOtpChallenge, Player, PlayerEmailIdentity, PlayerGoogleIdentity, PlayerPhoneIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
+import { EmailOtpChallenge, LegacyPlayerIdentity, Player, PlayerEmailIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
 import { Redemption } from '../../database/models/Content.js';
 import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
 import { mergeProgressSnapshot } from './progress.js';
 
 export const playerRouter = Router();
 export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
-export function googleOAuthConfigured() { return Boolean(env.GOOGLE_OAUTH_WEB_CLIENT_ID); }
-const googleOAuthClient = new OAuth2Client();
 
 const emailOtpRequestSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
@@ -85,14 +82,12 @@ async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 
 }
 
 async function loadLinkedIdentity(playerId: mongoose.Types.ObjectId | string) {
-  const [emailIdentity, googleIdentity, legacyIdentity] = await Promise.all([
+  const [emailIdentity, legacyIdentity] = await Promise.all([
     PlayerEmailIdentity.findOne({ playerId }).lean(),
-    PlayerGoogleIdentity.findOne({ playerId }).lean(),
     LegacyPlayerIdentity.findOne({ playerId }).select('+email').lean(),
   ]);
   const email = emailIdentity?.email ?? legacyIdentity?.email ?? null;
-  const providers = [...new Set([...(email ? ['email'] : []), ...(googleIdentity ? ['google'] : [])])];
-  return { providers, email };
+  return { providers: email ? ['email'] : [], email };
 }
 
 const progressSchema = z.object({
@@ -124,107 +119,8 @@ const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']
 
 playerRouter.get('/auth/status', (_req, res) => {
   const emailConfigured = emailOtpConfigured();
-  const googleConfigured = googleOAuthConfigured();
-  res.json({ data: { configured: emailConfigured || googleConfigured, providers: [...(emailConfigured ? ['email'] : []), ...(googleConfigured ? ['google'] : [])], emailOtpConfigured: emailConfigured, googleOAuthConfigured: googleConfigured } });
+  res.json({ data: { configured: emailConfigured, providers: emailConfigured ? ['email'] : [], emailOtpConfigured: emailConfigured } });
 });
-
-const googleAuthSchema = z.object({ idToken: z.string().min(20).max(10_000), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown') }).strict();
-async function verifyGoogleIdToken(idToken: string) {
-  if (!googleOAuthConfigured()) throw Object.assign(new Error('Google sign-in is not configured on the Arrows server.'), { status: 503, code: 'GOOGLE_OAUTH_UNCONFIGURED' });
-  const ticket = await googleOAuthClient.verifyIdToken({ idToken, audience: env.GOOGLE_OAUTH_WEB_CLIENT_ID });
-  const payload = ticket.getPayload();
-  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
-    throw Object.assign(new Error('Google did not return a verified email address.'), { status: 401, code: 'GOOGLE_IDENTITY_INVALID' });
-  }
-  return { googleSub: payload.sub, email: normalizeEmail(payload.email) };
-}
-
-function googleAuthErrorResponse(res: Response, error: unknown) {
-  const issue = error as { status?: unknown; code?: unknown; message?: unknown };
-  const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 401;
-  const code = typeof issue?.code === 'string' ? issue.code : 'GOOGLE_AUTH_FAILED';
-  const message = status < 500 ? String(issue.message || 'Google sign-in could not be verified.') : 'Google sign-in is temporarily unavailable.';
-  return res.status(status).json({ error: { code, message } });
-}
-
-async function createPlayerAuthSession(playerId: mongoose.Types.ObjectId, platform: 'android' | 'web' | 'windows' | 'unknown') {
-  const player = await Player.findById(playerId).lean();
-  if (!player || player.status !== 'active') throw Object.assign(new Error('This player account is unavailable.'), { status: 403, code: 'PLAYER_ACCOUNT_UNAVAILABLE' });
-  const credential = randomBytes(32).toString('base64url');
-  const now = new Date();
-  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
-  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform, accountType: 'linked' } });
-  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
-  return { credential, playerId: player.publicId, ...identity, cloud };
-}
-
-playerRouter.post('/auth/google/verify', async (req, res) => {
-  const parsed = googleAuthSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A valid Google ID token is required.' } });
-  let identity: { googleSub: string; email: string };
-  try { identity = await verifyGoogleIdToken(parsed.data.idToken); }
-  catch (error) { return googleAuthErrorResponse(res, error); }
-
-  let playerId: mongoose.Types.ObjectId | null = null;
-  const dbSession = await mongoose.startSession();
-  try {
-    await dbSession.withTransaction(async () => {
-      const existingGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).session(dbSession).lean();
-      if (existingGoogle) { playerId = existingGoogle.playerId; return; }
-      const emailIdentity = await PlayerEmailIdentity.findOne({ email: identity.email }).session(dbSession).lean();
-      const legacyIdentity = emailIdentity ? null : await LegacyPlayerIdentity.findOne({ email: identity.email }).select('+email').session(dbSession).lean();
-      if (emailIdentity) playerId = emailIdentity.playerId;
-      else if (legacyIdentity) playerId = legacyIdentity.playerId;
-      else {
-        const [createdPlayer] = await Player.create([{
-          publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: parsed.data.platform, lastActiveAt: new Date(),
-        }], { session: dbSession });
-        if (!createdPlayer) throw new Error('Player account could not be created.');
-        playerId = createdPlayer._id;
-        await PlayerEmailIdentity.create([{ playerId, email: identity.email }], { session: dbSession });
-        await Wallet.updateOne({ playerId }, { $setOnInsert: { playerId, balance: 0 } }, { upsert: true, session: dbSession });
-      }
-      await PlayerGoogleIdentity.create([{ playerId, googleSub: identity.googleSub, email: identity.email }], { session: dbSession });
-      if (legacyIdentity && !emailIdentity) await PlayerEmailIdentity.create([{ playerId, email: identity.email }], { session: dbSession });
-    });
-  } catch (error) {
-    if ((error as { code?: number }).code !== 11000) return googleAuthErrorResponse(res, error);
-    const racedGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean();
-    playerId = racedGoogle?.playerId ?? null;
-  } finally { await dbSession.endSession(); }
-  if (!playerId) return res.status(409).json({ error: { code: 'GOOGLE_ACCOUNT_CONFLICT', message: 'This Google account could not be linked safely. Sign in with the email code for the existing player.' } });
-  try { res.json({ data: await createPlayerAuthSession(playerId, parsed.data.platform) }); }
-  catch (error) { return googleAuthErrorResponse(res, error); }
-});
-
-playerRouter.post('/auth/google/link', requirePlayer, async (req, res) => {
-  const parsed = googleAuthSchema.omit({ platform: true }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A valid Google ID token is required.' } });
-  let identity: { googleSub: string; email: string };
-  try { identity = await verifyGoogleIdToken(parsed.data.idToken); }
-  catch (error) { return googleAuthErrorResponse(res, error); }
-  const playerId = new mongoose.Types.ObjectId(req.player!.id);
-  const [googleOwner, currentGoogle, emailOwner, currentEmail] = await Promise.all([
-    PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean(),
-    PlayerGoogleIdentity.findOne({ playerId }).lean(),
-    PlayerEmailIdentity.findOne({ email: identity.email }).lean(),
-    PlayerEmailIdentity.findOne({ playerId }).lean(),
-  ]);
-  if (googleOwner && !googleOwner.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'GOOGLE_ALREADY_LINKED', message: 'This Google account is linked to a different Arrows player.' } });
-  if (currentGoogle && currentGoogle.googleSub !== identity.googleSub) return res.status(409).json({ error: { code: 'PLAYER_GOOGLE_ALREADY_LINKED', message: 'This player already has a different Google account linked.' } });
-  if (emailOwner && !emailOwner.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'EMAIL_ALREADY_LINKED', message: 'This Gmail address is linked to a different Arrows player.' } });
-  try {
-    if (!googleOwner) await PlayerGoogleIdentity.create({ playerId, googleSub: identity.googleSub, email: identity.email });
-    if (!emailOwner && !currentEmail) await PlayerEmailIdentity.create({ playerId, email: identity.email });
-  } catch (error) {
-    if ((error as { code?: number }).code !== 11000) return googleAuthErrorResponse(res, error);
-    const racedGoogle = await PlayerGoogleIdentity.findOne({ googleSub: identity.googleSub }).lean();
-    if (!racedGoogle?.playerId.equals(playerId)) return res.status(409).json({ error: { code: 'GOOGLE_ALREADY_LINKED', message: 'This Google account is linked to a different Arrows player.' } });
-  }
-  await Player.updateOne({ _id: playerId }, { $set: { accountType: 'linked' } });
-  res.json({ data: await loadLinkedIdentity(playerId) });
-});
-
 playerRouter.post('/auth/email/request', async (req, res) => {
   const parsed = emailOtpRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
@@ -599,8 +495,8 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
         PlayerSession.deleteMany({ playerId }, { session }),
-        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerPhoneIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }), PlayerGoogleIdentity.deleteMany({ playerId }, { session }),
-        PhoneOtpChallenge.deleteMany({ playerId }, { session }),
+        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }), mongoose.connection.collection('player_phone_identities').deleteMany({ playerId }, { session }), mongoose.connection.collection('player_google_identities').deleteMany({ playerId }, { session }),
+        mongoose.connection.collection('player_phone_otp_challenges').deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),
         Inventory.deleteMany({ playerId }, { session }), Purchase.deleteMany({ playerId }, { session }), Entitlement.deleteMany({ playerId }, { session }),
         Redemption.deleteMany({ playerId }, { session }), MigrationRecord.deleteMany({ playerId }, { session }), SynchronizationEvent.deleteMany({ playerId }, { session }),

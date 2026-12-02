@@ -3,17 +3,21 @@ import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   buildArrowTrack,
   dirAngleDeg,
+  dirVector,
   Point,
   pointsToRoundedSvgPath,
-  polylineLength,
-  samplePointAtDistance,
-  slicePolyline,
 } from '../game/geometry';
 import {
   getArrowColorCosmetic,
   getBoardStyleCosmetic,
   getBoardThemeCosmetic,
 } from '../game/cosmetics';
+import { easeInOutCubic, getRecoilDistance } from '../game/animation';
+import {
+  measureInputToNextFrame,
+  recordPerformanceMetric,
+  recordReactRender,
+} from '../game/performanceDiagnostics';
 import {
   Arrow,
   ArrowColorId,
@@ -121,6 +125,7 @@ interface StaticArrowItemProps {
   isHinted: boolean;
   isBlocked: boolean;
   isDense: boolean;
+  reduceMotion: boolean;
   clickable: boolean;
   suppressClickRef: React.MutableRefObject<boolean>;
   onArrowClick: (arrow: Arrow) => void;
@@ -143,6 +148,7 @@ const StaticArrowItem = memo<StaticArrowItemProps>(
     isHinted,
     isBlocked,
     isDense,
+    reduceMotion,
     clickable,
     suppressClickRef,
     onArrowClick,
@@ -185,7 +191,7 @@ const StaticArrowItem = memo<StaticArrowItemProps>(
         }
         className={
           clickable
-            ? 'cursor-pointer focus:outline-none transition-opacity duration-75 hover:opacity-80'
+            ? 'cursor-pointer focus:outline-none transition-opacity duration-75 hover:opacity-80 active:opacity-65'
             : 'pointer-events-none'
         }
       >
@@ -225,14 +231,16 @@ const StaticArrowItem = memo<StaticArrowItemProps>(
             strokeWidth={isDense ? 8 : 3.5}
             strokeDasharray="12 8"
           >
-            <animateTransform
-              attributeName="transform"
-              type="rotate"
-              from={`0 ${tipX} ${tipY}`}
-              to={`360 ${tipX} ${tipY}`}
-              dur="4s"
-              repeatCount="indefinite"
-            />
+            {!reduceMotion && (
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from={`0 ${tipX} ${tipY}`}
+                to={`360 ${tipX} ${tipY}`}
+                dur="4s"
+                repeatCount="indefinite"
+              />
+            )}
           </circle>
         )}
 
@@ -501,6 +509,7 @@ const StaticBoardSvg = memo<StaticBoardSvgProps>(
               isHinted={isHinted}
               isBlocked={isBlocked}
               isDense={isDense}
+              reduceMotion={reduceMotion}
               clickable={interactive}
               suppressClickRef={suppressClickRef}
               onArrowClick={onArrowClick}
@@ -535,7 +544,7 @@ interface AnimatedEffectsOverlaySvgProps {
   fpsLimit: FpsLimit;
 }
 
-const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
+const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
   width,
   height,
   pad,
@@ -556,42 +565,12 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
   reduceMotion,
   fpsLimit,
 }) => {
-  const [now, setNow] = useState(() => performance.now());
+  const nowRef = useRef(performance.now());
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const hasActiveAnims =
-    flyingArrows.length > 0 || blockedAnims.length > 0 || particles.length > 0;
-
-  useEffect(() => {
-    if (!hasActiveAnims) {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      return;
-    }
-
-    let running = true;
-    let lastPaintAt = 0;
-    const tick = (timestamp: number) => {
-      if (!running) return;
-      if (timestamp - lastPaintAt >= 1000 / fpsLimit) {
-        lastPaintAt = timestamp;
-        setNow(timestamp);
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    setNow(performance.now());
-    rafRef.current = requestAnimationFrame(tick);
-
-    return () => {
-      running = false;
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [fpsLimit, hasActiveAnims]);
+    flyingArrows.length > 0 || blockedAnims.length > 0 || (!reduceMotion && particles.length > 0);
 
   const flyingTrails = useMemo(() => {
     const map = new Map<
@@ -610,12 +589,11 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
 
     for (const f of flyingArrows) {
       const { track } = getArrowGeometry(f.arrow, width, height);
-      const fullLen = polylineLength(track.extendedTrack);
-      const startDist = Math.min(fullLen * 0.25, track.baseLength * 0.12);
-      const endDist = Math.min(
-        fullLen,
-        track.baseLength + track.exitDistance * 0.85
-      );
+      const head = track.baseSpine[track.baseSpine.length - 1];
+      const direction = dirVector(f.arrow.dir);
+      const normal = { x: -direction.y, y: direction.x };
+      const startDist = Math.min(track.exitDistance * 0.12, track.baseLength * 0.12);
+      const endDist = track.exitDistance * 0.86;
       const span = Math.max(0.4, endDist - startDist);
       const count = Math.min(8, Math.max(4, Math.round(span * 1.1)));
 
@@ -633,8 +611,6 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
       for (let i = 0; i < count; i++) {
         const u = count > 1 ? i / (count - 1) : 0;
         const s = startDist + u * span;
-        const sampled = samplePointAtDistance(track.extendedTrack, s);
-        if (!sampled) continue;
 
         const seed1 =
           Math.sin((i + 1) * 12.9898 + f.startTime * 0.017) * 43758.5453;
@@ -643,25 +619,14 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
           Math.sin((i + 7) * 78.233 + f.startTime * 0.031) * 24634.6345;
         const h2 = seed2 - Math.floor(seed2);
 
-        const nx = -Math.sin(sampled.angleRad);
-        const ny = Math.cos(sampled.angleRad);
-        const tx = Math.cos(sampled.angleRad);
-        const ty = Math.sin(sampled.angleRad);
-
         const lateral = (h1 - 0.5) * 0.22;
-        const passRatio = Math.min(
-          0.92,
-          Math.max(
-            0,
-            (s - track.baseLength * 0.3) / Math.max(0.5, track.exitDistance)
-          )
-        );
+        const passRatio = Math.min(0.92, Math.max(0, s / track.exitDistance));
 
         motes.push({
-          x: sampled.point.x + nx * lateral,
-          y: sampled.point.y + ny * lateral,
-          vx: tx * (0.45 + h1 * 0.45) + nx * (h2 - 0.5) * 0.75,
-          vy: ty * (0.45 + h1 * 0.45) + ny * (h2 - 0.5) * 0.75,
+          x: head.x + direction.x * s + normal.x * lateral,
+          y: head.y + direction.y * s + normal.y * lateral,
+          vx: direction.x * (0.45 + h1 * 0.45) + normal.x * (h2 - 0.5) * 0.75,
+          vy: direction.y * (0.45 + h1 * 0.45) + normal.y * (h2 - 0.5) * 0.75,
           spawnMs: Math.pow(passRatio, 0.74) * f.duration,
           lifeMs: 195 + h2 * 75,
           radiusRatio: 0.085 + h1 * 0.055,
@@ -682,10 +647,255 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
     return m;
   }, [arrows, blockedAnims.length]);
 
+  const completedAnimationSamplesRef = useRef(new WeakSet<object>());
+
+  useEffect(() => {
+    if (!hasActiveAnims) {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const recoilNodes = Array.from(
+      svg.querySelectorAll<SVGGElement>('[data-recoil-index]')
+    ).map((group) => ({
+      group,
+      paths: Array.from(group.querySelectorAll<SVGPathElement>('path')),
+    }));
+    const flyingNodes = Array.from(
+      svg.querySelectorAll<SVGGElement>('[data-fly-index]')
+    ).map((group) => {
+      return {
+        group,
+        wake: group.querySelector<SVGPathElement>('[data-fly-wake]'),
+        motes: Array.from(
+          group.querySelectorAll<SVGCircleElement>('[data-trail-mote]')
+        ),
+        body: group.querySelector<SVGGElement>('[data-fly-body]'),
+      };
+    });
+    const blockerNodes = Array.from(
+      svg.querySelectorAll<SVGCircleElement>('[data-blocker-index]')
+    );
+    const particleNodes = Array.from(
+      svg.querySelectorAll<SVGCircleElement>('[data-particle-index]')
+    );
+
+    const setDisplay = (element: SVGElement | null, visible: boolean) => {
+      if (!element) return;
+      if (visible) element.removeAttribute('display');
+      else element.setAttribute('display', 'none');
+    };
+    const setAttribute = (
+      element: Element | null,
+      name: string,
+      value: string | number
+    ) => {
+      if (!element) return;
+      const stringValue = String(value);
+      if (element.getAttribute(name) !== stringValue) {
+        element.setAttribute(name, stringValue);
+      }
+    };
+    const recordCompleted = (token: object, durationMs: number) => {
+      if (completedAnimationSamplesRef.current.has(token)) return;
+      completedAnimationSamplesRef.current.add(token);
+      recordPerformanceMetric('animation.visibleDuration', durationMs);
+    };
+
+    const applyFrame = (timestamp: number) => {
+      nowRef.current = timestamp;
+
+      blockedAnims.forEach((animation, index) => {
+        const arrow = arrowsById?.get(animation.arrowId);
+        const nodes = recoilNodes[index];
+        if (!arrow || !nodes) {
+          setDisplay(nodes?.group ?? null, false);
+          return;
+        }
+        setDisplay(nodes.group, true);
+        const duration = reduceMotion ? Math.min(animation.duration, 150) : animation.duration;
+        const progress = Math.min(1, Math.max(0, (timestamp - animation.startTime) / duration));
+        let recoilDistance = 0;
+        let flash = false;
+        if (progress < 1) {
+          flash = progress < 0.58;
+          recoilDistance = getRecoilDistance(progress);
+        } else {
+          recordCompleted(animation, timestamp - animation.startTime);
+        }
+        const direction = dirVector(arrow.dir);
+        const offsetX = direction.x * recoilDistance * CELL_UNIT;
+        const offsetY = direction.y * recoilDistance * CELL_UNIT;
+        const color = flash ? '#E11D48' : baseStroke;
+        setAttribute(nodes.group, 'transform', `translate(${offsetX.toFixed(2)} ${offsetY.toFixed(2)})`);
+        setAttribute(nodes.paths[1] ?? null, 'stroke', color);
+        setAttribute(nodes.paths[2] ?? null, 'fill', color);
+        setAttribute(nodes.paths[2] ?? null, 'stroke', color);
+      });
+
+      flyingArrows.forEach((animation, index) => {
+        const nodes = flyingNodes[index];
+        if (!nodes) return;
+        const { track } = getArrowGeometry(animation.arrow, width, height);
+        const elapsedMs = Math.max(0, timestamp - animation.startTime);
+        const duration = reduceMotion ? Math.min(animation.duration, 150) : animation.duration;
+        const rawProgress = Math.min(1, elapsedMs / duration);
+        const eased = easeInOutCubic(rawProgress);
+        const travel = eased * track.exitDistance;
+        const direction = dirVector(animation.arrow.dir);
+        const translateX = direction.x * travel * CELL_UNIT;
+        const translateY = direction.y * travel * CELL_UNIT;
+        const trailMotes = flyingTrails.get(animation.arrow.id) ?? [];
+        const head = track.baseSpine[track.baseSpine.length - 1];
+        const wakeStart = Math.max(0, travel - Math.min(2.6, Math.max(0.9, track.baseLength * 0.85)));
+        const wakePath = rawProgress > 0.04 && rawProgress < 1
+          ? `M ${(head.x + direction.x * wakeStart) * CELL_UNIT} ${(head.y + direction.y * wakeStart) * CELL_UNIT} L ${(head.x + direction.x * travel) * CELL_UNIT} ${(head.y + direction.y * travel) * CELL_UNIT}`
+          : null;
+        const opacity = rawProgress > 0.9 ? Math.max(0, 1 - (rawProgress - 0.9) / 0.1) : 1;
+        nodes.group.style.opacity = String(opacity);
+        setAttribute(nodes.wake, 'd', wakePath ?? '');
+        setDisplay(nodes.wake, !reduceMotion && wakePath !== null);
+        setAttribute(nodes.body, 'transform', `translate(${translateX.toFixed(2)} ${translateY.toFixed(2)})`);
+        if (elapsedMs >= duration) {
+          recordCompleted(animation, timestamp - animation.startTime);
+        }
+
+        if (reduceMotion) return;
+        trailMotes.forEach((mote, moteIndex) => {
+          const circle = nodes.motes[moteIndex];
+          if (!circle) return;
+          const ageMs = elapsedMs - mote.spawnMs;
+          const visible = ageMs >= 0 && ageMs < mote.lifeMs;
+          setDisplay(circle, visible);
+          if (!visible) return;
+          const progress = ageMs / mote.lifeMs;
+          const ageSec = ageMs / 1000;
+          setAttribute(circle, 'cx', (mote.x + mote.vx * ageSec) * CELL_UNIT);
+          setAttribute(circle, 'cy', (mote.y + mote.vy * ageSec) * CELL_UNIT);
+          setAttribute(
+            circle,
+            'r',
+            CELL_UNIT * mote.radiusRatio * (1 - progress * 0.65)
+          );
+          setAttribute(circle, 'opacity', (1 - progress) * 0.88);
+        });
+      });
+
+      blockedAnims.forEach((animation, index) => {
+        const circle = blockerNodes[index];
+        if (!circle) return;
+        const duration = reduceMotion ? Math.min(animation.duration, 150) : animation.duration;
+        const progress = Math.min(1, Math.max(0, (timestamp - animation.startTime) / duration));
+        const eased = easeInOutCubic(progress);
+        const visible = progress < 1;
+        setDisplay(circle, visible);
+        if (!visible) {
+          recordCompleted(animation, timestamp - animation.startTime);
+          return;
+        }
+        setAttribute(
+          circle,
+          'r',
+          CELL_UNIT * ((isDense ? 0.55 : 0.28) + eased * 0.35)
+        );
+        setAttribute(circle, 'opacity', (1 - eased) * 0.9);
+      });
+
+      if (!reduceMotion) particles.forEach((particle, index) => {
+        const circle = particleNodes[index];
+        if (!circle) return;
+        const age = Math.max(0, (timestamp - particle.bornAt) / 1000);
+        const progress = age / particle.life;
+        const visible = progress < 1;
+        setDisplay(circle, visible);
+        if (!visible) {
+          recordCompleted(particle, timestamp - particle.bornAt);
+          return;
+        }
+        setAttribute(circle, 'cx', (particle.x + particle.vx * age) * CELL_UNIT);
+        setAttribute(circle, 'cy', (particle.y + particle.vy * age + 1.2 * age * age) * CELL_UNIT);
+        setAttribute(circle, 'opacity', 1 - progress * progress);
+        setAttribute(
+          circle,
+          'r',
+          (isDense ? particle.size * 2.2 : particle.size) *
+            (1 - progress * 0.5)
+        );
+      });
+    };
+
+    let running = true;
+    let lastPaintAt = 0;
+    const isVisible = () =>
+      typeof document === 'undefined' || document.visibilityState === 'visible';
+    const tick = (timestamp: number) => {
+      rafRef.current = null;
+      if (!running || !isVisible()) return;
+      if (timestamp - lastPaintAt >= 1000 / fpsLimit) {
+        lastPaintAt = timestamp;
+        applyFrame(timestamp);
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    const onVisibilityChange = () => {
+      if (!isVisible()) {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        return;
+      }
+      lastPaintAt = 0;
+      applyFrame(performance.now());
+      if (rafRef.current === null) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    if (isVisible()) {
+      applyFrame(performance.now());
+      rafRef.current = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      running = false;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [
+    arrowsById,
+    baseStroke,
+    blockedAnims,
+    flyingArrows,
+    flyingTrails,
+    fpsLimit,
+    hasActiveAnims,
+    height,
+    isDense,
+    particles,
+    reduceMotion,
+    shaftWidth,
+    width,
+  ]);
+
   if (!hasActiveAnims) return null;
 
   return (
     <svg
+      ref={svgRef}
       viewBox={`${-pad} ${-pad} ${svgW} ${svgH}`}
       className="pointer-events-none absolute inset-0 w-full h-full overflow-visible select-none"
     >
@@ -701,38 +911,36 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
       </defs>
 
       {/* Active Recoiling Blocked Arrows */}
-      {blockedAnims.map((b) => {
+      {blockedAnims.map((b, index) => {
         const arrow = arrowsById?.get(b.arrowId);
-        if (!arrow) return null;
+        if (!arrow) {
+          return (
+            <g
+              key={`recoil-${b.arrowId}`}
+              data-recoil-index={index}
+              display="none"
+            />
+          );
+        }
         const geom = getArrowGeometry(arrow, width, height);
-        const p = Math.min(1, Math.max(0, (now - b.startTime) / b.duration));
-        let offsetDist = 0;
+        const duration = reduceMotion ? Math.min(b.duration, 150) : b.duration;
+        const p = Math.min(1, Math.max(0, (nowRef.current - b.startTime) / duration));
+        let recoilDistance = 0;
         let isBlockedFlash = false;
         if (p < 1) {
-          isBlockedFlash = p < 0.65;
-          offsetDist = Math.sin(p * Math.PI * 2) * (1 - p) * 0.34;
-          if (offsetDist < -0.06) offsetDist = -0.06;
+          isBlockedFlash = p < 0.58;
+          recoilDistance = getRecoilDistance(p);
         }
-        const sliced =
-          offsetDist > 0.001
-            ? slicePolyline(
-                geom.track.extendedTrack,
-                offsetDist,
-                offsetDist + geom.track.baseLength
-              )
-            : null;
-        const pathD = sliced
-          ? pointsToRoundedSvgPath(sliced.points, CELL_UNIT, 0.15)
-          : geom.pathD;
-        const tipX = sliced ? sliced.tip.x * CELL_UNIT : geom.tipPx.x;
-        const tipY = sliced ? sliced.tip.y * CELL_UNIT : geom.tipPx.y;
-        const tipAngle = sliced ? sliced.tipAngleDeg : geom.tipAngleDeg;
+        const direction = dirVector(arrow.dir);
+        const offsetX = direction.x * recoilDistance * CELL_UNIT;
+        const offsetY = direction.y * recoilDistance * CELL_UNIT;
         const strokeColor = isBlockedFlash ? '#E11D48' : baseStroke;
 
         return (
-          <g key={`recoil-${arrow.id}`}>
+          <g key={`recoil-${arrow.id}`} data-recoil-index={index} transform={`translate(${offsetX.toFixed(2)} ${offsetY.toFixed(2)})`}>
             <path
-              d={pathD}
+              data-recoil-halo
+              d={geom.pathD}
               fill="none"
               stroke={separatorStroke}
               strokeWidth={haloWidth}
@@ -740,7 +948,8 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
               strokeLinejoin="round"
             />
             <path
-              d={pathD}
+              data-recoil-shaft
+              d={geom.pathD}
               fill="none"
               stroke={strokeColor}
               strokeWidth={shaftWidth}
@@ -748,7 +957,8 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
               strokeLinejoin="round"
             />
             <g
-              transform={`translate(${tipX.toFixed(2)}, ${tipY.toFixed(2)}) rotate(${tipAngle.toFixed(2)})`}
+              data-recoil-head
+              transform={`translate(${geom.tipPx.x.toFixed(2)}, ${geom.tipPx.y.toFixed(2)}) rotate(${geom.tipAngleDeg.toFixed(2)})`}
             >
               <path
                 d={headPath}
@@ -764,49 +974,37 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
 
       {/* Flying Escaping Arrows & Path-Following Particle Trails */}
       <g clipPath={`url(#${clipId})`}>
-        {flyingArrows.map((f) => {
-          const { track } = getArrowGeometry(f.arrow, width, height);
-          const elapsedMs = Math.max(0, now - f.startTime);
-          const rawP = Math.min(1, elapsedMs / f.duration);
-          const eased = rawP * (0.35 + 0.65 * rawP);
+        {flyingArrows.map((f, index) => {
+          const geometry = getArrowGeometry(f.arrow, width, height);
+          const { track } = geometry;
+          const elapsedMs = Math.max(0, nowRef.current - f.startTime);
+          const duration = reduceMotion ? Math.min(f.duration, 150) : f.duration;
+          const rawP = Math.min(1, elapsedMs / duration);
+          const eased = easeInOutCubic(rawP);
           const travel = eased * track.exitDistance;
+          const direction = dirVector(f.arrow.dir);
+          const translateX = direction.x * travel * CELL_UNIT;
+          const translateY = direction.y * travel * CELL_UNIT;
 
           const trailMotes = flyingTrails.get(f.arrow.id) ?? [];
-
-          const wakeStart = Math.max(
-            0,
-            travel - Math.min(2.6, Math.max(0.9, track.baseLength * 0.85))
-          );
-          const wakeEnd = Math.max(wakeStart + 0.02, travel + 0.12);
-          const wakeSlice =
-            rawP > 0.04 && rawP < 1
-              ? slicePolyline(track.extendedTrack, wakeStart, wakeEnd)
-              : null;
-          const wakePath =
-            wakeSlice && wakeSlice.points.length >= 2
-              ? pointsToRoundedSvgPath(wakeSlice.points, CELL_UNIT, 0.15)
-              : null;
-
-          const sliced =
-            rawP < 1
-              ? slicePolyline(
-                  track.extendedTrack,
-                  travel,
-                  travel + track.baseLength
-                )
-              : null;
-          const opacity =
-            rawP > 0.68 ? Math.max(0, 1 - (rawP - 0.68) / 0.32) : 1;
-
-          const flyPathD = sliced
-            ? pointsToRoundedSvgPath(sliced.points, CELL_UNIT, 0.15)
+          const head = track.baseSpine[track.baseSpine.length - 1];
+          const wakeStart = Math.max(0, travel - Math.min(2.6, Math.max(0.9, track.baseLength * 0.85)));
+          const wakePath = rawP > 0.04 && rawP < 1
+            ? `M ${(head.x + direction.x * wakeStart) * CELL_UNIT} ${(head.y + direction.y * wakeStart) * CELL_UNIT} L ${(head.x + direction.x * travel) * CELL_UNIT} ${(head.y + direction.y * travel) * CELL_UNIT}`
             : null;
+          const opacity = rawP > 0.9 ? Math.max(0, 1 - (rawP - 0.9) / 0.1) : 1;
 
           return (
-            <g key={`fly-wrap-${f.arrow.id}`} style={{ opacity }}>
-              {!reduceMotion && wakePath && (
+            <g
+              key={`fly-wrap-${f.arrow.id}`}
+              data-fly-index={index}
+              style={{ opacity }}
+            >
+              {!reduceMotion && (
                 <path
-                  d={wakePath}
+                  data-fly-wake
+                  d={wakePath ?? ''}
+                  display={wakePath ? undefined : 'none'}
                   fill="none"
                   stroke="rgba(99, 102, 241, 0.28)"
                   strokeWidth={shaftWidth * 0.72}
@@ -818,8 +1016,8 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
               {!reduceMotion &&
                 trailMotes.map((m, idx) => {
                   const ageMs = elapsedMs - m.spawnMs;
-                  if (ageMs < 0 || ageMs >= m.lifeMs) return null;
-                  const p = ageMs / m.lifeMs;
+                  const visible = ageMs >= 0 && ageMs < m.lifeMs;
+                  const p = visible ? ageMs / m.lifeMs : 0;
                   const ageSec = ageMs / 1000;
                   const cx = (m.x + m.vx * ageSec) * CELL_UNIT;
                   const cy = (m.y + m.vy * ageSec) * CELL_UNIT;
@@ -828,19 +1026,24 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
                   return (
                     <circle
                       key={`trail-${f.arrow.id}-${idx}`}
+                      data-trail-mote={idx}
                       cx={cx}
                       cy={cy}
                       r={r}
                       fill={m.color}
                       opacity={alpha}
+                      display={visible ? undefined : 'none'}
                     />
                   );
                 })}
 
-              {sliced && flyPathD && (
-                <g>
+              <g
+                data-fly-body
+                transform={`translate(${translateX.toFixed(2)} ${translateY.toFixed(2)})`}
+              >
                   <path
-                    d={flyPathD}
+                    data-fly-halo
+                    d={geometry.pathD}
                     fill="none"
                     stroke={separatorStroke}
                     strokeWidth={haloWidth}
@@ -848,7 +1051,8 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
                     strokeLinejoin="round"
                   />
                   <path
-                    d={flyPathD}
+                    data-fly-shaft
+                    d={geometry.pathD}
                     fill="none"
                     stroke={baseStroke}
                     strokeWidth={shaftWidth}
@@ -856,7 +1060,8 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
                     strokeLinejoin="round"
                   />
                   <g
-                    transform={`translate(${(sliced.tip.x * CELL_UNIT).toFixed(2)}, ${(sliced.tip.y * CELL_UNIT).toFixed(2)}) rotate(${sliced.tipAngleDeg.toFixed(2)})`}
+                    data-fly-head
+                    transform={`translate(${geometry.tipPx.x.toFixed(2)}, ${geometry.tipPx.y.toFixed(2)}) rotate(${geometry.tipAngleDeg.toFixed(2)})`}
                   >
                     <path
                       d={headPath}
@@ -866,8 +1071,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
                       strokeLinejoin="round"
                     />
                   </g>
-                </g>
-              )}
+              </g>
             </g>
           );
         })}
@@ -875,8 +1079,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
 
       {/* Blocker Impact Highlight Rings */}
       {blockedAnims.map((b, i) => {
-        const p = Math.min(1, Math.max(0, (now - b.startTime) / b.duration));
-        if (p >= 1) return null;
+        const p = Math.min(1, Math.max(0, (nowRef.current - b.startTime) / b.duration));
         const cx = (b.blockerCell.x + 0.5) * CELL_UNIT;
         const cy = (b.blockerCell.y + 0.5) * CELL_UNIT;
         const radius = CELL_UNIT * ((isDense ? 0.55 : 0.28) + p * 0.35);
@@ -884,6 +1087,7 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
         return (
           <circle
             key={`blk-${b.arrowId}-${i}`}
+            data-blocker-index={i}
             cx={cx}
             cy={cy}
             r={radius}
@@ -891,35 +1095,38 @@ const AnimatedEffectsOverlaySvg: React.FC<AnimatedEffectsOverlaySvgProps> = ({
             stroke="#E11D48"
             strokeWidth={isDense ? 10 : 4}
             opacity={alpha}
+            display={p >= 1 ? 'none' : undefined}
           />
         );
       })}
 
       {/* Particle Sparks */}
-      {particles.map((pt, idx) => {
-        const age = Math.max(0, (now - pt.bornAt) / 1000);
+      {!reduceMotion && particles.map((pt, idx) => {
+        const age = Math.max(0, (nowRef.current - pt.bornAt) / 1000);
         const progress = age / pt.life;
-        if (progress >= 1) return null;
         const px = (pt.x + pt.vx * age) * CELL_UNIT;
-        const py = (pt.y + pt.vy * age) * CELL_UNIT;
-        const alpha = 1 - progress;
+        const py = (pt.y + pt.vy * age + 1.2 * age * age) * CELL_UNIT;
+        const alpha = 1 - progress * progress;
         const r = (isDense ? pt.size * 2.2 : pt.size) * (1 - progress * 0.5);
         return (
           <circle
             key={`pt-${pt.bornAt}-${idx}`}
+            data-particle-index={idx}
             cx={px}
             cy={py}
             r={r}
             fill={pt.color}
             opacity={alpha}
+            display={progress >= 1 ? 'none' : undefined}
           />
         );
       })}
     </svg>
   );
-};
+});
+AnimatedEffectsOverlaySvg.displayName = 'AnimatedEffectsOverlaySvg';
 
-export const ArrowBoard: React.FC<ArrowBoardProps> = ({
+const ArrowBoardComponent: React.FC<ArrowBoardProps> = ({
   width,
   height,
   arrows,
@@ -941,13 +1148,27 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
   boardThemeId = 'pure_white',
   fpsLimit = 60,
 }) => {
+  recordReactRender('ArrowBoard');
   const patternId = useId();
   const clipId = useId();
 
   const arrowColor = getArrowColorCosmetic(arrowColorId);
   const boardStyle = getBoardStyleCosmetic(boardStyleId);
   const boardTheme = getBoardThemeCosmetic(boardThemeId);
-  const reduceMotion = useMemo(() => prefersReducedMotion(), []);
+  const [reduceMotion, setReduceMotion] = useState(prefersReducedMotion);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReduceMotion(preference.matches);
+    updatePreference();
+    if (preference.addEventListener) {
+      preference.addEventListener('change', updatePreference);
+      return () => preference.removeEventListener('change', updatePreference);
+    }
+    preference.addListener?.(updatePreference);
+    return () => preference.removeListener?.(updatePreference);
+  }, []);
 
   // Zoom and pan support for all interactive boards. The buttons remain limited
   // to dense grids, while touch gestures work anywhere on the game board.
@@ -976,9 +1197,16 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const gestureRectRef = useRef<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const onArrowClickRef = useRef(onArrowClick);
   onArrowClickRef.current = onArrowClick;
   const stableArrowClick = useCallback((arrow: Arrow) => {
+    measureInputToNextFrame('arrow');
     onArrowClickRef.current(arrow);
   }, []);
 
@@ -990,7 +1218,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
 
   const clampPan = (nx: number, ny: number, z: number) => {
     if (z <= 1) return { x: 0, y: 0 };
-    const box = frameRef.current?.getBoundingClientRect();
+    const box = gestureRectRef.current ?? frameRef.current?.getBoundingClientRect();
     const maxOffsetX = box ? (box.width * (z - 1)) / 2 : 240 * (z - 1);
     const maxOffsetY = box ? (box.height * (z - 1)) / 2 : 240 * (z - 1);
     return {
@@ -1020,7 +1248,8 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
     pinchRef.current = null;
     zoomPointersRef.current.clear();
     if (panLayerRef.current) {
-      panLayerRef.current.style.transition = 'transform 100ms ease-out';
+      panLayerRef.current.style.transition = reduceMotion ? 'transform 1ms linear' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+      panLayerRef.current.style.willChange = '';
     }
     if (wasPinch || dragRef.current.moved) {
       suppressClickRef.current = true;
@@ -1028,6 +1257,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
         suppressClickRef.current = false;
       }, 250);
     }
+    gestureRectRef.current = null;
     dragRef.current.active = false;
     dragRef.current.moved = false;
   };
@@ -1039,14 +1269,15 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
     const update = () => {
       const el = shakeLayerRef.current;
       const elapsed = performance.now() - boardShakeAt;
-      if (!el || elapsed > 220) {
+      if (reduceMotion || !el || elapsed > 220) {
         if (el) el.style.transform = '';
         return;
       }
       const decay = 1 - elapsed / 220;
-      const mag = 4 * decay;
-      const x = Math.sin(elapsed * 0.08) * mag;
-      const y = Math.cos(elapsed * 0.11) * mag * 0.5;
+      const envelope = decay * decay;
+      const mag = 3.4 * envelope;
+      const x = Math.sin(elapsed * 0.055) * mag;
+      const y = Math.cos(elapsed * 0.065) * mag * 0.38;
       el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
       raf = requestAnimationFrame(update);
     };
@@ -1055,7 +1286,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
       cancelAnimationFrame(raf);
       if (shakeLayerRef.current) shakeLayerRef.current.style.transform = '';
     };
-  }, [boardShakeAt]);
+  }, [boardShakeAt, reduceMotion]);
 
   const pad = width >= 30 ? 48 : 28;
   const svgW = width * CELL_UNIT + pad * 2;
@@ -1124,6 +1355,15 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
         onPointerDown={
           allowZoom
             ? (e) => {
+                if (!gestureRectRef.current) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  gestureRectRef.current = {
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                  };
+                }
                 if (e.pointerType === 'touch') {
                   zoomPointersRef.current.set(e.pointerId, {
                     x: e.clientX,
@@ -1134,7 +1374,8 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
                     suppressClickRef.current = true;
                     dragRef.current.active = false;
                     const [first, second] = [...zoomPointersRef.current.values()];
-                    const rect = e.currentTarget.getBoundingClientRect();
+                    const rect = gestureRectRef.current;
+                    if (!rect) return;
                     pinchRef.current = {
                       distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
                       zoom,
@@ -1147,6 +1388,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
                     };
                     if (panLayerRef.current) {
                       panLayerRef.current.style.transition = 'none';
+                      panLayerRef.current.style.willChange = 'transform';
                     }
                     return;
                   }
@@ -1163,6 +1405,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
                   };
                   if (panLayerRef.current) {
                     panLayerRef.current.style.transition = 'none';
+                    panLayerRef.current.style.willChange = 'transform';
                   }
                 }
               }
@@ -1184,7 +1427,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
                   const ratio = distance / pinch.distance;
                   const nextZoom = Math.max(1, Math.min(4, pinch.zoom * ratio));
                   pinch.currentZoom = nextZoom;
-                  const rect = frameRef.current?.getBoundingClientRect();
+                  const rect = gestureRectRef.current;
                   if (!rect) return;
                   const centerX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
                   const centerY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
@@ -1222,12 +1465,15 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
           onPointerUp={finishPointerGesture}
           onPointerCancel={finishPointerGesture}
           onPointerLeave={() => {
+            const pinchActive = pinchRef.current !== null;
             if (panLayerRef.current) {
-              panLayerRef.current.style.transition = 'transform 100ms ease-out';
+              panLayerRef.current.style.transition = reduceMotion ? 'transform 1ms linear' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+              if (!pinchActive) panLayerRef.current.style.willChange = '';
             }
             if (dragRef.current.active && dragRef.current.moved) {
               setPan(panRef.current);
             }
+            if (!pinchActive) gestureRectRef.current = null;
             dragRef.current.active = false;
           }}
           className={`relative ${boardTheme.frameBgClass} p-1.5 overflow-hidden rounded-2xl ${
@@ -1241,8 +1487,7 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
             className="relative w-full h-full origin-center"
             style={{
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-              transition: dragRef.current.active ? 'none' : 'transform 100ms ease-out',
-              willChange: allowZoom ? 'transform' : undefined,
+              transition: dragRef.current.active ? 'none' : reduceMotion ? 'transform 1ms linear' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             <StaticBoardSvg
@@ -1365,3 +1610,8 @@ export const ArrowBoard: React.FC<ArrowBoardProps> = ({
     </div>
   );
 };
+
+ArrowBoardComponent.displayName = 'ArrowBoardComponent';
+
+export const ArrowBoard = memo(ArrowBoardComponent);
+ArrowBoard.displayName = 'ArrowBoard';

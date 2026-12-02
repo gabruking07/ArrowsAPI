@@ -10,7 +10,8 @@
     "clean": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true}); fs.rmSync('server.js',{force:true})\"",
     "android:sync": "npm run build && cap sync android",
     "android:debug": "npm run android:sync && cd android && gradlew.bat assembleDebug",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --test tests/game-performance.test.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.5.1",
@@ -19,7 +20,6 @@
     "@capacitor/core": "^8.6.3",
     "@capgo/native-purchases": "^8.11.0",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1"
   },

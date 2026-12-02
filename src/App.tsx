@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -15,12 +15,6 @@ import {
   Timer,
 } from 'lucide-react';
 import { ArrowBoard } from './components/ArrowBoard';
-import {
-  ChallengeModesScreen,
-  CoinStoreScreen,
-  CosmeticsShopScreen,
-  PuzzleEditorScreen,
-} from './components/FeatureScreens';
 import { GameModals, HintShopModal } from './components/GameModals';
 import { PhoneShell } from './components/PhoneShell';
 import { TutorialCoach } from './components/TutorialCoach';
@@ -65,6 +59,12 @@ import {
 import { getTranslations } from './game/i18n';
 import { requestNativeFrameRate } from './game/frameRate';
 import {
+  recordPerformanceMetric,
+  recordReactRender,
+  setPerformanceFrameTarget,
+  startPerformanceMeasure,
+} from './game/performanceDiagnostics';
+import {
   DEFAULT_REMOVE_ADS_PRICE,
   getDefaultCoinPackPrices,
   GrantedCoinPackTx,
@@ -77,12 +77,15 @@ import {
   filterStillBlockedArrowIds,
   findSmartHintArrow,
   generateCampaignLevel,
-  generateSingleDailyChallenge,
   getChallengeBudgets,
   getLoginStreakStatus,
   getTodayDateKey,
-  prewarmCampaignLevel,
 } from './game/puzzleGenerator';
+import {
+  generateCampaignLevelInBackground,
+  generateDailyChallengeInBackground,
+  prewarmCampaignLevelInBackground,
+} from './game/campaignPrewarm';
 import { sound } from './game/sound';
 import {
   AppLanguage,
@@ -110,6 +113,27 @@ import {
   TOTAL_LEVELS,
   TutorialStep,
 } from './game/types';
+
+const ChallengeModesScreen = lazy(() =>
+  import('./components/FeatureScreens').then((module) => ({
+    default: module.ChallengeModesScreen,
+  }))
+);
+const CoinStoreScreen = lazy(() =>
+  import('./components/FeatureScreens').then((module) => ({
+    default: module.CoinStoreScreen,
+  }))
+);
+const CosmeticsShopScreen = lazy(() =>
+  import('./components/FeatureScreens').then((module) => ({
+    default: module.CosmeticsShopScreen,
+  }))
+);
+const PuzzleEditorScreen = lazy(() =>
+  import('./components/FeatureScreens').then((module) => ({
+    default: module.PuzzleEditorScreen,
+  }))
+);
 
 const STORAGE_KEY = 'arrows_puzzle_progress_v3';
 const LEGACY_KEY_V2 = 'arrows_puzzle_progress_v2';
@@ -482,6 +506,7 @@ function mergeCloudProgress(
 }
 
 export default function App() {
+  recordReactRender('App');
   const [fpsLimit, setFpsLimit] = useState<FpsLimit>(loadFpsLimit);
   const [progress, setProgress] = useState<SavedProgress>(() => {
     const loaded = loadProgress();
@@ -571,8 +596,12 @@ export default function App() {
   }, [applyCloudSession, storeCloudIdentityLinked]);
 
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   useEffect(() => {
-    requestNativeFrameRate(screen === 'PLAYING' ? fpsLimit : 60);
+    const requestedFps = screen === 'PLAYING' ? fpsLimit : 60;
+    setPerformanceFrameTarget(requestedFps);
+    requestNativeFrameRate(requestedFps);
   }, [fpsLimit, screen]);
 
   const [returnToScreen, setReturnToScreen] = useState<ScreenView>('HOME');
@@ -589,9 +618,8 @@ export default function App() {
     'default' | 'from-play'
   >('default');
 
-  const [level, setLevel] = useState<PuzzleLevel>(() =>
-    generateCampaignLevel(progress.unlockedLevel)
-  );
+  const [level, setLevel] = useState<PuzzleLevel>(() => generateCampaignLevel(1));
+  const pendingLevelLoadIdRef = useRef(0);
   const [arrows, setArrows] = useState<Arrow[]>(level.arrows);
   const arrowOccupancyGrid = useMemo(
     () => buildArrowOccupancyGrid(arrows, level.pillars, level.width, level.height),
@@ -992,7 +1020,7 @@ export default function App() {
           : null;
     if (target === null) return;
     const timer = window.setTimeout(() => {
-      prewarmCampaignLevel(target);
+      prewarmCampaignLevelInBackground(target);
     }, 450);
     return () => window.clearTimeout(timer);
   }, [level.isCustom, level.isDaily, level.levelNumber, progress.unlockedLevel, screen]);
@@ -1093,22 +1121,53 @@ export default function App() {
   );
 
   const startCampaignLevel = useCallback(
-    (levelNum: number) => {
-      initBoardState(generateCampaignLevel(levelNum), 'NONE');
+    async (levelNum: number) => {
+      const loadId = ++pendingLevelLoadIdRef.current;
+      const sourceScreen = screen;
+      const finishMeasure = startPerformanceMeasure('levelLoad.campaign');
+      try {
+        const generated = await generateCampaignLevelInBackground(levelNum);
+        if (
+          loadId !== pendingLevelLoadIdRef.current ||
+          screenRef.current !== sourceScreen
+        ) {
+          recordPerformanceMetric('levelLoad.staleResultDiscard', 1);
+          return;
+        }
+        initBoardState(generated, 'NONE');
+      } finally {
+        finishMeasure();
+      }
     },
-    [initBoardState]
+    [initBoardState, screen]
   );
 
   const startDailyChallenge = useCallback(
-    (dateKey: string = getTodayDateKey()) => {
+    async (dateKey: string = getTodayDateKey()) => {
+      const loadId = ++pendingLevelLoadIdRef.current;
+      const sourceScreen = screen;
       setPlayEntryAnim('slide-in');
-      initBoardState(generateSingleDailyChallenge(dateKey), 'NONE');
+      const finishMeasure = startPerformanceMeasure('levelLoad.daily');
+      try {
+        const generated = await generateDailyChallengeInBackground(dateKey);
+        if (
+          loadId !== pendingLevelLoadIdRef.current ||
+          screenRef.current !== sourceScreen
+        ) {
+          recordPerformanceMetric('levelLoad.staleResultDiscard', 1);
+          return;
+        }
+        initBoardState(generated, 'NONE');
+      } finally {
+        finishMeasure();
+      }
     },
-    [initBoardState]
+    [initBoardState, screen]
   );
 
   const startChallengeLevel = useCallback(
     (generated: PuzzleLevel, mode: ChallengeModeId) => {
+      pendingLevelLoadIdRef.current += 1;
       setPlayEntryAnim('slide-in');
       initBoardState({ ...generated, challengeMode: mode }, mode);
     },
@@ -1117,31 +1176,52 @@ export default function App() {
 
   const startCustomLevel = useCallback(
     (customLevel: PuzzleLevel) => {
+      pendingLevelLoadIdRef.current += 1;
       setPlayEntryAnim('slide-in');
       initBoardState({ ...customLevel, isCustom: true }, 'NONE');
     },
     [initBoardState]
   );
 
-  const restartCurrent = useCallback(() => {
+  const restartCurrent = useCallback(async () => {
     setPlayEntryAnim('none');
     if (level.isCustom) {
+      pendingLevelLoadIdRef.current += 1;
       initBoardState(level, 'NONE');
     } else if (challengeMode !== 'NONE') {
-      const regenerated = generateCampaignLevel(level.levelNumber);
+      const loadId = ++pendingLevelLoadIdRef.current;
+      const sourceScreen = screen;
+      const regenerated = await generateCampaignLevelInBackground(level.levelNumber);
+      if (
+        loadId !== pendingLevelLoadIdRef.current ||
+        screenRef.current !== sourceScreen
+      ) {
+        recordPerformanceMetric('levelLoad.staleResultDiscard', 1);
+        return;
+      }
       initBoardState({ ...regenerated, challengeMode }, challengeMode);
     } else if (level.isDaily) {
-      initBoardState(
-        generateSingleDailyChallenge(level.dailyDateKey ?? getTodayDateKey()),
-        'NONE'
+      const loadId = ++pendingLevelLoadIdRef.current;
+      const sourceScreen = screen;
+      const regenerated = await generateDailyChallengeInBackground(
+        level.dailyDateKey ?? getTodayDateKey()
       );
+      if (
+        loadId !== pendingLevelLoadIdRef.current ||
+        screenRef.current !== sourceScreen
+      ) {
+        recordPerformanceMetric('levelLoad.staleResultDiscard', 1);
+        return;
+      }
+      initBoardState(regenerated, 'NONE');
     } else {
-      startCampaignLevel(level.levelNumber);
+      await startCampaignLevel(level.levelNumber);
     }
   }, [
     challengeMode,
     initBoardState,
     level,
+    screen,
     startCampaignLevel,
   ]);
 
@@ -1161,7 +1241,7 @@ export default function App() {
     if (level.levelNumber < TOTAL_LEVELS) {
       await admob.maybeShowInterstitialOnLevelAdvance();
       setPlayEntryAnim('slide-in');
-      startCampaignLevel(level.levelNumber + 1);
+      await startCampaignLevel(level.levelNumber + 1);
     } else {
       setOverlay('NONE');
       setLevelsEntryAnim('from-play');
@@ -1783,8 +1863,11 @@ export default function App() {
                 bestStreakAllTime: bestStreakEver,
               };
             });
+            setFlyingArrows([]);
+            setBlockedAnims([]);
+            setParticles([]);
             setOverlay('LEVEL_COMPLETE');
-          }, 560);
+          }, 320);
         } else if (moveLimit !== null && nextMoves >= moveLimit) {
           endingRef.current = true;
           setGameOverReason('moves');
@@ -1797,19 +1880,20 @@ export default function App() {
         const alreadyStuck = stuckArrowIds.includes(arrow.id);
         sound.playBlocked();
 
+        const blockedAnimation: BlockedArrowAnim = {
+          arrowId: arrow.id,
+          blockerCell: check.blockerCell,
+          startTime: now,
+          duration: 260,
+        };
         setBlockedAnims((prev) => [
           ...prev.filter((b) => b.arrowId !== arrow.id),
-          {
-            arrowId: arrow.id,
-            blockerCell: check.blockerCell!,
-            startTime: now,
-            duration: 260,
-          },
+          blockedAnimation,
         ]);
 
         scheduleTimeout(() => {
           setBlockedAnims((prev) =>
-            prev.filter((b) => b.arrowId !== arrow.id)
+            prev.filter((b) => b !== blockedAnimation)
           );
         }, 280);
 
@@ -2148,6 +2232,59 @@ export default function App() {
     tutorialStep,
   ]);
 
+  const boardFooterLeft = useMemo(
+    () =>
+      challengeMode === 'NO_HINTS' ? (
+        <div className="inline-flex items-center gap-1.5 px-3 h-10 rounded-full bg-slate-200/80 text-slate-600 text-xs font-semibold">
+          <Lock className="w-3.5 h-3.5" />
+          <span>{t.hintsDisabledBadge}</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleHint}
+            title={
+              progress.hints > 0
+                ? `${t.useHint} (${progress.hints} · H)`
+                : t.hintShop
+            }
+            aria-label={
+              progress.hints > 0
+                ? `${t.useHint} (${progress.hints})`
+                : t.hintShop
+            }
+            className="relative w-10 h-10 rounded-full bg-[#FFE600] hover:brightness-95 active:translate-y-px text-slate-950 flex items-center justify-center shadow-[0_3px_0_#D1B600,0_5px_12px_rgba(234,179,8,0.28)] transition-all cursor-pointer"
+          >
+            <Lightbulb className="w-5 h-5 stroke-[2.2]" />
+            <span
+              className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-num font-bold leading-none flex items-center justify-center border-2 border-white shadow-xs ${
+                progress.hints > 0
+                  ? 'bg-slate-950 text-white'
+                  : 'bg-violet-600 text-white'
+              }`}
+            >
+              {progress.hints > 0 ? progress.hints : '+'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.unlockAndSyncMusic();
+              sound.playClick();
+              setHintShopOpen(true);
+            }}
+            title={t.hintShop}
+            aria-label={t.hintShop}
+            className="w-10 h-10 rounded-full bg-violet-600 hover:bg-violet-700 active:translate-y-px text-white flex items-center justify-center shadow-[0_3px_0_#4C1D95,0_5px_12px_rgba(109,40,217,0.24)] transition-all cursor-pointer"
+          >
+            <Plus className="w-5 h-5 stroke-[2.6]" />
+          </button>
+        </div>
+      ),
+    [challengeMode, handleHint, progress.hints, t.hintShop, t.hintsDisabledBadge, t.useHint]
+  );
+
   const dismissTutorial = useCallback(() => {
     sound.playClick();
     setTutorialStep('NONE');
@@ -2261,67 +2398,75 @@ export default function App() {
 
   if (screen === 'CHALLENGES') {
     return (
-      <ChallengeModesScreen
-        progress={progress}
-        onStartChallenge={startChallengeLevel}
-        onBack={() => {
-          setHomeEntryAnim('from-sub');
-          setScreen('HOME');
-        }}
-      />
+      <Suspense fallback={<PhoneShell><div className="flex-1 min-h-0" /></PhoneShell>}>
+        <ChallengeModesScreen
+          progress={progress}
+          onStartChallenge={startChallengeLevel}
+          onBack={() => {
+            setHomeEntryAnim('from-sub');
+            setScreen('HOME');
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'COSMETICS') {
     return (
-      <CosmeticsShopScreen
-        progress={progress}
-        onBuyOrEquipCosmetic={handleBuyOrEquipCosmetic}
-        onOpenCoinStore={() => {
-          setCoinStoreReturnTo('COSMETICS');
-          setScreen('COIN_STORE');
-        }}
-        onBack={() => {
-          setHomeEntryAnim('from-sub');
-          setScreen('HOME');
-        }}
-      />
+      <Suspense fallback={<PhoneShell><div className="flex-1 min-h-0" /></PhoneShell>}>
+        <CosmeticsShopScreen
+          progress={progress}
+          onBuyOrEquipCosmetic={handleBuyOrEquipCosmetic}
+          onOpenCoinStore={() => {
+            setCoinStoreReturnTo('COSMETICS');
+            setScreen('COIN_STORE');
+          }}
+          onBack={() => {
+            setHomeEntryAnim('from-sub');
+            setScreen('HOME');
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'COIN_STORE') {
     return (
-      <CoinStoreScreen
-        progress={progress}
-        packPrices={coinPackPrices}
-        busyProductId={coinIapBusyId}
-        statusNotice={adNotice}
-        onPurchasePack={(productId) => {
-          void handlePurchaseCoinPack(productId);
-        }}
-        onBack={() => {
-          if (coinStoreReturnTo === 'HOME') {
-            setHomeEntryAnim('from-sub');
-          }
-          setScreen(coinStoreReturnTo);
-        }}
-      />
+      <Suspense fallback={<PhoneShell><div className="flex-1 min-h-0" /></PhoneShell>}>
+        <CoinStoreScreen
+          progress={progress}
+          packPrices={coinPackPrices}
+          busyProductId={coinIapBusyId}
+          statusNotice={adNotice}
+          onPurchasePack={(productId) => {
+            void handlePurchaseCoinPack(productId);
+          }}
+          onBack={() => {
+            if (coinStoreReturnTo === 'HOME') {
+              setHomeEntryAnim('from-sub');
+            }
+            setScreen(coinStoreReturnTo);
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'EDITOR') {
     return (
-      <PuzzleEditorScreen
-        progress={progress}
-        onPlayCustomLevel={startCustomLevel}
-        onSaveCustomLevel={handleSaveCustomLevel}
-        onDeleteCustomLevel={handleDeleteCustomLevel}
-        onImportCustomCode={handleImportCustomCode}
-        onBack={() => {
-          setHomeEntryAnim('from-sub');
-          setScreen('HOME');
-        }}
-      />
+      <Suspense fallback={<PhoneShell><div className="flex-1 min-h-0" /></PhoneShell>}>
+        <PuzzleEditorScreen
+          progress={progress}
+          onPlayCustomLevel={startCustomLevel}
+          onSaveCustomLevel={handleSaveCustomLevel}
+          onDeleteCustomLevel={handleDeleteCustomLevel}
+          onImportCustomCode={handleImportCustomCode}
+          onBack={() => {
+            setHomeEntryAnim('from-sub');
+            setScreen('HOME');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -2704,57 +2849,7 @@ export default function App() {
               boardStyleId={progress.equippedBoardStyle}
               boardThemeId={progress.equippedBoardTheme}
               fpsLimit={fpsLimit}
-              footerLeft={
-                challengeMode === 'NO_HINTS' ? (
-                  <div className="inline-flex items-center gap-1.5 px-3 h-10 rounded-full bg-slate-200/80 text-slate-600 text-xs font-semibold">
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{t.hintsDisabledBadge}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleHint}
-                      title={
-                        progress.hints > 0
-                          ? `${t.useHint} (${progress.hints} · H)`
-                          : t.hintShop
-                      }
-                      aria-label={
-                        progress.hints > 0
-                          ? `${t.useHint} (${progress.hints})`
-                          : t.hintShop
-                      }
-                      className="relative w-10 h-10 rounded-full bg-[#FFE600] hover:brightness-95 active:translate-y-px text-slate-950 flex items-center justify-center shadow-[0_3px_0_#D1B600,0_5px_12px_rgba(234,179,8,0.28)] transition-all cursor-pointer"
-                    >
-                      <Lightbulb className="w-5 h-5 stroke-[2.2]" />
-                      <span
-                        className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-num font-bold leading-none flex items-center justify-center border-2 border-white shadow-xs ${
-                          progress.hints > 0
-                            ? 'bg-slate-950 text-white'
-                            : 'bg-violet-600 text-white'
-                        }`}
-                      >
-                        {progress.hints > 0 ? progress.hints : '+'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.unlockAndSyncMusic();
-                        sound.playClick();
-                        setHintShopOpen(true);
-                      }}
-                      title={t.hintShop}
-                      aria-label={t.hintShop}
-                      className="w-10 h-10 rounded-full bg-violet-600 hover:bg-violet-700 active:translate-y-px text-white flex items-center justify-center shadow-[0_3px_0_#4C1D95,0_5px_12px_rgba(109,40,217,0.24)] transition-all cursor-pointer"
-                    >
-                      <Plus className="w-5 h-5 stroke-[2.6]" />
-                    </button>
-                  </div>
-                )
-              }
+              footerLeft={boardFooterLeft}
             />
           </div>
 

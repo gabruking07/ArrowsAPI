@@ -31,7 +31,10 @@ export function mergeProgressSnapshot(current: Partial<ProgressSnapshot> | null 
   const latest = incoming.updatedAt ? new Date(incoming.updatedAt) : new Date();
   const oldTimestamp = current?.clientUpdatedAt ?? current?.updatedAt;
   const oldSettingsAt = oldTimestamp ? new Date(oldTimestamp) : null;
-  const incomingIsNewer = !oldSettingsAt || !Number.isFinite(oldSettingsAt.valueOf()) || latest >= oldSettingsAt;
+  // The persisted snapshot wins timestamp ties. A client can upload the same
+  // millisecond timestamp from a stale/offline copy, so equality is not proof
+  // that its consumable hint balance or preferences are newer.
+  const incomingIsNewer = !oldSettingsAt || !Number.isFinite(oldSettingsAt.valueOf()) || latest > oldSettingsAt;
   return {
     unlockedLevel: Math.max(current?.unlockedLevel ?? 1, incoming.unlockedLevel),
     completedLevels: Math.max(current?.completedLevels ?? 0, incoming.completedLevels),

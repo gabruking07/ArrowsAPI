@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Clapperboard,
   Coins,
@@ -101,7 +101,23 @@ export const GameModals: React.FC<GameModalsProps> = ({
   const t = getTranslations(language);
   const difficultyLabel = t.difficulty[difficulty];
   const [confetti, setConfetti] = useState<Particle[]>([]);
-  const [now, setNow] = useState<number>(() => performance.now());
+  const confettiSvgRef = useRef<SVGSVGElement | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReduceMotion(preference.matches);
+    updatePreference();
+    if (preference.addEventListener) {
+      preference.addEventListener('change', updatePreference);
+      return () => preference.removeEventListener('change', updatePreference);
+    }
+    preference.addListener?.(updatePreference);
+    return () => preference.removeListener?.(updatePreference);
+  }, []);
 
   useEffect(() => {
     if (overlay !== 'LEVEL_COMPLETE') {
@@ -109,10 +125,8 @@ export const GameModals: React.FC<GameModalsProps> = ({
       return;
     }
 
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (reduceMotion) {
+      setConfetti([]);
       return;
     }
 
@@ -132,22 +146,71 @@ export const GameModals: React.FC<GameModalsProps> = ({
       };
     });
     setConfetti(burst);
-    setNow(start);
+  }, [overlay, reduceMotion]);
 
+  useEffect(() => {
+    if (confetti.length === 0) return;
+    const svg = confettiSvgRef.current;
+    if (!svg) return;
+    let running = true;
     let raf = 0;
-    const maxLifeEnd = Math.max(...burst.map((p) => p.bornAt + p.life * 1000));
-    const tick = () => {
-      const t = performance.now();
-      setNow(t);
-      if (t < maxLifeEnd) {
-        raf = requestAnimationFrame(tick);
+    const nodes = Array.from(svg.querySelectorAll<SVGElement>('[data-confetti-index]'));
+    const maxLifeEnd = Math.max(...confetti.map((particle) => particle.bornAt + particle.life * 1000));
+    const setAttribute = (element: Element, name: string, value: number | string) => {
+      const next = String(value);
+      if (element.getAttribute(name) !== next) element.setAttribute(name, next);
+    };
+    const frame = (timestamp: number) => {
+      raf = 0;
+      if (!running) return;
+      if (document.visibilityState !== 'visible') return;
+      confetti.forEach((particle, index) => {
+        const node = nodes[index];
+        if (!node) return;
+        const ageMs = timestamp - particle.bornAt;
+        const progress = ageMs / (particle.life * 1000);
+        if (ageMs < 0 || progress >= 1) {
+          setAttribute(node, 'opacity', 0);
+          if (progress >= 1) node.setAttribute('display', 'none');
+          return;
+        }
+        node.removeAttribute('display');
+        const age = ageMs / 1000;
+        const x = particle.x + particle.vx * age;
+        const y = particle.y + particle.vy * age + 240 * age * age;
+        const opacity = progress > 0.65 ? 1 - (progress - 0.65) / 0.35 : 1;
+        setAttribute(node, 'opacity', opacity);
+        if (index % 3 === 0) {
+          setAttribute(node, 'cx', x);
+          setAttribute(node, 'cy', y);
+        } else {
+          setAttribute(node, 'x', x - particle.size * 0.55);
+          setAttribute(node, 'y', y - particle.size * 0.32);
+          setAttribute(node, 'transform', `rotate(${(index * 37 + age * (index % 2 === 0 ? 220 : -220)) % 360} ${x} ${y})`);
+        }
+      });
+      if (timestamp < maxLifeEnd) {
+        raf = requestAnimationFrame(frame);
       } else {
         setConfetti([]);
       }
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [overlay]);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        return;
+      }
+      if (raf === 0) raf = requestAnimationFrame(frame);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
+    return () => {
+      running = false;
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [confetti]);
 
   if (overlay === 'NONE') {
     return null;
@@ -259,49 +322,42 @@ export const GameModals: React.FC<GameModalsProps> = ({
         {/* Lightweight Particle Confetti Burst */}
         {confetti.length > 0 && (
           <svg
+            ref={confettiSvgRef}
             viewBox="0 0 400 820"
             preserveAspectRatio="xMidYMid slice"
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 w-full h-full z-20"
           >
             {confetti.map((pt, idx) => {
-              const age = (now - pt.bornAt) / 1000;
-              if (age < 0) return null;
-              const progress = age / pt.life;
-              if (progress >= 1) return null;
-
-              const px = pt.x + pt.vx * age;
-              const py = pt.y + pt.vy * age + 240 * age * age;
-              const alpha = progress > 0.65 ? 1 - (progress - 0.65) / 0.35 : 1;
-              const rot = (idx * 37 + age * (idx % 2 === 0 ? 220 : -220)) % 360;
-
               return idx % 3 === 0 ? (
                 <circle
                   key={`vc-${pt.bornAt}-${idx}`}
-                  cx={px}
-                  cy={py}
+                  data-confetti-index={idx}
+                  cx={pt.x}
+                  cy={pt.y}
                   r={pt.size * 0.48}
                   fill={pt.color}
-                  opacity={alpha}
+                  opacity={0}
                 />
               ) : (
                 <rect
                   key={`vc-${pt.bornAt}-${idx}`}
-                  x={px - pt.size * 0.55}
-                  y={py - pt.size * 0.32}
+                  data-confetti-index={idx}
+                  x={pt.x - pt.size * 0.55}
+                  y={pt.y - pt.size * 0.32}
                   width={pt.size * 1.1}
                   height={pt.size * 0.64}
                   rx={1.5}
                   fill={pt.color}
-                  opacity={alpha}
-                  transform={`rotate(${rot.toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})`}
+                  opacity={0}
+                  transform={`rotate(${idx * 37} ${pt.x} ${pt.y})`}
                 />
               );
             })}
           </svg>
         )}
 
-        <div className="relative z-10 flex-1 px-6 py-8 flex flex-col items-center justify-center gap-5 text-center">
+        <div className="relative z-10 flex-1 px-6 py-8 flex flex-col items-center justify-center gap-5 text-center animate-screen-enter-up">
           {/* Golden Crown with Burst Rays */}
           <div className="relative w-24 h-20 flex items-center justify-center">
             <svg

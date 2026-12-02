@@ -1145,6 +1145,31 @@ const CAMPAIGN_CACHE_LIMIT = 16;
 const campaignLevelCache = new Map<number, PuzzleLevel>();
 const dailyLevelCache = new Map<string, PuzzleLevel>();
 
+export function isCampaignLevelCached(levelNumber: number): boolean {
+  const clamped = Math.max(1, Math.min(TOTAL_LEVELS, levelNumber));
+  return campaignLevelCache.has(clamped);
+}
+
+export function cacheCampaignLevel(level: PuzzleLevel): void {
+  const clamped = Math.max(1, Math.min(TOTAL_LEVELS, level.levelNumber));
+  if (level.levelNumber !== clamped) return;
+  if (campaignLevelCache.has(clamped)) {
+    campaignLevelCache.delete(clamped);
+  } else if (campaignLevelCache.size >= CAMPAIGN_CACHE_LIMIT) {
+    const oldestKey = campaignLevelCache.keys().next().value;
+    if (oldestKey !== undefined) campaignLevelCache.delete(oldestKey);
+  }
+  campaignLevelCache.set(clamped, level);
+}
+
+/** Generates without touching the in-memory cache; used by the prewarm worker. */
+export function generateCampaignLevelUncached(levelNumber: number): PuzzleLevel {
+  const clamped = Math.max(1, Math.min(TOTAL_LEVELS, levelNumber));
+  const spec = getSpecForNumber(clamped, `Level ${clamped}`);
+  const baseSeed = hashString(`campaign:full-v2:level:${clamped}`);
+  return generateFromSpec(spec, clamped, baseSeed, false);
+}
+
 export function generateCampaignLevel(levelNumber: number): PuzzleLevel {
   const clamped = Math.max(1, Math.min(TOTAL_LEVELS, levelNumber));
   const cached = campaignLevelCache.get(clamped);
@@ -1153,39 +1178,48 @@ export function generateCampaignLevel(levelNumber: number): PuzzleLevel {
     campaignLevelCache.set(clamped, cached);
     return cached;
   }
-  const spec = getSpecForNumber(clamped, `Level ${clamped}`);
-  const baseSeed = hashString(`campaign:full-v2:level:${clamped}`);
-  const level = generateFromSpec(spec, clamped, baseSeed, false);
-  if (campaignLevelCache.size >= CAMPAIGN_CACHE_LIMIT) {
-    const oldestKey = campaignLevelCache.keys().next().value;
-    if (oldestKey !== undefined) campaignLevelCache.delete(oldestKey);
-  }
-  campaignLevelCache.set(clamped, level);
+  const level = generateCampaignLevelUncached(clamped);
+  cacheCampaignLevel(level);
   return level;
-}
-
-export function prewarmCampaignLevel(levelNumber: number): void {
-  const clamped = Math.max(1, Math.min(TOTAL_LEVELS, levelNumber));
-  if (!campaignLevelCache.has(clamped)) {
-    generateCampaignLevel(clamped);
-  }
 }
 
 export function generateSingleDailyChallenge(
   dateKey: string = getTodayDateKey()
 ): PuzzleLevel {
   const cached = dailyLevelCache.get(dateKey);
-  if (cached) return cached;
-  const dayNum = getDailyDayNumber(dateKey);
-  const spec = getSpecForNumber(dayNum, 'Daily Challenge');
-  const baseSeed = hashString(`daily-challenge:full-v2:${dateKey}`);
-  const level = generateFromSpec(spec, dayNum, baseSeed, true, dateKey);
-  if (dailyLevelCache.size >= 8) {
+  if (cached) {
+    dailyLevelCache.delete(dateKey);
+    dailyLevelCache.set(dateKey, cached);
+    return cached;
+  }
+  const level = generateSingleDailyChallengeUncached(dateKey);
+  cacheDailyChallengeLevel(level);
+  return level;
+}
+
+export function isDailyChallengeCached(dateKey: string): boolean {
+  return dailyLevelCache.has(dateKey);
+}
+
+export function cacheDailyChallengeLevel(level: PuzzleLevel): void {
+  const dateKey = level.dailyDateKey;
+  if (!level.isDaily || !dateKey) return;
+  if (dailyLevelCache.has(dateKey)) {
+    dailyLevelCache.delete(dateKey);
+  } else if (dailyLevelCache.size >= 8) {
     const oldestKey = dailyLevelCache.keys().next().value;
     if (oldestKey !== undefined) dailyLevelCache.delete(oldestKey);
   }
   dailyLevelCache.set(dateKey, level);
-  return level;
+}
+
+export function generateSingleDailyChallengeUncached(
+  dateKey: string = getTodayDateKey()
+): PuzzleLevel {
+  const dayNum = getDailyDayNumber(dateKey);
+  const spec = getSpecForNumber(dayNum, 'Daily Challenge');
+  const baseSeed = hashString(`daily-challenge:full-v2:${dateKey}`);
+  return generateFromSpec(spec, dayNum, baseSeed, true, dateKey);
 }
 
 export function getChallengeBudgets(level: PuzzleLevel): {

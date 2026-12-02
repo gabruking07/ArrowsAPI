@@ -32,6 +32,23 @@ test('latest client settings win while a stale offline snapshot cannot revert th
   assert.deepEqual(mergeProgressSnapshot(current, newer).settings, { theme: 'system' });
 });
 
+test('stored consumable balance and settings win when timestamps tie', () => {
+  const stored = snapshot({
+    hints: 4,
+    settings: { theme: 'dark' },
+    updatedAt: '2026-02-01T12:00:00.000Z',
+  });
+  const staleOffline = snapshot({
+    hints: 1,
+    settings: { theme: 'light' },
+    updatedAt: '2026-02-01T12:00:00.000Z',
+  });
+
+  const merged = mergeProgressSnapshot(stored, staleOffline);
+  assert.equal(merged.hints, 4);
+  assert.deepEqual(merged.settings, { theme: 'dark' });
+});
+
 test('repeated sync snapshots do not duplicate custom levels', () => {
   const first = snapshot({ customLevels: [{ id: 'custom-1', title: 'First' }] });
   const second = snapshot({ customLevels: [{ id: 'custom-1', title: 'Updated' }] });

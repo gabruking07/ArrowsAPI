@@ -6,12 +6,12 @@ import {
 } from '@capgo/native-purchases';
 import { verifyCloudPurchase } from './cloud';
 
-// Product ID configured in Google Play Console as a one-time non-consumable product at ₹99
+// Fallback when Play product details are unavailable; the Play Console price is used when available.
 export const REMOVE_ADS_PRODUCT_ID =
   (import.meta.env.VITE_IAP_REMOVE_ADS_ID as string | undefined)?.trim() ||
   'remove_ads';
 
-export const DEFAULT_REMOVE_ADS_PRICE = '₹99';
+export const DEFAULT_REMOVE_ADS_PRICE = '₹49';
 
 export interface CoinPackProduct {
   productId: string;

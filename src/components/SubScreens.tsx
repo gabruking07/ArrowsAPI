@@ -2019,14 +2019,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <SubHeader title={loginRequired ? 'Sign in to play' : t.profile} onBack={onBack} hideBack={loginRequired} />
 
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-6 flex flex-col items-center justify-start gap-4">
-        <div className="relative">
-          <div className="w-22 h-22 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_12px_28px_rgba(109,40,217,0.3)] border-4 border-violet-100 dark:border-slate-800">
-            <User className="w-11 h-11" />
+        {!loginRequired && (
+          <div className="relative">
+            <div className="w-22 h-22 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_12px_28px_rgba(109,40,217,0.3)] border-4 border-violet-100 dark:border-slate-800">
+              <User className="w-11 h-11" />
+            </div>
+            <Crown className="w-7 h-7 text-amber-400 fill-amber-400 absolute -top-2 -right-1 rotate-12 drop-shadow-xs" />
           </div>
-          <Crown className="w-7 h-7 text-amber-400 fill-amber-400 absolute -top-2 -right-1 rotate-12 drop-shadow-xs" />
-        </div>
+        )}
 
-        {editing ? (
+        {!loginRequired && (editing ? (
           <div className="w-full max-w-sm rounded-2xl border border-violet-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
               Profile name
@@ -2084,7 +2086,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {t.levelBadge(currentHighestLevel)}
             </span>
           </div>
-        )}
+        ))}
 
         {loginRequired && (
           <p className="w-full max-w-sm text-center text-xs font-semibold text-violet-700 dark:text-violet-300">
@@ -2092,7 +2094,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </p>
         )}
 
-        <div className="grid grid-cols-3 gap-2 w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center">
+        {!loginRequired && <div className="grid grid-cols-3 gap-2 w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center">
           <div className="flex flex-col items-center">
             <Star className="w-4 h-4 text-amber-400 fill-amber-400 mb-1" />
             <span className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
@@ -2120,10 +2122,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {t.dayStreakLabel}
             </span>
           </div>
-        </div>
+        </div>}
 
         <div className="w-full flex flex-col gap-2.5">
-          <button
+          {!loginRequired && <button
             type="button"
             onClick={() => {
               sound.playClick();
@@ -2137,9 +2139,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <span>{t.editProfile}</span>
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
-          </button>
+          </button>}
 
-          {editing && (
+          {(loginRequired || editing) && (
           <div className={`w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5 ${loginRequired ? 'order-first' : ''}`}>
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -2164,7 +2166,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                   Email address
-                  <input type="email" value={email} disabled={emailCodeSent} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-60 dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
+                  <input id="email-sign-in-input" type="email" value={email} disabled={emailCodeSent} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" autoFocus={loginRequired && !emailCodeSent} className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-60 dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
                 </label>
                 {!emailCodeSent ? (
                   cloudIdentityLinked ? (

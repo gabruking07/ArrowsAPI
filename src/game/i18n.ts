@@ -402,7 +402,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       'Free users may see banner, interstitial, app-open, or optional rewarded ads served by Google AdMob. AdMob may collect device advertising identifiers and diagnostics subject to Google privacy policies and your regional consent choice.',
     privacySectionBillingTitle: '4. In-App Purchases (Google Play)',
     privacySectionBillingBody:
-      'Optional one-time purchases (₹99 Remove Ads and Arrow Coins packs) are processed securely by Google Play Billing. We do not collect or store your payment card or billing details.',
+      'Optional one-time purchases (Remove Ads and Arrow Coins packs) are processed securely by Google Play Billing. We do not collect or store your payment card or billing details.',
     privacyExternalLink: 'Open Full Policy Online',
     close: 'Close',
     paused: 'Paused',
@@ -559,7 +559,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchasePending:
         'Payment pending in Google Play. Ad-free unlocks once confirmed.',
       purchaseNotNative:
-        '₹99 Remove Ads purchase runs via Google Play in the Android app.',
+        'Remove Ads purchase runs via Google Play in the Android app.',
       billingUnavailable: 'Google Play Billing is unavailable on this device.',
       purchaseError: 'Purchase could not be completed. Try again.',
       restoreSuccess: 'Remove Ads purchase restored!',
@@ -707,7 +707,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       'मुफ़्त उपयोगकर्ताओं को Google AdMob के बैनर, इंटरस्टिशियल, ऐप-ओपन या रिवॉर्ड विज्ञापन दिख सकते हैं। AdMob आपकी क्षेत्रीय सहमति और Google नीतियों के अनुसार डिवाइस विज्ञापन आईडी उपयोग कर सकता है।',
     privacySectionBillingTitle: '4. इन-ऐप खरीदारी (Google Play)',
     privacySectionBillingBody:
-      'वैकल्पिक खरीदारी (₹99 विज्ञापन हटाना और Arrow Coins पैक) Google Play Billing द्वारा सुरक्षित रूप से संसाधित होती है। हम आपके कार्ड या भुगतान विवरण संग्रह नहीं करते।',
+      'वैकल्पिक खरीदारी (विज्ञापन हटाना और Arrow Coins पैक) Google Play Billing द्वारा सुरक्षित रूप से संसाधित होती है। हम आपके कार्ड या भुगतान विवरण संग्रह नहीं करते।',
     privacyExternalLink: 'ऑनलाइन पूरी नीति खोलें',
     close: 'बंद करें',
     paused: 'रुका हुआ',
@@ -864,7 +864,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchasePending:
         'Google Play में भुगतान लंबित है। पुष्टि होते ही विज्ञापन हट जाएंगे।',
       purchaseNotNative:
-        '₹99 विज्ञापन हटाने की खरीदारी Android ऐप में Google Play से होती है।',
+        'विज्ञापन हटाने की खरीदारी Android ऐप में Google Play से होती है।',
       billingUnavailable: 'इस डिवाइस पर Google Play Billing उपलब्ध नहीं है।',
       purchaseError: 'खरीदारी पूरी नहीं हो सकी। कृपया पुनः प्रयास करें।',
       restoreSuccess: 'विज्ञापन हटाने की खरीदारी पुनर्स्थापित हो गई!',
@@ -1011,7 +1011,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       'મફત વપરાશકર્તાઓને Google AdMob દ્વારા બેનર, ઇન્ટર્સ્ટિશિયલ, એપ-ઓપન અથવા રિવૉર્ડેડ જાહેરાતો દેખાઈ શકે છે. AdMob Google ની ગોપનીયતા નીતિ અને તમારી પ્રાદેશિક સંમતિ મુજબ ઉપકરણ જાહેરાત ID વાપરી શકે છે.',
     privacySectionBillingTitle: '4. ઇન-એપ ખરીદી (Google Play)',
     privacySectionBillingBody:
-      'વૈકલ્પિક ખરીદી (₹99 જાહેરાતો દૂર કરવી અને Arrow Coins પેક) Google Play Billing દ્વારા સુરક્ષિત રીતે થાય છે. અમે તમારા કાર્ડ કે ચુકવણીની વિગતો સંગ્રહતા નથી.',
+      'વૈકલ્પિક ખરીદી (જાહેરાતો દૂર કરવી અને Arrow Coins પેક) Google Play Billing દ્વારા સુરક્ષિત રીતે થાય છે. અમે તમારા કાર્ડ કે ચુકવણીની વિગતો સંગ્રહતા નથી.',
     privacyExternalLink: 'ઓનલાઇન સંપૂર્ણ નીતિ ખોલો',
     close: 'બંધ કરો',
     paused: 'થોભાવેલ',
@@ -1168,7 +1168,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchasePending:
         'Google Play માં ચુકવણી બાકી છે. પુષ્ટિ થતાં જ જાહેરાતો બંધ થશે.',
       purchaseNotNative:
-        '₹99 જાહેરાતો દૂર કરવાની ખરીદી Android એપમાં Google Play દ્વારા થાય છે.',
+        'જાહેરાતો દૂર કરવાની ખરીદી Android એપમાં Google Play દ્વારા થાય છે.',
       billingUnavailable: 'આ ઉપકરણ પર Google Play Billing ઉપલબ્ધ નથી.',
       purchaseError: 'ખરીદી પૂર્ણ થઈ શકી નહીં. ફરી પ્રયાસ કરો.',
       restoreSuccess: 'જાહેરાત-મુક્ત ખરીદી પુનઃસ્થાપિત થઈ ગઈ!',

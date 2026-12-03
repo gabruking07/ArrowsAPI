@@ -12,6 +12,7 @@ const SecureCredential = registerPlugin<SecureCredentialPlugin>('SecureCredentia
 const apiBase = (import.meta.env.VITE_ARROWS_API_URL as string | undefined)?.trim().replace(/\/$/, '') || '';
 const credentialKey = 'arrows_cloud_credential_v1';
 const removeAdsCacheKey = 'arrows_verified_remove_ads_v1';
+const localCoinBalancePrefix = 'arrows_local_coin_balance_v1:';
 const migrationMarkerPrefix = 'arrows_cloud_migration_v1:';
 const pendingSyncPrefix = 'arrows_pending_sync_event_v1:';
 const referenceCacheKey = 'arrows_cloud_reference_cache_v1';
@@ -96,6 +97,7 @@ export type CloudDailyReward = { claimed: boolean; duplicate: boolean; amount: n
 export type CloudCosmeticPurchase = { purchased: boolean; balance: number };
 export type CloudReferenceData = { configuration: Record<string, unknown>; configurationVersion: number; cosmetics: Array<Record<string, unknown>>; cachedAt: string };
 export type CloudSyncResult = {
+  playerId?: string;
   displayName?: string;
   progress: { unlockedLevel: number; completedLevels: number; totalCleared: number; hints: number; loginStreakCount: number; lastLoginClaimDate: string | null; perfectClears: number; bestStreakAllTime: number; challengesCompleted: number; starsByLevel: Record<number, number>; bestMovesByLevel: Record<number, number>; dailyCompletedDates: string[]; unlockedCosmetics?: string[]; customLevels: SavedProgress['customLevels']; settings: Partial<SavedProgress>; clientUpdatedAt?: string } | null;
   inventory: Array<{ cosmeticId: string; status: 'verified' | 'legacy_pending_review' }>;
@@ -106,7 +108,21 @@ export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
 export type CloudAuthStatus = { emailOtpConfigured: boolean };
 
-/** Signs out this device and removes account-specific data cached on this device. */
+function localCoinBalanceKey(playerId: string): string {
+  return `${localCoinBalancePrefix}${encodeURIComponent(playerId)}`;
+}
+
+export function getLocalCoinBalance(playerId: string): number {
+  const cached = Number(localStorage.getItem(localCoinBalanceKey(playerId)));
+  return Number.isFinite(cached) ? Math.max(0, Math.floor(cached)) : 0;
+}
+
+export function saveLocalCoinBalance(playerId: string, balance: number): void {
+  if (!playerId || !Number.isFinite(balance)) return;
+  localStorage.setItem(localCoinBalanceKey(playerId), String(Math.max(0, Math.floor(balance))));
+}
+
+/** Signs out this device and clears credentials and transient account caches. */
 export async function logoutCloudPlayer(): Promise<void> {
   cloudSessionVersion += 1;
   latestCloudProgress = null;
@@ -410,7 +426,7 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
     const savedQueue = localStorage.getItem(pendingSyncKey);
     if (savedQueue === JSON.stringify(queued)) localStorage.removeItem(pendingSyncKey);
     clearCloudRetry();
-    return syncResult.data ?? null;
+    return syncResult.data ? { ...syncResult.data, playerId } : null;
   } catch {
     // Keep the last local snapshot queued; sync retries on the next save, resume, or network recovery.
     scheduleCloudRetry(progress, sessionVersion);

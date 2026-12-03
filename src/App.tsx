@@ -36,6 +36,7 @@ import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
   cloudApiConfigured,
+  getLocalCoinBalance,
   getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
@@ -43,6 +44,7 @@ import {
   logoutCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
+  saveLocalCoinBalance,
   verifyCloudEmailOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
@@ -544,6 +546,7 @@ export default function App() {
   const [loginRequired, setLoginRequired] = useState(() => !hasLinkedCloudIdentity());
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
+  const [cloudPlayerId, setCloudPlayerId] = useState<string | null>(null);
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
       if (linked) localStorage.setItem(CLOUD_IDENTITY_MARKER_KEY, 'true');
@@ -560,6 +563,7 @@ export default function App() {
     if (!cloudIdentityLinkedRef.current) return;
     void initializeCloudPlayer({ ...snapshot, cloudSync: true }).then((remote) => {
       if (!remote) return;
+      if (remote.playerId) setCloudPlayerId(remote.playerId);
       if (remote.entitlements.some((item) => item.entitlement === 'remove_ads')) void cacheVerifiedRemoveAds();
       setProgress((current) => {
         const merged = mergeCloudProgress(current, remote, current.hints !== snapshot.hints);
@@ -572,6 +576,12 @@ export default function App() {
     const timer = window.setTimeout(() => syncAndApplyCloudProgress(progress), 900);
     return () => window.clearTimeout(timer);
   }, [cloudIdentityLinked, progress]);
+
+  useEffect(() => {
+    if (cloudIdentityLinked && cloudPlayerId) {
+      saveLocalCoinBalance(cloudPlayerId, progress.coins);
+    }
+  }, [cloudIdentityLinked, cloudPlayerId, progress.coins]);
 
   useEffect(() => {
     const retry = () => {
@@ -601,7 +611,9 @@ export default function App() {
 
   const applyCloudSession = useCallback((session: CloudIdentitySession) => {
     // Email sign-in restores the selected account and supplies its credential.
-    const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
+    const localCoins = getLocalCoinBalance(session.playerId);
+    const restored = mergeCloudProgress({ ...DEFAULT_PROGRESS, coins: localCoins }, session.cloud);
+    setCloudPlayerId(session.playerId);
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
   }, [storeCloudIdentityLinked]);
@@ -1775,7 +1787,7 @@ export default function App() {
           }
         }
 
-        const flightDurationMs = Math.min(900, 650 + Math.max(level.width, level.height) * 8);
+        const flightDurationMs = 1_000;
         setFlyingArrows((prev) => [
           ...prev,
           {
@@ -2554,9 +2566,16 @@ export default function App() {
           setProgress((p) => ({ ...p, playerName: name, updatedAt: new Date().toISOString() }))
         }
         onLogoutCloudAccount={async () => {
+          let playerId = cloudPlayerId;
+          if (!playerId) {
+            const synced = await initializeCloudPlayer({ ...cloudProgressRef.current, cloudSync: true });
+            playerId = synced?.playerId ?? null;
+          }
+          if (playerId) saveLocalCoinBalance(playerId, cloudProgressRef.current.coins);
           const logoutTask = logoutCloudPlayer();
           clearLocalPlayerProgress();
           grantedCoinTokensRef.current = new Set();
+          setCloudPlayerId(null);
           storeCloudIdentityLinked(false);
           setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
           await logoutTask;

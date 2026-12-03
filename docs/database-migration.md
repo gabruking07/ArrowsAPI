@@ -11,6 +11,7 @@ The main profile keys are:
 | `arrows_puzzle_progress_v3` | Signed-in player's level, stars, moves, daily history, coins, hints, cosmetics, custom levels, profile name and settings. Removed on sign-out and whenever the app starts without a linked account. |
 | `arrows_puzzle_progress_v2` | Legacy save fallback. Removed with other player data on sign-out or signed-out startup; it is not imported into a newly signed-in account. |
 | `arrows_puzzle_legacy_backup_v1` | Reviewable raw backup of v3/v2 before active account data is cleared. Retained across sign-out and signed-out startup; never automatically imported into another account. |
+| `arrows_local_coin_balance_v1:<playerId>` | Per-account coin balance cache for this device. Retained across sign-out and restored only when that same player signs in again. It is not uploaded to or used to credit the server wallet. |
 | `arrows_granted_coin_tokens_v1` | Local duplicate-display guard for Google Play coin purchase callbacks. Removed on sign-out. Play purchase tokens are re-verified against Google Play by the API. |
 | `arrows_cloud_credential_v1` | Cloud bearer credential. Removed from browser storage and Android Keystore on sign-out. |
 | `arrows_cloud_migration_v1:<playerId>` | Acknowledged migration marker. Removed on sign-out. |
@@ -30,7 +31,7 @@ The local coin amount is recorded as a legacy claim with `coinReviewStatus: revi
 
 Default free cosmetics are accepted. Other local cosmetic IDs are stored in `player_inventory` with `legacy_pending_review`; a reviewer can approve them, or grant an approved cosmetic through an audited admin action. A locally stored Remove Ads flag is never made a server entitlement. Remove Ads and coin package entitlements require a valid Google Play Publisher API receipt.
 
-This policy avoids converting an edited client balance or fake paid entitlement into an authoritative reward. Player progress is cleared from the device at sign-out; the linked account remains the source of truth and restores its save at the next sign-in.
+This policy avoids converting an edited client balance or fake paid entitlement into an authoritative reward. Player progress is cleared from the device at sign-out; the linked account restores its save at the next sign-in. The device retains a separate account-keyed coin cache so locally earned coins survive sign-out and sign-in on that device without being credited to the server wallet.
 
 ## Collections and trust
 

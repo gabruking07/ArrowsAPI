@@ -2221,7 +2221,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       setEmailCode('');
                       setEmailCodeSent(false);
                       setEmailAuthMode(null);
-                      setAuthMessage('Signed out. Your saved progress and name were cleared from this device.');
+                      setAuthMessage('Signed out. Your progress and name were cleared; your coin balance is saved for this account on this device.');
                     }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
                   }}
                   className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"

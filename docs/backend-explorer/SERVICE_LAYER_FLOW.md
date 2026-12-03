@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_FOLDER_STRUCTURE](BACKEND_FOLDER_STRUCTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Service layer flow
 
 There is no general-purpose service layer. Focused helpers hold logic reused or isolated from inline route handlers.

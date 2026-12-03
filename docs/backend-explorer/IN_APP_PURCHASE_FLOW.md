@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [PURCHASE_LIFECYCLE](PURCHASE_LIFECYCLE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # In-app purchase flow
 
 The native purchase plugin obtains Google Play transactions. The backend independently verifies purchase tokens with the Google Play Publisher API before granting a product.

@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SESSION_MANAGEMENT](SESSION_MANAGEMENT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Authentication flow
 
 Player sign-in uses email one-time codes. Successful verification returns a random bearer credential once; PlayerSession stores the keyed hash. Protected player routes require a linked and active account.

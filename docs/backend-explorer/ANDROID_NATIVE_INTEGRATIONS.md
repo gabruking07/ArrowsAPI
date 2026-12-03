@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [EXTERNAL_PROVIDER_SETUP](EXTERNAL_PROVIDER_SETUP.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Android native integrations
 
 The Android project is a Capacitor shell around the compiled web client. MainActivity registers the local SecureCredential and FrameRate plugins.

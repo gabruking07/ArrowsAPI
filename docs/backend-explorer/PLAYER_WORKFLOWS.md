@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SESSION_MANAGEMENT](SESSION_MANAGEMENT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Player workflows
 
 Player routes cover email identity, account snapshots, client progress reports, legacy migration, synchronization, daily rewards, and account deletion.

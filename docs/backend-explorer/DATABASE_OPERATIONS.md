@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [DATABASE_MIGRATION_GUIDE](DATABASE_MIGRATION_GUIDE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Database operations
 
 Route handlers use Mongoose reads, upserts, and transactions. Multi-document changes group state and ledger writes so partial wallet updates are avoided.

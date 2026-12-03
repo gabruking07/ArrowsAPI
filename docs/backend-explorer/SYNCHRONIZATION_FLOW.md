@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [OFFLINE_REWARD_FLOW](OFFLINE_REWARD_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Synchronization flow
 
 cloud.ts serializes snapshot submissions, makes a one-time legacy migration, and assigns a stable event ID to queued sync work. Online recovery, app resume, or later progress changes trigger retries.

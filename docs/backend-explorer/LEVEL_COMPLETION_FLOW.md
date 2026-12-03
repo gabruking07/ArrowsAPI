@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [GAMEPLAY_VERIFICATION_FLOW](GAMEPLAY_VERIFICATION_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Level completion flow
 
 The client detects completion and applies game rewards locally. A later cloud sync stores a progress summary without verifying the board or move sequence.

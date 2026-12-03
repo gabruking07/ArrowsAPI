@@ -7,7 +7,7 @@ declare global {
   namespace Express {
     interface Request {
       requestId: string;
-      player?: { id: string; publicId: string; status: string; reportedProgress?: { unlockedLevel: number; completedLevels: number; totalCleared: number } | null };
+      player?: { id: string; publicId: string; status: string; currentSessionId?: string; deviceId?: string; reportedProgress?: { unlockedLevel: number; completedLevels: number; totalCleared: number } | null };
       serviceAdmin?: { id: string; permission: string };
     }
   }
@@ -30,6 +30,6 @@ export async function requirePlayer(req: Request, res: Response, next: NextFunct
   }
   if (session) void PlayerSession.updateOne({ _id: session._id }, { $set: { lastActiveAt: new Date() } });
   void Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: new Date() } });
-  req.player = { id: String(player._id), publicId: player.publicId, status: player.status };
+  req.player = { id: String(player._id), publicId: player.publicId, status: player.status, ...(session ? { currentSessionId: String(session._id), deviceId: session.deviceId ?? undefined } : {}) };
   next();
 }

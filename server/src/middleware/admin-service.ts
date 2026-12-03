@@ -5,6 +5,7 @@ import { ServiceNonce } from '../database/models/Operations.js';
 
 const permissionFor = (method: string, resource: string, path: string) => {
   if (resource === 'overview' && method === 'GET') return 'arrows.overview.read';
+  if (resource === 'health' && method === 'GET') return 'arrows.health.read';
   if (resource === 'players' && path.endsWith('/migration') && method === 'PATCH') return 'arrows.migrations.manage';
   if (resource === 'players' && path.includes('/inventory') && ['POST', 'PATCH'].includes(method)) return 'arrows.inventory.manage';
   if (resource === 'players' && method === 'GET') return 'arrows.players.read';
@@ -15,12 +16,22 @@ const permissionFor = (method: string, resource: string, path: string) => {
   if (resource === 'redeem-codes' && method === 'GET') return 'arrows.redeem_codes.read';
   if (resource === 'redeem-codes' && ['POST','PATCH'].includes(method)) return 'arrows.redeem_codes.create';
   if (resource === 'configuration' && method === 'GET') return 'arrows.config.read';
-  if (resource === 'configuration' && method === 'PATCH') return 'arrows.config.manage';
+  if (resource === 'configuration' && ['PATCH', 'POST'].includes(method)) return 'arrows.config.manage';
   if (resource === 'billing-settings' && method === 'GET') return 'arrows.config.read';
   if (resource === 'billing-settings' && ['PATCH', 'DELETE'].includes(method)) return 'arrows.config.manage';
   if (resource === 'transactions' && method === 'GET') return 'arrows.coins.read';
   if (resource === 'transactions' && method === 'POST') return 'arrows.coins.manage';
+  if (resource === 'coin-packages' && method === 'GET') return 'arrows.coins.read';
+  if (resource === 'coin-packages' && method === 'PATCH') return 'arrows.coins.manage';
+  if (resource === 'achievements' && method === 'GET') return 'arrows.achievements.read';
+  if (resource === 'achievements' && ['POST', 'PATCH'].includes(method)) return 'arrows.achievements.manage';
+  if (resource === 'analytics' && method === 'GET') return 'arrows.analytics.read';
+  if (resource === 'giveaways' && method === 'GET') return 'arrows.giveaways.read';
+  if (resource === 'giveaways' && ['POST', 'PATCH'].includes(method)) return 'arrows.giveaways.manage';
+  if (resource === 'gameplay' && method === 'GET') return 'arrows.gameplay.read';
+  if (resource === 'gameplay' && method === 'PATCH') return 'arrows.gameplay.manage';
   if (resource === 'purchases' && method === 'GET') return 'arrows.purchases.read';
+  if (resource === 'purchases' && method === 'POST' && /^\/purchases\/fulfillment\/[^/]+\/retry$/.test(path)) return 'arrows.purchases.manage';
   return null;
 };
 

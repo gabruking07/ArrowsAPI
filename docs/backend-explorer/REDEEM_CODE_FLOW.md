@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [WALLET_ARCHITECTURE](WALLET_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Redeem code flow
 
 Player redemption validates a code and applies the configured coin or cosmetic reward inside a MongoDB transaction.

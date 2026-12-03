@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [ADMIN_INTEGRATION_HANDOFF](ADMIN_INTEGRATION_HANDOFF.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Admin API flow
 
 Admin routes are authenticated by requireAdminService at the /api/v1/admin router. Sensitive changes are recorded in ArrowsAudit with actor, action, target, reason or before/after values, and request ID where implemented.

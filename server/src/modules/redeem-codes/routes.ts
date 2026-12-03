@@ -3,12 +3,13 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Redemption, RedeemCode } from '../../database/models/Content.js';
-import { CoinTransaction, Inventory, Wallet } from '../../database/models/Economy.js';
+import { Inventory } from '../../database/models/Economy.js';
 import { PlayerProgress } from '../../database/models/Player.js';
 import { Player } from '../../database/models/Player.js';
 import { ArrowsAudit } from '../../database/models/Operations.js';
 import { Cosmetic } from '../../database/models/Content.js';
 import { requirePlayer } from '../../middleware/player.js';
+import { applyWalletDelta } from '../economy/wallet-ledger.js';
 
 export const redeemRouter = Router();
 redeemRouter.post('/redeem', requirePlayer, async (req, res) => {
@@ -17,7 +18,7 @@ redeemRouter.post('/redeem', requirePlayer, async (req, res) => {
   const now = new Date();
   const session = await mongoose.startSession();
   try {
-    let reward: { type: string; amount: number; cosmeticId?: string } | undefined;
+    let reward: { type: string; amount: number; cosmeticId?: string; balance?: number } | undefined;
     await session.withTransaction(async () => {
       const code = await RedeemCode.findOne({ code: parsed.data.code, enabled: true, startsAt: { $lte: now }, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }], $expr: { $lt: ['$redeemedCount', '$maxRedemptions'] } }).session(session);
       if (!code) throw Object.assign(new Error('Code is invalid, expired, or fully redeemed.'), { status: 404, code: 'CODE_UNAVAILABLE' });
@@ -32,10 +33,8 @@ redeemRouter.post('/redeem', requirePlayer, async (req, res) => {
         await Inventory.create([{ playerId: player._id, cosmeticId: code.cosmeticId, source: `redeem:${code.code}` }], { session });
         reward = { type: 'cosmetic', amount: 0, cosmeticId: code.cosmeticId };
       } else {
-        const wallet = await Wallet.findOneAndUpdate({ playerId: player._id }, { $setOnInsert: { playerId: player._id, balance: 0 } }, { upsert: true, new: true, session });
-        const previousBalance = wallet.balance; wallet.balance += code.rewardAmount; wallet.updatedAt = now; await wallet.save({ session });
-        await CoinTransaction.create([{ playerId: player._id, type: 'reward', amount: code.rewardAmount, previousBalance, updatedBalance: wallet.balance, source: 'redeem_code', referenceId: String(code._id), idempotencyKey: `redeem:${code._id}:${player._id}` }], { session });
-        reward = { type: 'coins', amount: code.rewardAmount };
+        const walletChange = await applyWalletDelta({ playerId: player._id, amount: code.rewardAmount, type: 'reward', source: 'redeem_code', referenceId: String(code._id), idempotencyKey: `redeem:${code._id}:${player._id}`, session });
+        reward = { type: 'coins', amount: code.rewardAmount, balance: walletChange.balance };
       }
       const claimed = await RedeemCode.updateOne({ _id: code._id, redeemedCount: { $lt: code.maxRedemptions } }, { $inc: { redeemedCount: 1 } }, { session });
       if (claimed.modifiedCount !== 1) throw Object.assign(new Error('Code redemption limit was reached.'), { status: 409, code: 'CODE_EXHAUSTED' });

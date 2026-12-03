@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_REFACTORING_REPORT](BACKEND_REFACTORING_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Arrows backend explorer
 
 This folder documents the repository as implemented in source: the Express API, MongoDB models, Android bridge, and client requests to the backend. Diagrams use Mermaid.

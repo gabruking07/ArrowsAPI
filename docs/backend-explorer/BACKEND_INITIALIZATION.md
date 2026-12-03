@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKGROUND_JOB_ARCHITECTURE](BACKGROUND_JOB_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Backend initialization
 
 The entry point connects to MongoDB before listening, then seeds missing cosmetics. A failed connection or seed prevents the HTTP listener from starting.

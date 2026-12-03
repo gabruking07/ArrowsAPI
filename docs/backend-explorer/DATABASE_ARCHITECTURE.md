@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [DATABASE_INDEXES](DATABASE_INDEXES.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Database architecture
 
 MongoDB is accessed through Mongoose models in server/src/database/models. There are 29 model/collection definitions grouped across Player, Economy, Operations, Content, and SystemSetting modules.

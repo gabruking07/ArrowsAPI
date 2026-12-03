@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [WALLET_ARCHITECTURE](WALLET_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Coins and rewards flow
 
 The wallet is authoritative on the server for linked players. Client-only gameplay rewards modify local progress first; transactions that the backend supports update wallet and ledger together. The client also keeps a local coin cache keyed by player public ID and merges the displayed balance with the returned cloud balance using the larger value; server purchase checks still use the MongoDB wallet.

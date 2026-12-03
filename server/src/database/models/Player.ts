@@ -20,6 +20,7 @@ const SessionSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, index: true },
   credentialHash: { type: String, required: true, unique: true, select: false },
   platform: { type: String, enum: ['android', 'web', 'windows', 'unknown'], default: 'unknown' },
+  deviceId: { type: String, maxlength: 100, default: '' },
   createdAt: { type: Date, default: Date.now },
   lastActiveAt: { type: Date, default: Date.now },
   expiresAt: { type: Date, required: true },

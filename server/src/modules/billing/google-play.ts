@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { GoogleAuth } from 'google-auth-library';
 import { getGooglePlayConfiguration } from './settings.js';
 
@@ -6,6 +7,9 @@ export const COIN_PRODUCTS: Record<string, number> = {
   coins_40000: 40000, coins_100000: 100000, coins_250000: 250000,
 };
 export const REMOVE_ADS_PRODUCT_ID = 'remove_ads';
+export function obfuscatedPlayAccountId(publicId: string) {
+  return createHash('sha256').update(`arrows-play-account-v1:${publicId}`).digest('hex');
+}
 export async function billingConfigured() {
   try {
     const { packageName, credentials } = await getGooglePlayConfiguration();
@@ -29,11 +33,22 @@ async function publisherRequest(path: string, method = 'GET') {
 }
 
 export async function verifyProductPurchase(productId: string, purchaseToken: string) {
-  const verified = await publisherRequest(`purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`) as { productId?: string; quantity?: number; purchaseState?: number; consumptionState?: number; acknowledgementState?: number; orderId?: string; purchaseTimeMillis?: string };
+  const verified = await getProductPurchaseStatus(productId, purchaseToken);
   return validateProductPurchaseResponse(productId, verified);
 }
 
-export function validateProductPurchaseResponse(productId: string, verified: { productId?: string; quantity?: number; purchaseState?: number; consumptionState?: number; acknowledgementState?: number; orderId?: string; purchaseTimeMillis?: string }) {
+export async function getProductPurchaseStatus(productId: string, purchaseToken: string) {
+  return publisherRequest(`purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`) as Promise<{ productId?: string; quantity?: number; purchaseState?: number; consumptionState?: number; acknowledgementState?: number; orderId?: string; purchaseTimeMillis?: string; obfuscatedExternalAccountId?: string }>;
+}
+
+export type VoidedPurchaseEntry = { purchaseToken?: string; orderId?: string; voidedTimeMillis?: string; voidedReason?: number; productType?: number };
+export async function getVoidedPurchasesPage(input: { startTime: number; endTime: number; pageToken?: string }) {
+  const params = new URLSearchParams({ startTime: String(input.startTime), endTime: String(input.endTime), maxResults: '1000' });
+  if (input.pageToken) params.set('token', input.pageToken);
+  return publisherRequest(`purchases/voidedpurchases?${params.toString()}`) as Promise<{ voidedPurchases?: VoidedPurchaseEntry[]; tokenPagination?: { nextPageToken?: string } }>;
+}
+
+export function validateProductPurchaseResponse(productId: string, verified: { productId?: string; quantity?: number; purchaseState?: number; consumptionState?: number; acknowledgementState?: number; orderId?: string; purchaseTimeMillis?: string; obfuscatedExternalAccountId?: string }) {
   if (verified.productId && verified.productId !== productId) throw Object.assign(new Error('Google Play product ID does not match.'), { status: 400, code: 'PRODUCT_MISMATCH' });
   if (verified.purchaseState !== 0) throw Object.assign(new Error('Purchase is not in the purchased state.'), { status: 400, code: 'PURCHASE_NOT_COMPLETE' });
   if ((verified.quantity ?? 1) !== 1) throw Object.assign(new Error('Multi-quantity purchases are not supported.'), { status: 400, code: 'PURCHASE_QUANTITY_UNSUPPORTED' });

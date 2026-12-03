@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [API_COMPATIBILITY_REPORT](API_COMPATIBILITY_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Request and response flow
 
 The API accepts JSON and returns JSON envelopes. Player-protected requests carry a bearer credential; admin requests carry signed X-Kt headers. Public reads and OTP sign-in requests omit player authentication.

@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [PURCHASE_LIFECYCLE](PURCHASE_LIFECYCLE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Ad removal flow
 
 Ad removal is a one-time in-app purchase identified by the remove_ads product. The server grants the entitlement only after Google Play verification. The client uses the entitlement to disable ad presentation.

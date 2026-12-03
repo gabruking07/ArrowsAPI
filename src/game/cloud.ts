@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { SavedProgress } from './types';
+import type { Arrow, SavedProgress } from './types';
 import { storageRepository as localStorage } from './storage.mjs';
 
 type SecureCredentialPlugin = {
@@ -12,17 +12,39 @@ const SecureCredential = registerPlugin<SecureCredentialPlugin>('SecureCredentia
 const apiBase = (import.meta.env.VITE_ARROWS_API_URL as string | undefined)?.trim().replace(/\/$/, '') || '';
 const credentialKey = 'arrows_cloud_credential_v1';
 const removeAdsCacheKey = 'arrows_verified_remove_ads_v1';
-const localCoinBalancePrefix = 'arrows_local_coin_balance_v1:';
+const deviceIdKey = 'arrows_device_id_v1';
 const migrationMarkerPrefix = 'arrows_cloud_migration_v1:';
 const pendingSyncPrefix = 'arrows_pending_sync_event_v1:';
+const pendingGameplayPrefix = 'arrows_pending_gameplay_v1:';
+const pendingAnalyticsPrefix = 'arrows_pending_analytics_v1:';
 const referenceCacheKey = 'arrows_cloud_reference_cache_v1';
 type PendingSync = { eventId: string; progress: unknown };
+export type CloudGameplayCompletionInput = {
+  eventId: string;
+  mode: 'campaign' | 'daily' | 'challenge';
+  levelNumber?: number;
+  dailyDateKey?: string;
+  challengeMode?: 'LIMITED_MOVES' | 'NO_HINTS' | 'TIMER';
+  exitOrder: string[];
+} | {
+  eventId: string;
+  mode: 'custom';
+  customId: string;
+  width: number;
+  height: number;
+  arrows: Arrow[];
+  exitOrder: string[];
+};
+export type CloudGameplayCompletion = { verified: true; balance: number; duplicate: boolean; reward: number; puzzleKey: string };
+export type CloudAdRewardSession = { sessionId: string; customData: string; userId: string; amount: number; adUnitId: string; expiresAt: string };
+export type CloudAdRewardStatus = { status: 'pending' | 'credited' | 'expired'; amount: number; balance: number; expiresAt: string; creditedAt: string | null };
 let cloudRetryDelayMs = 1_000;
 let cloudRetryTimer: number | null = null;
 let referenceRefreshInFlight = false;
 let cloudSessionVersion = 0;
 let cloudSyncQueue: Promise<void> = Promise.resolve();
 let latestCloudProgress: SavedProgress | null = null;
+let activeCloudPlayerId: string | null = null;
 
 function scheduleCloudRetry(progress: SavedProgress, sessionVersion = cloudSessionVersion) {
   if (sessionVersion !== cloudSessionVersion || !apiBase || !progress.cloudSync || typeof window === 'undefined' || cloudRetryTimer !== null) return;
@@ -92,8 +114,8 @@ async function request(path: string, credential: string, init: RequestInit = {},
   });
 }
 
-export type PurchaseVerification = { verified: boolean; duplicate: boolean; coinsGranted: number; entitlement: string | null };
-export type CloudDailyReward = { claimed: boolean; duplicate: boolean; amount: number; streakDay: number; balance: number };
+export type PurchaseVerification = { verified: boolean; duplicate: boolean; coinsGranted: number; entitlement: string | null; balance: number };
+export type CloudDailyReward = { claimed: boolean; duplicate: boolean; amount: number; streakDay: number; streakCount: number; dayKey: string; balance: number };
 export type CloudCosmeticPurchase = { purchased: boolean; balance: number };
 export type CloudReferenceData = { configuration: Record<string, unknown>; configurationVersion: number; cosmetics: Array<Record<string, unknown>>; cachedAt: string };
 export type CloudSyncResult = {
@@ -102,28 +124,19 @@ export type CloudSyncResult = {
   progress: { unlockedLevel: number; completedLevels: number; totalCleared: number; hints: number; loginStreakCount: number; lastLoginClaimDate: string | null; perfectClears: number; bestStreakAllTime: number; challengesCompleted: number; starsByLevel: Record<number, number>; bestMovesByLevel: Record<number, number>; dailyCompletedDates: string[]; unlockedCosmetics?: string[]; customLevels: SavedProgress['customLevels']; settings: Partial<SavedProgress>; clientUpdatedAt?: string } | null;
   inventory: Array<{ cosmeticId: string; status: 'verified' | 'legacy_pending_review' }>;
   entitlements: Array<{ entitlement: string }>;
-  wallet: { balance: number; authority: 'server' };
+  wallet: { balance: number; debtBalance?: number; authority: 'server' };
 };
 export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
 export type CloudAuthStatus = { emailOtpConfigured: boolean };
 
-function localCoinBalanceKey(playerId: string): string {
-  return `${localCoinBalancePrefix}${encodeURIComponent(playerId)}`;
-}
-
-export function getLocalCoinBalance(playerId: string): number {
-  const cached = Number(localStorage.getItem(localCoinBalanceKey(playerId)));
-  return Number.isFinite(cached) ? Math.max(0, Math.floor(cached)) : 0;
-}
-
-export function saveLocalCoinBalance(playerId: string, balance: number): void {
-  if (!playerId || !Number.isFinite(balance)) return;
-  localStorage.setItem(localCoinBalanceKey(playerId), String(Math.max(0, Math.floor(balance))));
-}
-
 /** Signs out this device and clears credentials and transient account caches. */
 export async function logoutCloudPlayer(): Promise<void> {
+  const credential = await getCredential().catch(() => '');
+  if (credential && apiBase && (typeof navigator === 'undefined' || navigator.onLine)) {
+    await request('/api/v1/player/logout', credential, { method: 'POST', body: '{}' }, 2_500).catch(() => null);
+  }
+  activeCloudPlayerId = null;
   cloudSessionVersion += 1;
   latestCloudProgress = null;
   clearCloudRetry();
@@ -166,6 +179,41 @@ async function saveCredential(credential: string) {
   else localStorage.setItem(credentialKey, credential);
 }
 
+function pendingAnalyticsKey(playerId: string) {
+  return `${pendingAnalyticsPrefix}${encodeURIComponent(playerId)}`;
+}
+
+type PendingAnalyticsEvent = { eventId: string; eventType: string; properties: Record<string, string | number | boolean> };
+function loadPendingAnalytics(playerId: string): PendingAnalyticsEvent[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(pendingAnalyticsKey(playerId)) || '[]') as PendingAnalyticsEvent[];
+    return Array.isArray(parsed) ? parsed.filter((event) => event && typeof event.eventId === 'string' && typeof event.eventType === 'string').slice(-200) : [];
+  } catch { return []; }
+}
+
+async function flushPendingAnalytics(playerId: string, credential: string, sessionVersion = cloudSessionVersion) {
+  if (playerId !== activeCloudPlayerId || sessionVersion !== cloudSessionVersion || !apiBase || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  const events = loadPendingAnalytics(playerId);
+  if (!events.length) return;
+  try {
+    const response = await request('/api/v1/analytics/events/batch', credential, { method: 'POST', body: JSON.stringify({ events: events.slice(0, 50) }) }, 8_000);
+    if (!response.ok || sessionVersion !== cloudSessionVersion || playerId !== activeCloudPlayerId) return;
+    const remaining = events.slice(50);
+    if (remaining.length) localStorage.setItem(pendingAnalyticsKey(playerId), JSON.stringify(remaining));
+    else localStorage.removeItem(pendingAnalyticsKey(playerId));
+  } catch { /* The durable local queue is retried after the next successful player sync. */ }
+}
+
+export async function submitCloudAnalyticsEvent(playerId: string, eventType: string, properties: Record<string, string | number | boolean> = {}) {
+  if (!playerId || playerId !== activeCloudPlayerId || !/^[a-z][a-z0-9_.-]{1,79}$/.test(eventType)) return;
+  const event: PendingAnalyticsEvent = { eventId: randomUuid(), eventType, properties };
+  const pending = loadPendingAnalytics(playerId);
+  pending.push(event);
+  localStorage.setItem(pendingAnalyticsKey(playerId), JSON.stringify(pending.slice(-200)));
+  const credential = await getCredential().catch(() => '');
+  if (credential) await flushPendingAnalytics(playerId, credential);
+}
+
 export function getCachedCloudReferenceData(): CloudReferenceData | null {
   try {
     return JSON.parse(localStorage.getItem(referenceCacheKey) || 'null') as CloudReferenceData | null;
@@ -205,6 +253,27 @@ export async function verifyCloudPurchase(productId: string, purchaseToken: stri
   return payload.data;
 }
 
+/** Returns a deterministic, non-PII identifier for Google Play purchases on this account. */
+export async function getCloudPurchaseAccountToken(): Promise<string | undefined> {
+  if (Capacitor.getPlatform() !== 'android' || !globalThis.crypto?.subtle) return undefined;
+  const sessionVersion = cloudSessionVersion;
+  let playerId = activeCloudPlayerId;
+  if (!playerId) {
+    const credential = await getCredential(sessionVersion).catch(() => '');
+    if (!credential || !apiBase) return undefined;
+    const response = await request('/api/v1/player/me', credential, {}, 5_000).catch(() => null);
+    if (!response?.ok) return undefined;
+    const payload = await response.json().catch(() => null) as { data?: { player?: { publicId?: string } } } | null;
+    playerId = payload?.data?.player?.publicId ?? null;
+    if (!playerId || sessionVersion !== cloudSessionVersion) return undefined;
+    activeCloudPlayerId = playerId;
+  }
+  const bytes = new TextEncoder().encode(`arrows-play-account-v1:${playerId}`);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  if (sessionVersion !== cloudSessionVersion) return undefined;
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export async function claimCloudDailyReward(): Promise<CloudDailyReward | null> {
   if (!apiBase || !navigator.onLine) return null;
   try {
@@ -216,6 +285,63 @@ export async function claimCloudDailyReward(): Promise<CloudDailyReward | null> 
   } catch {
     return null;
   }
+}
+
+export async function createCloudAdRewardSession(): Promise<CloudAdRewardSession> {
+  const credential = await getCredential();
+  if (!credential) throw new Error('Sign in before claiming coin rewards from ads.');
+  const response = await request('/api/v1/ad-rewards/session', credential, { method: 'POST', body: JSON.stringify({ placement: 'bonus_coins' }) }, 8_000);
+  const payload = await response.json().catch(() => null) as { data?: CloudAdRewardSession; error?: { message?: string } } | null;
+  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Server verified coin rewards are unavailable.');
+  return payload.data;
+}
+
+export async function getCloudAdRewardStatus(sessionId: string): Promise<CloudAdRewardStatus | null> {
+  const credential = await getCredential();
+  if (!credential) return null;
+  const response = await request(`/api/v1/ad-rewards/session/${encodeURIComponent(sessionId)}`, credential, {}, 6_000);
+  const payload = await response.json().catch(() => null) as { data?: CloudAdRewardStatus } | null;
+  return response.ok ? payload?.data ?? null : null;
+}
+
+function pendingGameplayKey(playerId: string) {
+  return `${pendingGameplayPrefix}${encodeURIComponent(playerId)}`;
+}
+
+function savePendingGameplay(playerId: string, event: CloudGameplayCompletionInput) {
+  if (!playerId) return;
+  const key = pendingGameplayKey(playerId);
+  let pending: CloudGameplayCompletionInput[] = [];
+  try { pending = JSON.parse(localStorage.getItem(key) || '[]') as CloudGameplayCompletionInput[]; } catch { pending = []; }
+  if (!pending.some((item) => item.eventId === event.eventId)) pending.push(event);
+  localStorage.setItem(key, JSON.stringify(pending.slice(-500)));
+}
+
+export async function submitCloudGameplayCompletion(playerId: string, event: CloudGameplayCompletionInput): Promise<CloudGameplayCompletion | null> {
+  if (!apiBase || activeCloudPlayerId !== playerId) return null;
+  const credential = await getCredential();
+  if (!credential) return null;
+  try {
+    const path = event.mode === 'custom' ? '/api/v1/gameplay/custom-complete' : '/api/v1/gameplay/complete';
+    const response = await request(path, credential, { method: 'POST', body: JSON.stringify(event) }, 15_000);
+    const payload = await response.json().catch(() => null) as { data?: CloudGameplayCompletion } | null;
+    if (response.ok) return payload?.data ?? null;
+    if (response.status >= 500) savePendingGameplay(playerId, event);
+    return null;
+  } catch {
+    savePendingGameplay(playerId, event);
+    return null;
+  }
+}
+
+export async function spendCloudCoins(operation: 'hint_single' | 'hint_pack' | 'heart_refill'): Promise<{ balance: number; amount: number; quantity: number }> {
+  const credential = await getCredential();
+  if (!credential) throw new Error('Sign in before spending account coins.');
+  const idempotencyKey = randomUuid();
+  const response = await request('/api/v1/wallet/spend', credential, { method: 'POST', body: JSON.stringify({ operation, idempotencyKey }) }, 10_000);
+  const payload = await response.json().catch(() => null) as { data?: { balance: number; amount: number; quantity: number }; error?: { message?: string } } | null;
+  if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Coins could not be spent. Check your connection and try again.');
+  return payload.data;
 }
 
 export function cloudApiConfigured(): boolean {
@@ -259,7 +385,12 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
   const path = action === 'link' ? '/api/v1/player/auth/email/link/verify' : '/api/v1/player/auth/email/verify';
-  const body = action === 'link' ? { email, code } : { email, code, platform };
+  let deviceId = '';
+  if (action === 'sign-in') {
+    deviceId = localStorage.getItem(deviceIdKey) || randomUuid();
+    localStorage.setItem(deviceIdKey, deviceId);
+  }
+  const body = action === 'link' ? { email, code } : { email, code, platform, deviceId };
   const credential = action === 'link' ? await getCredential() : '';
   if (action === 'link' && !credential) throw new Error('Sign in before linking an email.');
   const response = action === 'link'
@@ -271,6 +402,7 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
     const session = payload.data as CloudIdentitySession;
     if (!session.credential || !session.cloud) throw new Error('Email account could not be opened.');
     await saveCredential(session.credential);
+    activeCloudPlayerId = session.playerId;
     return session;
   }
   return payload.data as CloudIdentityInfo;
@@ -392,6 +524,7 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
     const accountPayload = await accountResponse.json() as { data?: { player?: { publicId?: string } } };
     const playerId = accountPayload.data?.player?.publicId;
     if (!playerId || sessionVersion !== cloudSessionVersion) return null;
+    activeCloudPlayerId = playerId;
     const migrationMarkerKey = `${migrationMarkerPrefix}${playerId}`;
     const pendingSyncKey = `${pendingSyncPrefix}${playerId}`;
 
@@ -411,6 +544,22 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
       localStorage.setItem(migrationMarkerKey, 'acknowledged-v1');
     }
 
+    const pendingEventsKey = pendingGameplayKey(playerId);
+    let pendingGameplay: CloudGameplayCompletionInput[] = [];
+    try { pendingGameplay = JSON.parse(localStorage.getItem(pendingEventsKey) || '[]') as CloudGameplayCompletionInput[]; } catch { pendingGameplay = []; }
+    const remainingGameplay: CloudGameplayCompletionInput[] = [];
+    for (const event of pendingGameplay) {
+      if (sessionVersion !== cloudSessionVersion) return null;
+      try {
+        const path = event.mode === 'custom' ? '/api/v1/gameplay/custom-complete' : '/api/v1/gameplay/complete';
+        const completionResponse = await request(path, credential, { method: 'POST', body: JSON.stringify(event) }, 15_000);
+        if (completionResponse.status >= 500) remainingGameplay.push(event);
+        // A successful response is confirmed; a 4xx is a permanent evidence rejection.
+      } catch { remainingGameplay.push(event); }
+    }
+    if (remainingGameplay.length) localStorage.setItem(pendingEventsKey, JSON.stringify(remainingGameplay));
+    else localStorage.removeItem(pendingEventsKey);
+
     const snapshot = makeProgressSnapshot(progress);
     let queued: PendingSync | null = null;
     try { queued = JSON.parse(localStorage.getItem(pendingSyncKey) || 'null') as PendingSync | null; } catch { queued = null; }
@@ -426,6 +575,7 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
     const savedQueue = localStorage.getItem(pendingSyncKey);
     if (savedQueue === JSON.stringify(queued)) localStorage.removeItem(pendingSyncKey);
     clearCloudRetry();
+    void flushPendingAnalytics(playerId, credential, sessionVersion);
     return syncResult.data ? { ...syncResult.data, playerId } : null;
   } catch {
     // Keep the last local snapshot queued; sync retries on the next save, resume, or network recovery.
@@ -439,6 +589,8 @@ export async function deleteCloudAccount(): Promise<void> {
   if (!credential) throw new Error('Sign in before deleting your account.');
   const response = await request('/api/v1/player/me/delete', credential, { method: 'POST', body: JSON.stringify({ confirm: true }) }, 12_000);
   if (!response.ok) throw new Error('Cloud account could not be deleted.');
+  activeCloudPlayerId = null;
+  cloudSessionVersion += 1;
   if (Capacitor.isNativePlatform()) await SecureCredential.remove({ key: credentialKey }).catch(() => {});
   try { localStorage.removeItem(credentialKey); } catch { /* The remote account is already deleted. */ }
 }

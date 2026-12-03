@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_REFACTORING_REPORT](BACKEND_REFACTORING_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Complete data flow
 
 This diagram joins the main client, API, persistence, and third-party paths. It distinguishes locally generated gameplay from server-verified economy operations.

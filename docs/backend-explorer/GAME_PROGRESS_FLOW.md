@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [GAMEPLAY_VERIFICATION_FLOW](GAMEPLAY_VERIFICATION_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Game progress flow
 
 Game state is saved locally. With cloud sync enabled, the client builds a bounded snapshot and the API merges selected fields into PlayerProgress.

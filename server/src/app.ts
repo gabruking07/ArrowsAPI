@@ -13,6 +13,13 @@ import { redeemRouter } from './modules/redeem-codes/routes.js';
 import { configRouter } from './modules/configuration/routes.js';
 import { billingRouter } from './modules/billing/routes.js';
 import { billingConfigured } from './modules/billing/google-play.js';
+import { gameplayRouter } from './modules/gameplay/routes.js';
+import { admobSsvRouter } from './modules/rewards/admob-ssv.js';
+import { googlePlayRtdnRouter } from './modules/billing/rtdn.js';
+import { achievementRouter } from './modules/achievement-routes.js';
+import { analyticsRouter } from './modules/analytics-routes.js';
+import { giveawayRouter } from './modules/giveaway-routes.js';
+import { OPENAPI_DOCUMENT } from './openapi.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -45,6 +52,10 @@ app.use('/api/v1/player/auth/email/verify', rateLimit({ windowMs: 15 * 60_000, l
 app.use('/api/v1/player/auth/email/link', rateLimit({ windowMs: 15 * 60_000, limit: 12, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/redeem', rateLimit({ windowMs: 60_000, limit: 8, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/billing', rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/v1/gameplay', rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/v1/ad-rewards', rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/v1/webhooks/google-play/rtdn', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/v1/analytics', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/admin', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/player/daily-reward', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false }));
 
@@ -60,18 +71,20 @@ async function sendReadiness(_req: express.Request, res: express.Response) {
 app.get('/health/ready', sendReadiness);
 // Keep the existing Render and client health-check path as a readiness alias.
 app.get('/health', sendReadiness);
-app.get('/api/v1/game/configuration', async (_req, res) => {
-  const { GameConfig } = await import('./database/models/Content.js');
-  const config = await GameConfig.findOne({ key: 'active' }).lean();
-  res.json({ data: { configuration: config?.values ?? { maintenanceMode: false, shopAvailable: true, redeemCodesAvailable: true }, version: config?.version ?? 0, availability: config ? 'configured' : 'safe_defaults' } });
-});
 app.use('/api/v1/player', playerRouter);
 app.use('/api/v1', economyRouter);
+app.use('/api/v1', gameplayRouter);
+app.use('/api/v1/ad-rewards', admobSsvRouter);
 app.use('/api/v1/shop', cosmeticRouter);
 app.use('/api/v1', redeemRouter);
 app.use('/api/v1', billingRouter);
+app.use('/api/v1', googlePlayRtdnRouter);
+app.use('/api/v1', configRouter);
+app.use('/api/v1', achievementRouter);
+app.use('/api/v1', analyticsRouter);
+app.use('/api/v1', giveawayRouter);
 app.use('/api/v1/admin', adminRouter);
-app.get('/api/v1/openapi.json', (_req, res) => res.json({ openapi: '3.1.0', info: { title: 'Arrows API', version: '1.1.0' }, paths: Object.fromEntries(['/health','/api/v1/player/auth/status','/api/v1/player/auth/email/request','/api/v1/player/auth/email/verify','/api/v1/player/auth/email/link/request','/api/v1/player/auth/email/link/verify','/api/v1/player/identity','/api/v1/player/me','/api/v1/player/sync','/api/v1/player/migrate','/api/v1/player/daily-reward/claim','/api/v1/player/me/delete','/api/v1/wallet','/api/v1/shop/cosmetics','/api/v1/shop/purchase','/api/v1/redeem','/api/v1/billing/verify','/api/v1/billing/restore','/api/v1/game/configuration','/api/v1/admin/overview','/api/v1/admin/players','/api/v1/admin/players/{id}','/api/v1/admin/players/{id}/inventory','/api/v1/admin/players/{id}/migration','/api/v1/admin/cosmetics','/api/v1/admin/redeem-codes','/api/v1/admin/transactions','/api/v1/admin/configuration','/api/v1/admin/billing-settings'].map((path) => [path, {}])) }));
+app.get('/api/v1/openapi.json', (_req, res) => res.json(OPENAPI_DOCUMENT));
 app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'API route not found.' }, requestId: res.getHeader('x-request-id') }));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const err = error as Error & { status?: number; code?: number };

@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [ENVIRONMENT_SETUP_GUIDE](ENVIRONMENT_SETUP_GUIDE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Environment configuration
 
 server/src/config/env.ts validates API runtime settings with Zod. Names and roles are listed here; values are intentionally omitted.

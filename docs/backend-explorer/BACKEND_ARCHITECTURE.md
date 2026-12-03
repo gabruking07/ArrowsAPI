@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_FOLDER_STRUCTURE](BACKEND_FOLDER_STRUCTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Backend architecture
 
 The API is Express with Mongoose. Route modules combine Zod validation, business decisions, and persistence in inline handlers. Focused helper modules isolate snapshot merging, catalog seeding, billing, and configuration encryption.

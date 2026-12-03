@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [ANTI_CHEAT_ARCHITECTURE](ANTI_CHEAT_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Game workflows
 
 Puzzle play and board generation are client-side. The API does not receive moves or independently decide whether a puzzle was solved.

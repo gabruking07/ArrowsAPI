@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [LEGACY_MIGRATION_FLOW](LEGACY_MIGRATION_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Inventory flow
 
 Inventory represents cosmetic ownership with a status and source. It can be created by coin purchases, redeem codes, admin grants, or legacy claims subject to review.

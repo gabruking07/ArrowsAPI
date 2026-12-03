@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_OBSERVABILITY](BACKEND_OBSERVABILITY.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Error handling
 
 The Express app has a JSON not-found handler and a final error middleware. Route handlers also return workflow-specific statuses and codes for expected conflicts and validation failures.

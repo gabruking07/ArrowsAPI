@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SECURITY_ARCHITECTURE](SECURITY_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Authorization flow
 
 Player bearer sessions and signed service-admin requests are separate schemes. Health, public configuration/catalog, and OTP sign-in routes are public.

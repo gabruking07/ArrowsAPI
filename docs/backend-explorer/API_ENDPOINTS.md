@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [API_COMPATIBILITY_REPORT](API_COMPATIBILITY_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # API endpoint inventory
 
 Runtime routes are registered in server/src/app.ts and its mounted modules. All application API paths use /api/v1. The OpenAPI endpoint is an incomplete stub, not a complete specification.

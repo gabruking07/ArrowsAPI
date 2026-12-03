@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SECURITY_ARCHITECTURE](SECURITY_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Middleware flow
 
 Shared middleware is configured in server/src/app.ts. Player and admin checks run at router or route level.

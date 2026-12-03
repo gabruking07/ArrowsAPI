@@ -1,12 +1,12 @@
 import mongoose, { Schema } from 'mongoose';
 
-const WalletSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true }, balance: { type: Number, required: true, min: 0, default: 0 }, updatedAt: { type: Date, default: Date.now } }, { versionKey: false, collection: 'coin_wallets' });
+const WalletSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true }, balance: { type: Number, required: true, min: 0, default: 0 }, debtBalance: { type: Number, required: true, min: 0, default: 0 }, updatedAt: { type: Date, default: Date.now } }, { versionKey: false, collection: 'coin_wallets' });
 export const Wallet = mongoose.model('Wallet', WalletSchema);
 
 const TransactionSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, index: true },
   type: { type: String, enum: ['earn', 'purchase', 'spend', 'reward', 'refund', 'adjustment', 'reversal'], required: true },
-  amount: { type: Number, required: true }, previousBalance: { type: Number, required: true }, updatedBalance: { type: Number, required: true, min: 0 },
+  amount: { type: Number, required: true }, grossAmount: { type: Number, default: null }, debtApplied: { type: Number, default: 0 }, debtChange: { type: Number, default: 0 }, previousBalance: { type: Number, required: true }, updatedBalance: { type: Number, required: true, min: 0 }, previousDebtBalance: { type: Number, default: 0 }, updatedDebtBalance: { type: Number, default: 0 },
   source: { type: String, required: true }, referenceId: { type: String, default: '' }, idempotencyKey: { type: String, required: true },
   adminId: { type: String, default: null }, reason: { type: String, default: '' }, createdAt: { type: Date, default: Date.now },
 }, { versionKey: false, strict: 'throw', collection: 'coin_transactions' });
@@ -17,7 +17,11 @@ export const CoinTransaction = mongoose.model('CoinTransaction', TransactionSche
 const InventorySchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true }, cosmeticId: { type: String, required: true },
   acquiredAt: { type: Date, default: Date.now }, source: { type: String, required: true },
-  status: { type: String, enum: ['verified', 'legacy_pending_review'], default: 'verified' },
+  status: { type: String, enum: ['verified', 'legacy_pending_review', 'legacy_rejected'], default: 'verified' },
+  reviewReason: { type: String, default: '' },
+  reviewedBy: { type: String, default: '' },
+  reviewedAt: Date,
+  previousReviewStatus: { type: String, default: '' },
 }, { versionKey: false, collection: 'player_inventory' });
 InventorySchema.index({ playerId: 1, cosmeticId: 1 }, { unique: true });
 InventorySchema.index({ playerId: 1, acquiredAt: -1 });

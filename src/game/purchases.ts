@@ -4,7 +4,7 @@ import {
   PURCHASE_TYPE,
   Transaction,
 } from '@capgo/native-purchases';
-import { verifyCloudPurchase } from './cloud';
+import { getCloudPurchaseAccountToken, verifyCloudPurchase } from './cloud';
 
 // Fallback when Play product details are unavailable; the Play Console price is used when available.
 export const REMOVE_ADS_PRODUCT_ID =
@@ -109,7 +109,7 @@ export type RemoveAdsPurchaseOutcome =
   | { status: 'error' };
 
 export type CoinPackPurchaseOutcome =
-  | { status: 'purchased'; coins: number; transactionKey: string }
+  | { status: 'purchased'; coins: number; balance: number; transactionKey: string }
   | { status: 'pending' }
   | { status: 'canceled' }
   | { status: 'not_native' }
@@ -119,6 +119,7 @@ export type CoinPackPurchaseOutcome =
 export interface GrantedCoinPackTx {
   productId: string;
   coins: number;
+  balance: number;
   transactionKey: string;
 }
 
@@ -334,7 +335,7 @@ class PurchasesService {
         const verified = await verifyCloudPurchase(pack.productId, tx.purchaseToken);
         if (!verified.verified) continue;
         await this.consumeOrFinishCoinTx(tx);
-        if (!verified.duplicate && verified.coinsGranted === pack.coins) granted.push({ productId: pack.productId, coins: verified.coinsGranted, transactionKey: key });
+        if (!verified.duplicate && verified.coinsGranted === pack.coins) granted.push({ productId: pack.productId, coins: verified.coinsGranted, balance: verified.balance, transactionKey: key });
       }
 
       return granted;
@@ -370,10 +371,12 @@ class PurchasesService {
         // Proceed with default backward-compatible offer
       }
 
+      const appAccountToken = await getCloudPurchaseAccountToken();
       const transaction = await NativePurchases.purchaseProduct({
         productIdentifier: REMOVE_ADS_PRODUCT_ID,
         productType: PURCHASE_TYPE.INAPP,
         offerToken,
+        appAccountToken,
         isConsumable: false,
         autoAcknowledgePurchases: false,
       });
@@ -456,10 +459,12 @@ class PurchasesService {
         // Fallback to default offer if product lookup wasn't populated
       }
 
+      const appAccountToken = await getCloudPurchaseAccountToken();
       const transaction = await NativePurchases.purchaseProduct({
         productIdentifier: pack.productId,
         productType: PURCHASE_TYPE.INAPP,
         offerToken,
+        appAccountToken,
         isConsumable: false,
         autoAcknowledgePurchases: false,
       });
@@ -480,6 +485,7 @@ class PurchasesService {
         return {
           status: 'purchased',
           coins: verified.duplicate ? 0 : verified.coinsGranted,
+          balance: verified.balance,
           transactionKey: getTransactionUniqueKey(transaction),
         };
       }
@@ -501,6 +507,7 @@ class PurchasesService {
           return {
             status: 'purchased',
             coins: match.coins,
+            balance: match.balance,
             transactionKey: match.transactionKey,
           };
         }
@@ -564,7 +571,7 @@ class PurchasesService {
             void verifyCloudPurchase(pack.productId, tx.purchaseToken).then(async (verified) => {
               if (!verified.verified || verified.coinsGranted !== pack.coins) return;
               await this.consumeOrFinishCoinTx(tx);
-              if (!verified.duplicate) onCoinPackGranted?.({ productId: pack.productId, coins: verified.coinsGranted, transactionKey: key });
+              if (!verified.duplicate) onCoinPackGranted?.({ productId: pack.productId, coins: verified.coinsGranted, balance: verified.balance, transactionKey: key });
             }).catch(() => undefined);
           }
         });

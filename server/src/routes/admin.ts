@@ -1,11 +1,12 @@
 import { Router } from 'express';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Player } from '../database/models/Player.js';
 import { Wallet, CoinTransaction, Inventory, PlayerAchievement } from '../database/models/Economy.js';
 import { Cosmetic, RedeemCode, Redemption, MigrationRecord, SynchronizationEvent } from '../database/models/Content.js';
 import { PlayerProgress, PlayerSession } from '../database/models/Player.js';
-import { Entitlement, Purchase, ArrowsAudit } from '../database/models/Operations.js';
+import { Entitlement, Purchase, ArrowsAudit, PlayBillingJob, PlayNotification, PlayVoidedPurchase, GameplayRiskSignal } from '../database/models/Operations.js';
 import { billingConfigured } from '../modules/billing/google-play.js';
 import { requireAdminService } from '../middleware/admin-service.js';
 import { adminEconomyRouter } from '../modules/economy/routes.js';
@@ -13,9 +14,15 @@ import { adminCosmeticRouter } from '../modules/cosmetics/routes.js';
 import { adminRedeemRouter } from '../modules/redeem-codes/routes.js';
 import { adminConfigRouter } from '../modules/configuration/routes.js';
 import { billingSettingsAdminRouter } from '../modules/billing/admin-settings-routes.js';
+import { applyWalletDelta } from '../modules/economy/wallet-ledger.js';
+import { adminAchievementRouter } from '../modules/achievement-routes.js';
+import { adminAnalyticsRouter } from '../modules/analytics-routes.js';
+import { adminGiveawayRouter } from '../modules/giveaway-routes.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdminService);
+const eventLoopHistogram = monitorEventLoopDelay({ resolution: 20 });
+eventLoopHistogram.enable();
 
 async function settleCosmeticMigrationReview(playerId: string, cosmeticId: string, session?: mongoose.ClientSession) {
   const query = MigrationRecord.findOne({ playerId });
@@ -37,6 +44,20 @@ adminRouter.get('/overview', async (_req, res) => {
   ]);
   const sums = Object.fromEntries(ledger.map((entry) => [entry._id, entry.total]));
   res.json({ data: { generatedAt: new Date().toISOString(), dataAvailability: { revenue: 'not_collected_from_google_play', adMob: 'not_configured', gameplay: 'client_reported_unverified' }, integrations: { googlePlayBilling: await billingConfigured(), adMobReporting: false }, players: { total: totalPlayers, dailyActive: dailyPlayers, monthlyActive: monthlyPlayers, newToday: await Player.countDocuments({ createdAt: { $gte: today }, status: { $ne: 'deleted' } }) }, completedLevelsReported: levels[0]?.total ?? 0, coins: { earned: (sums.earn ?? 0) + (sums.reward ?? 0) + (sums.purchase ?? 0), spent: Math.abs(sums.spend ?? 0), adjustments: sums.adjustment ?? 0 }, verifiedPurchases: purchases, adFreeEntitlements: ads, activeCosmetics: cosmetics, activeRedeemCodes: activeCodes, backend: 'healthy' } });
+});
+
+adminRouter.get('/health/diagnostics', async (_req, res) => {
+  const [pendingBillingJobs, failedBillingJobs] = await Promise.all([
+    PlayBillingJob.countDocuments({ status: { $in: ['pending', 'running'] } }),
+    PlayBillingJob.countDocuments({ status: 'failed' }),
+  ]);
+  const memory = process.memoryUsage();
+  res.json({ data: {
+    generatedAt: new Date().toISOString(), uptimeSeconds: Math.floor(process.uptime()),
+    memoryBytes: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal },
+    eventLoopDelayMs: { mean: Number.isFinite(eventLoopHistogram.mean) ? eventLoopHistogram.mean / 1e6 : 0, p95: eventLoopHistogram.percentile(95) / 1e6 },
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', purchaseFinalization: { pending: pendingBillingJobs, failed: failedBillingJobs },
+  } });
 });
 
 adminRouter.get('/players', async (req, res) => {
@@ -119,14 +140,36 @@ adminRouter.patch('/players/:id/migration', async (req, res) => {
   const next = parsed.data.decision === 'approve' ? 'approved' : 'rejected';
   if (migration.coinReviewStatus === 'approved' || migration.coinReviewStatus === 'rejected') {
     if (migration.coinReviewStatus !== next) return res.status(409).json({ error: { code: 'MIGRATION_ALREADY_REVIEWED', message: 'The legacy coin claim already has a final review decision.' } });
-    return res.json({ data: { reviewed: true, duplicate: true, coinReviewStatus: migration.coinReviewStatus, claimedCoins: migration.claimedCoins, walletChanged: false } });
+    const wallet = await Wallet.findOne({ playerId: player._id }).select('balance').lean();
+    return res.json({ data: { reviewed: true, duplicate: true, coinReviewStatus: migration.coinReviewStatus, claimedCoins: migration.claimedCoins, walletChanged: false, balance: wallet?.balance ?? 0, reason: migration.coinReviewReason, reviewedAt: migration.coinReviewedAt } });
   }
-  const before = migration.coinReviewStatus;
-  migration.coinReviewStatus = next;
-  migration.status = migration.unverifiedCosmeticIds.length > 0 ? 'review_required' : 'accepted';
-  await migration.save();
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: `migration.coins.${parsed.data.decision}`, target: player.publicId, reason: parsed.data.reason, before: { coinReviewStatus: before }, after: { coinReviewStatus: migration.coinReviewStatus, claimedCoins: migration.claimedCoins }, requestId: req.get('x-request-id') || '' });
-  res.json({ data: { reviewed: true, duplicate: false, coinReviewStatus: migration.coinReviewStatus, claimedCoins: migration.claimedCoins, walletChanged: false } });
+  const session = await mongoose.startSession();
+  let response: { balance: number; duplicate: boolean } | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const current = await MigrationRecord.findById(migration._id).session(session);
+      if (!current) throw Object.assign(new Error('Legacy claim was not found.'), { status: 404, code: 'MIGRATION_CLAIM_NOT_FOUND' });
+      if (current.coinReviewStatus === 'approved' || current.coinReviewStatus === 'rejected') {
+        if (current.coinReviewStatus !== next) throw Object.assign(new Error('The legacy coin claim already has a final review decision.'), { status: 409, code: 'MIGRATION_ALREADY_REVIEWED' });
+        response = { balance: (await Wallet.findOne({ playerId: player._id }).session(session).lean())?.balance ?? 0, duplicate: true };
+        return;
+      }
+      const before = current.coinReviewStatus;
+      const walletChange = next === 'approved'
+        ? await applyWalletDelta({ playerId: player._id, amount: current.claimedCoins, type: 'reward', source: 'legacy_migration_approved', referenceId: String(current._id), idempotencyKey: `legacy-migration:${current._id}`, reason: parsed.data.reason, adminId: req.serviceAdmin!.id, session })
+        : { balance: (await Wallet.findOne({ playerId: player._id }).session(session).lean())?.balance ?? 0 };
+      current.coinReviewStatus = next;
+      current.coinPreviousReviewStatus = before;
+      current.coinReviewReason = parsed.data.reason;
+      current.coinReviewedBy = req.serviceAdmin!.id;
+      current.coinReviewedAt = new Date();
+      current.status = current.unverifiedCosmeticIds.length > 0 ? 'review_required' : 'accepted';
+      await current.save({ session });
+      await ArrowsAudit.create([{ adminId: req.serviceAdmin!.id, action: `migration.coins.${parsed.data.decision}`, target: player.publicId, reason: parsed.data.reason, before: { coinReviewStatus: before }, after: { coinReviewStatus: next, claimedCoins: current.claimedCoins, balance: walletChange.balance }, requestId: req.get('x-request-id') || '' }], { session });
+      response = { balance: walletChange.balance, duplicate: false };
+    });
+  } finally { await session.endSession(); }
+  res.json({ data: { reviewed: true, duplicate: response?.duplicate ?? false, coinReviewStatus: next, claimedCoins: migration.claimedCoins, walletChanged: next === 'approved' && !response?.duplicate, balance: response?.balance ?? 0, reason: parsed.data.reason, reviewedAt: new Date().toISOString() } });
 });
 
 adminRouter.patch('/players/:id/inventory/:cosmeticId', async (req, res) => {
@@ -140,11 +183,26 @@ adminRouter.patch('/players/:id/inventory/:cosmeticId', async (req, res) => {
     const before = item.status;
     item.status = 'verified';
     item.source = 'admin_migration_review';
+    item.previousReviewStatus = before;
+    item.reviewReason = parsed.data.reason;
+    item.reviewedBy = req.serviceAdmin!.id;
+    item.reviewedAt = new Date();
     await item.save();
     await settleCosmeticMigrationReview(String(player._id), item.cosmeticId);
     await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'inventory.legacy.approve', target: player.publicId, reason: parsed.data.reason, before: { cosmeticId: item.cosmeticId, status: before }, after: { cosmeticId: item.cosmeticId, status: item.status }, requestId: req.get('x-request-id') || '' });
+  } else {
+    if (item.status === 'verified') return res.status(409).json({ error: { code: 'INVENTORY_ALREADY_APPROVED', message: 'Verified inventory cannot be rejected by a migration review.' } });
+    const before = item.status;
+    item.status = 'legacy_rejected';
+    item.previousReviewStatus = before;
+    item.reviewReason = parsed.data.reason;
+    item.reviewedBy = req.serviceAdmin!.id;
+    item.reviewedAt = new Date();
+    await item.save();
+    await settleCosmeticMigrationReview(String(player._id), item.cosmeticId);
+    await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'inventory.legacy.reject', target: player.publicId, reason: parsed.data.reason, before: { cosmeticId: item.cosmeticId, status: before }, after: { cosmeticId: item.cosmeticId, status: item.status }, requestId: req.get('x-request-id') || '' });
   }
-  res.json({ data: { cosmeticId: item.cosmeticId, status: item.status, approved: parsed.data.approve } });
+  res.json({ data: { cosmeticId: item.cosmeticId, status: item.status, approved: parsed.data.approve, reason: item.reviewReason, reviewedBy: item.reviewedBy, reviewedAt: item.reviewedAt, previousReviewStatus: item.previousReviewStatus } });
 });
 
 adminRouter.get('/purchases', async (req, res) => {
@@ -153,8 +211,56 @@ adminRouter.get('/purchases', async (req, res) => {
   res.json({ data: { items, page, limit, total, revenue: { value: null, availability: 'google_play_financial_reporting_not_configured' } } });
 });
 
+adminRouter.get('/purchases/fulfillment', async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const status = typeof req.query.status === 'string' && ['pending', 'running', 'complete', 'failed'].includes(req.query.status) ? req.query.status : undefined;
+  const filter = status ? { status } : {};
+  const [items, total] = await Promise.all([PlayBillingJob.find(filter).select('-tokenHash -encryptedPurchaseToken').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), PlayBillingJob.countDocuments(filter)]);
+  res.json({ data: { items, page, limit, total } });
+});
+
+adminRouter.get('/purchases/refunds', async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const [items, total] = await Promise.all([PlayVoidedPurchase.find().select('-tokenHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), PlayVoidedPurchase.countDocuments()]);
+  res.json({ data: { items, page, limit, total } });
+});
+
+adminRouter.get('/purchases/notifications', async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const [items, total] = await Promise.all([PlayNotification.find().select('-tokenHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), PlayNotification.countDocuments()]);
+  res.json({ data: { items, page, limit, total } });
+});
+
+adminRouter.get('/gameplay/risk', async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const filter = req.query.status === 'reviewed' ? { status: 'reviewed' } : { status: 'pending_review' };
+  const [items, total] = await Promise.all([GameplayRiskSignal.find(filter).select('-payloadHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), GameplayRiskSignal.countDocuments(filter)]);
+  res.json({ data: { items, page, limit, total } });
+});
+
+adminRouter.patch('/gameplay/risk/:id/review', async (req, res) => {
+  const parsed = z.object({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a reason of at least eight characters.' } });
+  const item = await GameplayRiskSignal.findOneAndUpdate({ _id: req.params.id, status: 'pending_review' }, { $set: { status: 'reviewed', reviewedBy: req.serviceAdmin!.id, reviewedAt: new Date(), reviewReason: parsed.data.reason } }, { new: true }).select('-payloadHash').lean();
+  if (!item) return res.status(404).json({ error: { code: 'GAMEPLAY_SIGNAL_NOT_FOUND', message: 'Pending gameplay signal was not found.' } });
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'gameplay.risk.review', target: String(item._id), reason: parsed.data.reason, after: { status: item.status, riskCode: item.riskCode }, requestId: req.get('x-request-id') || '' });
+  res.json({ data: item });
+});
+
+adminRouter.post('/purchases/fulfillment/:id/retry', async (req, res) => {
+  const parsed = z.object({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a reason of at least eight characters.' } });
+  const job = await PlayBillingJob.findOneAndUpdate({ _id: req.params.id, status: 'failed' }, { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lockedAt: null, lastErrorCode: '' } }, { new: true }).select('-tokenHash -encryptedPurchaseToken').lean();
+  if (!job) return res.status(404).json({ error: { code: 'FAILED_FULFILLMENT_NOT_FOUND', message: 'A failed purchase fulfillment job was not found.' } });
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'purchase.fulfillment.retry', target: String(job._id), reason: parsed.data.reason, after: { status: 'pending' }, requestId: req.get('x-request-id') || '' });
+  res.json({ data: { id: String(job._id), status: 'pending' } });
+});
+
 adminRouter.use(adminEconomyRouter);
 adminRouter.use(adminCosmeticRouter);
 adminRouter.use(adminRedeemRouter);
 adminRouter.use(adminConfigRouter);
+adminRouter.use(adminAchievementRouter);
+adminRouter.use(adminAnalyticsRouter);
+adminRouter.use(adminGiveawayRouter);
 adminRouter.use(billingSettingsAdminRouter);

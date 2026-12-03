@@ -137,8 +137,6 @@ class AdMobService {
     if (removed) {
       this.appOpenReady = false;
       this.interstitialReady = false;
-      this.rewardedReady = false;
-      this.rewardedInterstitialReady = false;
       void this.hideBanner();
     }
   }
@@ -165,7 +163,7 @@ class AdMobService {
   }
 
   public async initialize(muted: boolean): Promise<boolean> {
-    if (!this.isNative() || this.adsDisabled) return false;
+    if (!this.isNative()) return false;
     if (this.initialized) return true;
     if (this.initPromise) return this.initPromise;
 
@@ -218,7 +216,6 @@ class AdMobService {
         });
         await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
           this.rewardedReady = false;
-          void this.prepareRewarded();
         });
         await AdMob.addListener(RewardAdPluginEvents.FailedToLoad, () => {
           this.rewardedReady = false;
@@ -229,7 +226,6 @@ class AdMobService {
         });
         await AdMob.addListener(RewardInterstitialAdPluginEvents.Dismissed, () => {
           this.rewardedInterstitialReady = false;
-          void this.prepareRewardedInterstitial();
         });
         await AdMob.addListener(RewardInterstitialAdPluginEvents.FailedToLoad, () => {
           this.rewardedInterstitialReady = false;
@@ -249,8 +245,6 @@ class AdMobService {
         this.initialized = true;
         void this.prepareAppOpen();
         void this.prepareInterstitial();
-        void this.prepareRewarded();
-        void this.prepareRewardedInterstitial();
         return true;
       } catch {
         this.initPromise = null;
@@ -410,10 +404,9 @@ class AdMobService {
     }
   }
 
-  public async prepareRewarded(): Promise<boolean> {
+  public async prepareRewarded(ssv?: { userId: string; customData: string }): Promise<boolean> {
     if (
       !this.isNative() ||
-      this.adsDisabled ||
       !this.initialized ||
       !REWARDED_AD_ID
     ) {
@@ -423,6 +416,7 @@ class AdMobService {
       await AdMob.prepareRewardVideoAd({
         adId: REWARDED_AD_ID,
         isTesting: IS_TESTING,
+        ...(ssv ? { ssv } : {}),
       });
       this.rewardedReady = true;
       return true;
@@ -432,10 +426,7 @@ class AdMobService {
     }
   }
 
-  public async showRewardedAd(): Promise<RewardedAdResult> {
-    if (this.adsDisabled) {
-      return { rewarded: false, reason: 'ads_removed' };
-    }
+  public async showRewardedAd(ssv?: { userId: string; customData: string }): Promise<RewardedAdResult> {
     if (!this.isNative()) {
       return { rewarded: false, reason: 'not_native' };
     }
@@ -448,8 +439,9 @@ class AdMobService {
       return { rewarded: false, reason: 'error' };
     }
 
-    if (!this.rewardedReady) {
-      const prepared = await this.prepareRewarded();
+    if (ssv || !this.rewardedReady) {
+      this.rewardedReady = false;
+      const prepared = await this.prepareRewarded(ssv);
       if (!prepared) {
         return { rewarded: false, reason: 'not_ready' };
       }
@@ -492,24 +484,21 @@ class AdMobService {
       });
 
       this.rewardedReady = false;
-      void this.prepareRewarded();
 
       return earned
         ? { rewarded: true }
         : { rewarded: false, reason: 'dismissed' };
     } catch {
       this.rewardedReady = false;
-      void this.prepareRewarded();
       return { rewarded: false, reason: 'error' };
     } finally {
       await Promise.all(handles.map((h) => h.remove().catch(() => {})));
     }
   }
 
-  public async prepareRewardedInterstitial(): Promise<boolean> {
+  public async prepareRewardedInterstitial(ssv?: { userId: string; customData: string }): Promise<boolean> {
     if (
       !this.isNative() ||
-      this.adsDisabled ||
       !this.initialized ||
       !REWARDED_INTERSTITIAL_AD_ID
     ) {
@@ -519,6 +508,7 @@ class AdMobService {
       await AdMob.prepareRewardInterstitialAd({
         adId: REWARDED_INTERSTITIAL_AD_ID,
         isTesting: IS_TESTING,
+        ...(ssv ? { ssv } : {}),
       });
       this.rewardedInterstitialReady = true;
       return true;
@@ -528,10 +518,7 @@ class AdMobService {
     }
   }
 
-  public async showRewardedInterstitialAd(): Promise<RewardedAdResult> {
-    if (this.adsDisabled) {
-      return { rewarded: false, reason: 'ads_removed' };
-    }
+  public async showRewardedInterstitialAd(ssv?: { userId: string; customData: string }): Promise<RewardedAdResult> {
     if (!this.isNative()) {
       return { rewarded: false, reason: 'not_native' };
     }
@@ -544,8 +531,9 @@ class AdMobService {
       return { rewarded: false, reason: 'error' };
     }
 
-    if (!this.rewardedInterstitialReady) {
-      const prepared = await this.prepareRewardedInterstitial();
+    if (ssv || !this.rewardedInterstitialReady) {
+      this.rewardedInterstitialReady = false;
+      const prepared = await this.prepareRewardedInterstitial(ssv);
       if (!prepared) {
         return { rewarded: false, reason: 'not_ready' };
       }
@@ -591,14 +579,12 @@ class AdMobService {
       });
 
       this.rewardedInterstitialReady = false;
-      void this.prepareRewardedInterstitial();
 
       return earned
         ? { rewarded: true }
         : { rewarded: false, reason: 'dismissed' };
     } catch {
       this.rewardedInterstitialReady = false;
-      void this.prepareRewardedInterstitial();
       return { rewarded: false, reason: 'error' };
     } finally {
       await Promise.all(handles.map((h) => h.remove().catch(() => {})));

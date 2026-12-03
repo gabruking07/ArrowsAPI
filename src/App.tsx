@@ -36,7 +36,8 @@ import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
   cloudApiConfigured,
-  getLocalCoinBalance,
+  createCloudAdRewardSession,
+  getCloudAdRewardStatus,
   getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
@@ -44,7 +45,9 @@ import {
   logoutCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
-  saveLocalCoinBalance,
+  spendCloudCoins,
+  submitCloudGameplayCompletion,
+  submitCloudAnalyticsEvent,
   verifyCloudEmailOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
@@ -517,7 +520,7 @@ function mergeCloudProgress(
     challengesCompleted: Math.max(local.challengesCompleted, remote?.challengesCompleted ?? 0),
     customLevels: [...customLevels.values()].slice(-24),
     unlockedCosmetics: [...new Set([...local.unlockedCosmetics, ...verifiedCosmetics])],
-    coins: Math.max(local.coins, cloud.wallet.balance),
+    coins: cloud.wallet.balance,
     adsRemoved: local.adsRemoved || cloud.entitlements.some((item) => item.entitlement === 'remove_ads'),
     // A new cloud account reports the generic "Player" name until it has a
     // custom name. Do not let that placeholder overwrite an existing local one.
@@ -548,6 +551,8 @@ export default function App() {
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
   const [cloudPlayerId, setCloudPlayerId] = useState<string | null>(null);
+  const cloudPlayerIdRef = useRef<string | null>(cloudPlayerId);
+  cloudPlayerIdRef.current = cloudPlayerId;
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
       if (linked) localStorage.setItem(CLOUD_IDENTITY_MARKER_KEY, 'true');
@@ -572,17 +577,43 @@ export default function App() {
       });
     });
   };
+  const recordCloudGameplayCompletion = useCallback((completedLevel: PuzzleLevel, activeChallengeMode: ChallengeModeId, exitOrder: string[]) => {
+    if (!cloudIdentityLinkedRef.current) return;
+    const playerId = cloudPlayerIdRef.current;
+    if (!playerId) return;
+    if (completedLevel.isCustom) {
+      const event = {
+        eventId: crypto.randomUUID(), mode: 'custom' as const, customId: completedLevel.customId || 'shared',
+        width: completedLevel.width, height: completedLevel.height, arrows: completedLevel.arrows, exitOrder,
+      };
+      void submitCloudAnalyticsEvent(playerId, 'gameplay.completion_submitted', { mode: 'custom' });
+      void submitCloudGameplayCompletion(playerId, event).then((result) => {
+        if (!result || cloudPlayerIdRef.current !== playerId || !cloudIdentityLinkedRef.current) return;
+        setProgress((current) => current.coins === result.balance ? current : { ...current, coins: result.balance });
+      });
+      return;
+    }
+    const mode = completedLevel.isDaily ? 'daily' : activeChallengeMode !== 'NONE' ? 'challenge' : 'campaign';
+    const event = {
+      eventId: crypto.randomUUID(),
+      mode,
+      ...(mode === 'daily'
+        ? { dailyDateKey: completedLevel.dailyDateKey ?? getTodayDateKey() }
+        : { levelNumber: completedLevel.levelNumber }),
+      ...(mode === 'challenge' ? { challengeMode: activeChallengeMode as 'LIMITED_MOVES' | 'NO_HINTS' | 'TIMER' } : {}),
+      exitOrder,
+    } as const;
+    void submitCloudAnalyticsEvent(playerId, 'gameplay.completion_submitted', { mode });
+    void submitCloudGameplayCompletion(playerId, event).then((result) => {
+      if (!result || cloudPlayerIdRef.current !== playerId || !cloudIdentityLinkedRef.current) return;
+      setProgress((current) => current.coins === result.balance ? current : { ...current, coins: result.balance });
+    });
+  }, []);
   useEffect(() => {
     if (!cloudIdentityLinked) return;
     const timer = window.setTimeout(() => syncAndApplyCloudProgress(progress), 900);
     return () => window.clearTimeout(timer);
   }, [cloudIdentityLinked, progress]);
-
-  useEffect(() => {
-    if (cloudIdentityLinked && cloudPlayerId) {
-      saveLocalCoinBalance(cloudPlayerId, progress.coins);
-    }
-  }, [cloudIdentityLinked, cloudPlayerId, progress.coins]);
 
   useEffect(() => {
     const retry = () => {
@@ -612,9 +643,9 @@ export default function App() {
 
   const applyCloudSession = useCallback((session: CloudIdentitySession) => {
     // Email sign-in restores the selected account and supplies its credential.
-    const localCoins = getLocalCoinBalance(session.playerId);
-    const restored = mergeCloudProgress({ ...DEFAULT_PROGRESS, coins: localCoins }, session.cloud);
+    const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
     setCloudPlayerId(session.playerId);
+    cloudPlayerIdRef.current = session.playerId;
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
   }, [storeCloudIdentityLinked]);
@@ -661,6 +692,7 @@ export default function App() {
 
   const [level, setLevel] = useState<PuzzleLevel>(() => generateCampaignLevel(1));
   const pendingLevelLoadIdRef = useRef(0);
+  const exitOrderRef = useRef<string[]>([]);
   const [arrows, setArrows] = useState<Arrow[]>(level.arrows);
   const arrowOccupancyGrid = useMemo(
     () => buildArrowOccupancyGrid(arrows, level.pillars, level.width, level.height),
@@ -956,14 +988,16 @@ export default function App() {
     const applyCoinGrants = (grants: GrantedCoinPackTx[]) => {
       if (!active || grants.length === 0) return;
       let addedTotal = 0;
+      let latestBalance = 0;
       for (const g of grants) {
         if (grantedCoinTokensRef.current.has(g.transactionKey)) continue;
         grantedCoinTokensRef.current.add(g.transactionKey);
         addedTotal += g.coins;
+        latestBalance = g.balance;
       }
       if (addedTotal <= 0) return;
       saveGrantedCoinTokens(grantedCoinTokensRef.current);
-      setProgress((p) => ({ ...p, coins: p.coins + addedTotal }));
+      setProgress((p) => ({ ...p, coins: latestBalance }));
       sound.playVictory();
       setAdNotice(tRef.current.notices.coinPackSuccess(addedTotal));
     };
@@ -1136,6 +1170,7 @@ export default function App() {
       endingRef.current = false;
       const budgets = getChallengeBudgets(generated);
       setChallengeMode(activeChallengeMode);
+      exitOrderRef.current = [];
       setMoveLimit(
         activeChallengeMode === 'LIMITED_MOVES' ? budgets.moveLimit : null
       );
@@ -1411,11 +1446,28 @@ export default function App() {
     screen,
   ]);
 
+  const showAdNotice = useCallback((message: string) => {
+    setAdNotice(message);
+    if (adNoticeTimerRef.current !== null) window.clearTimeout(adNoticeTimerRef.current);
+    adNoticeTimerRef.current = window.setTimeout(() => {
+      setAdNotice(null);
+      adNoticeTimerRef.current = null;
+    }, 2600);
+  }, []);
+
   const handleBuyHints = useCallback(
     (amount: number, cost: number) => {
       sound.unlockAndSyncMusic();
       if (progress.coins < cost) return;
       sound.playHint();
+      if (cloudIdentityLinkedRef.current) {
+        void spendCloudCoins(amount === 3 ? 'hint_pack' : 'hint_single').then((result) => {
+          setProgress((current) => ({ ...current, coins: result.balance, hints: current.hints + result.quantity }));
+        }).catch((error: unknown) => {
+          showAdNotice(error instanceof Error ? error.message : 'Coins could not be spent. Try again online.');
+        });
+        return;
+      }
       setProgress((p) => {
         if (p.coins < cost) return p;
         return {
@@ -1425,11 +1477,23 @@ export default function App() {
         };
       });
     },
-    [progress.coins]
+    [progress.coins, showAdNotice]
   );
 
   const handleClaimDailyLogin = useCallback(() => {
     sound.unlockAndSyncMusic();
+    if (cloudIdentityLinkedRef.current) {
+      void claimCloudDailyReward().then((cloudReward) => {
+        if (!cloudReward) {
+          showAdNotice('Connect to the internet to claim the daily reward.');
+          return;
+        }
+        setProgress((current) => ({ ...current, coins: cloudReward.balance, loginStreakCount: cloudReward.streakCount, lastLoginClaimDate: cloudReward.dayKey }));
+        sound.playSparkle(2);
+        sound.playHint();
+      });
+      return;
+    }
     const status = getLoginStreakStatus(
       progress.loginStreakCount,
       progress.lastLoginClaimDate
@@ -1450,28 +1514,7 @@ export default function App() {
         lastLoginClaimDate: latest.todayKey,
       };
     });
-    void claimCloudDailyReward().then((cloudReward) => {
-      if (!cloudReward) return;
-      setProgress((current) => current.lastLoginClaimDate !== status.todayKey
-        ? current
-        : {
-            ...current,
-            coins: Math.max(current.coins, cloudReward.balance),
-            loginStreakCount: cloudReward.streakDay,
-          });
-    });
-  }, [progress.lastLoginClaimDate, progress.loginStreakCount]);
-
-  const showAdNotice = useCallback((message: string) => {
-    setAdNotice(message);
-    if (adNoticeTimerRef.current !== null) {
-      window.clearTimeout(adNoticeTimerRef.current);
-    }
-    adNoticeTimerRef.current = window.setTimeout(() => {
-      setAdNotice(null);
-      adNoticeTimerRef.current = null;
-    }, 2600);
-  }, []);
+  }, [progress.lastLoginClaimDate, progress.loginStreakCount, showAdNotice]);
 
   const runRewardedAd = useCallback(
     async (
@@ -1481,19 +1524,39 @@ export default function App() {
       if (adLoading) return;
       sound.unlockAndSyncMusic();
       setAdLoading(true);
+      const serverCoinReward = kind === 'rewarded_interstitial' && cloudIdentityLinkedRef.current;
+      const expectedPlayerId = cloudPlayerIdRef.current;
       try {
+        const rewardSession = serverCoinReward ? await createCloudAdRewardSession() : null;
         const result =
           kind === 'rewarded_interstitial'
-            ? await admob.showRewardedInterstitialAd()
+            ? await admob.showRewardedInterstitialAd(rewardSession ? { userId: rewardSession.userId, customData: rewardSession.customData } : undefined)
             : await admob.showRewardedAd();
         if (result.rewarded) {
           sound.playHint();
           onReward();
+          if (rewardSession && expectedPlayerId) {
+            let credited = false;
+            for (let attempt = 0; attempt < 12; attempt += 1) {
+              await new Promise((resolve) => window.setTimeout(resolve, 1_000));
+              if (cloudPlayerIdRef.current !== expectedPlayerId || !cloudIdentityLinkedRef.current) break;
+              const status = await getCloudAdRewardStatus(rewardSession.sessionId);
+              if (status?.status === 'credited') {
+                setProgress((current) => current.coins === status.balance ? current : { ...current, coins: status.balance });
+                credited = true;
+                break;
+              }
+              if (status?.status === 'expired') break;
+            }
+            if (!credited && cloudPlayerIdRef.current === expectedPlayerId) showAdNotice('Your coin reward is waiting for server verification. It will appear when confirmed.');
+          }
         } else if (result.reason === 'not_native') {
           showAdNotice(t.notices.adNotNative);
         } else if (result.reason === 'not_ready' || result.reason === 'error') {
           showAdNotice(t.notices.adNotReady);
         }
+      } catch (error) {
+        showAdNotice(error instanceof Error ? error.message : t.notices.adNotReady);
       } finally {
         setAdLoading(false);
       }
@@ -1538,7 +1601,7 @@ export default function App() {
           if (!grantedCoinTokensRef.current.has(outcome.transactionKey)) {
             grantedCoinTokensRef.current.add(outcome.transactionKey);
             saveGrantedCoinTokens(grantedCoinTokensRef.current);
-            setProgress((p) => ({ ...p, coins: p.coins + outcome.coins }));
+            setProgress((p) => ({ ...p, coins: outcome.balance }));
           }
           sound.playVictory();
           showAdNotice(t.notices.coinPackSuccess(outcome.coins));
@@ -1644,6 +1707,15 @@ export default function App() {
     }
     if (progress.coins >= 20) {
       sound.playHint();
+      if (cloudIdentityLinkedRef.current) {
+        void spendCloudCoins('heart_refill').then((result) => {
+          setProgress((current) => ({ ...current, coins: result.balance }));
+          setHearts(MAX_HEARTS);
+        }).catch((error: unknown) => {
+          showAdNotice(error instanceof Error ? error.message : 'Coins could not be spent. Try again online.');
+        });
+        return;
+      }
       setProgress((p) => ({ ...p, coins: Math.max(0, p.coins - 20) }));
       setHearts(MAX_HEARTS);
     } else {
@@ -1667,7 +1739,7 @@ export default function App() {
   ]);
 
   const handleWatchAdRevive = useCallback(() => {
-    if (progress.adsRemoved || screen !== 'PLAYING' || overlay !== 'GAME_OVER') {
+    if (screen !== 'PLAYING' || overlay !== 'GAME_OVER') {
       return;
     }
     void runRewardedAd(() => {
@@ -1681,18 +1753,16 @@ export default function App() {
       setGameOverReason('hearts');
       setOverlay('NONE');
     });
-  }, [gameOverReason, overlay, progress.adsRemoved, runRewardedAd, screen]);
+  }, [gameOverReason, overlay, runRewardedAd, screen]);
 
   const handleWatchAdHint = useCallback(() => {
-    if (progress.adsRemoved) return;
     void runRewardedAd(() => {
       setProgress((p) => ({ ...p, hints: p.hints + 1 }));
     });
-  }, [progress.adsRemoved, runRewardedAd]);
+  }, [runRewardedAd]);
 
   const handleWatchAdBonusCoins = useCallback(() => {
     if (
-      progress.adsRemoved ||
       screen !== 'PLAYING' ||
       overlay !== 'LEVEL_COMPLETE' ||
       bonusCoinsClaimed
@@ -1701,12 +1771,11 @@ export default function App() {
     }
     void runRewardedAd(() => {
       setBonusCoinsClaimed(true);
-      setProgress((p) => ({ ...p, coins: p.coins + 25 }));
+      if (!cloudIdentityLinkedRef.current) setProgress((p) => ({ ...p, coins: p.coins + 25 }));
     }, 'rewarded_interstitial');
   }, [
     bonusCoinsClaimed,
     overlay,
-    progress.adsRemoved,
     runRewardedAd,
     screen,
   ]);
@@ -1727,6 +1796,7 @@ export default function App() {
       const now = performance.now();
 
       if (check.free) {
+        exitOrderRef.current.push(arrow.id);
         sound.playEscape(combo);
         triggerHaptic('clear');
 
@@ -1839,6 +1909,7 @@ export default function App() {
           const bonusCoins =
             challengeMode !== 'NONE' ? CHALLENGE_WIN_BONUS_COINS : 0;
           setChallengeBonusEarned(bonusCoins);
+          recordCloudGameplayCompletion(level, challengeMode, [...exitOrderRef.current]);
 
           scheduleTimeout(() => {
             sound.playVictory();
@@ -1870,7 +1941,7 @@ export default function App() {
                   dailyCompletedDates: alreadyDone
                     ? prev.dailyCompletedDates
                     : [...prev.dailyCompletedDates, dateKey],
-                  coins: prev.coins + (alreadyDone ? 10 : 50),
+                  coins: cloudIdentityLinkedRef.current ? prev.coins : prev.coins + (alreadyDone ? 10 : 50),
                   totalCleared: prev.totalCleared + 1,
                   perfectClears: prev.perfectClears + perfectBonus,
                   bestStreakAllTime: bestStreakEver,
@@ -1880,7 +1951,7 @@ export default function App() {
               if (level.isCustom) {
                 return {
                   ...prev,
-                  coins: prev.coins + 10,
+                  coins: cloudIdentityLinkedRef.current ? prev.coins : prev.coins + 10,
                   totalCleared: prev.totalCleared + 1,
                   perfectClears: prev.perfectClears + perfectBonus,
                   bestStreakAllTime: bestStreakEver,
@@ -1890,7 +1961,7 @@ export default function App() {
               if (challengeMode !== 'NONE') {
                 return {
                   ...prev,
-                  coins: prev.coins + CAMPAIGN_WIN_COINS + CHALLENGE_WIN_BONUS_COINS,
+                  coins: cloudIdentityLinkedRef.current ? prev.coins : prev.coins + CAMPAIGN_WIN_COINS + CHALLENGE_WIN_BONUS_COINS,
                   challengesCompleted: prev.challengesCompleted + 1,
                   totalCleared: prev.totalCleared + 1,
                   perfectClears: prev.perfectClears + perfectBonus,
@@ -1919,7 +1990,7 @@ export default function App() {
                       ? Math.min(prevBestMoves, nextMoves)
                       : nextMoves,
                 },
-                coins: prev.coins + CAMPAIGN_WIN_COINS,
+                coins: cloudIdentityLinkedRef.current ? prev.coins : prev.coins + CAMPAIGN_WIN_COINS,
                 totalCleared: prev.totalCleared + 1,
                 perfectClears: prev.perfectClears + perfectBonus,
                 bestStreakAllTime: bestStreakEver,
@@ -2035,6 +2106,7 @@ export default function App() {
       moves,
       overlay,
       progress.equippedArrowColor,
+      recordCloudGameplayCompletion,
       scheduleTimeout,
       screen,
       stuckArrowIds,
@@ -2072,12 +2144,16 @@ export default function App() {
     async (category: 'arrowColor' | 'boardStyle' | 'boardTheme', id: string, price: number) => {
       sound.unlockAndSyncMusic();
       const alreadyUnlocked = progress.unlockedCosmetics.includes(id);
-      if (!alreadyUnlocked && price > 0 && progress.cloudSync && cloudApiConfigured() && navigator.onLine) {
+      if (!alreadyUnlocked && price > 0 && cloudIdentityLinkedRef.current) {
+        if (!progress.cloudSync || !cloudApiConfigured() || !navigator.onLine) {
+          showAdNotice('Connect to the internet before spending account coins.');
+          return;
+        }
         try {
           const result = await purchaseCloudCosmetic(id);
           setProgress((prev) => ({
             ...prev,
-            coins: Math.max(Math.max(0, prev.coins - price), result.balance),
+            coins: result.balance,
             unlockedCosmetics: prev.unlockedCosmetics.includes(id) ? prev.unlockedCosmetics : [...prev.unlockedCosmetics, id],
             equippedArrowColor: category === 'arrowColor' ? (id as ArrowColorId) : prev.equippedArrowColor,
             equippedBoardStyle: category === 'boardStyle' ? (id as BoardStyleId) : prev.equippedBoardStyle,
@@ -2573,11 +2649,11 @@ export default function App() {
             const synced = await initializeCloudPlayer({ ...cloudProgressRef.current, cloudSync: true });
             playerId = synced?.playerId ?? null;
           }
-          if (playerId) saveLocalCoinBalance(playerId, cloudProgressRef.current.coins);
           const logoutTask = logoutCloudPlayer();
           clearLocalPlayerProgress();
           grantedCoinTokensRef.current = new Set();
           setCloudPlayerId(null);
+          cloudPlayerIdRef.current = null;
           storeCloudIdentityLinked(false);
           setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
           await logoutTask;
@@ -2990,12 +3066,8 @@ export default function App() {
           sound.playClick();
           void advanceNext();
         }}
-        onWatchAdRevive={
-          progress.adsRemoved ? undefined : handleWatchAdRevive
-        }
-        onWatchAdBonusCoins={
-          progress.adsRemoved ? undefined : handleWatchAdBonusCoins
-        }
+        onWatchAdRevive={handleWatchAdRevive}
+        onWatchAdBonusCoins={handleWatchAdBonusCoins}
         onOpenLevels={() => {
           clearScheduledTimeouts();
           sound.playClick();
@@ -3029,7 +3101,7 @@ export default function App() {
         canUseHintNow={overlay === 'NONE' && challengeMode !== 'NO_HINTS'}
         adLoading={adLoading}
         onBuyHints={handleBuyHints}
-        onWatchAdHint={progress.adsRemoved ? undefined : handleWatchAdHint}
+        onWatchAdHint={handleWatchAdHint}
         onOpenCoinStore={() => {
           sound.playClick();
           setHintShopOpen(false);

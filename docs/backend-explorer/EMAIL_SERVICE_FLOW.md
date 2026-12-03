@@ -1,3 +1,9 @@
+> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [ENVIRONMENT_SETUP_GUIDE](ENVIRONMENT_SETUP_GUIDE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+
+---
+
+## Historical snapshot (pre-refactor)
+
 # Email service flow
 
 Email sign-in and account linking use an OTP challenge stored in MongoDB and delivered by Resend. The provider is only required to send the email; account/session creation remains in the API.

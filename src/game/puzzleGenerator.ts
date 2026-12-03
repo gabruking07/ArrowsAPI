@@ -38,6 +38,15 @@ export function getTodayDateKey(): string {
   return `${y}-${m}-${day}`;
 }
 
+export const DAILY_CHALLENGE_START_DATE = '2026-12-01';
+
+export function isDailyChallengeDateAvailable(
+  dateKey: string,
+  todayKey: string = getTodayDateKey()
+): boolean {
+  return dateKey >= DAILY_CHALLENGE_START_DATE && dateKey <= todayKey;
+}
+
 export function getPreviousDateKey(dateKey: string = getTodayDateKey()): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, d || 1);

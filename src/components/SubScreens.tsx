@@ -41,6 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DAILY_CHALLENGE_START_DATE,
   formatDateKey,
   getDailyDayNumber,
   getDailyStreak,
@@ -49,6 +50,7 @@ import {
   getFirstWeekdayOfMonth,
   getLoginStreakStatus,
   getTodayDateKey,
+  isDailyChallengeDateAvailable,
   parseDateKey,
 } from '../game/puzzleGenerator';
 import { getTranslations } from '../game/i18n';
@@ -1303,6 +1305,13 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
 
   const isViewingCurrentMonth =
     viewYear === todayParsed.year && viewMonth === todayParsed.month;
+  const startParsed = useMemo(
+    () => parseDateKey(DAILY_CHALLENGE_START_DATE),
+    []
+  );
+  const canGoPrevMonth =
+    viewYear > startParsed.year ||
+    (viewYear === startParsed.year && viewMonth > startParsed.month);
   const canGoNextMonth =
     viewYear < todayParsed.year ||
     (viewYear === todayParsed.year && viewMonth < todayParsed.month);
@@ -1348,7 +1357,7 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
     let done = 0;
     for (let d = 1; d <= daysInViewMonth; d++) {
       const key = formatDateKey(viewYear, viewMonth, d);
-      if (key <= todayKey) {
+      if (isDailyChallengeDateAvailable(key, todayKey)) {
         available += 1;
         if (completedSet.has(key)) done += 1;
       }
@@ -1369,7 +1378,9 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
     }
     if (
       nextYear > todayParsed.year ||
-      (nextYear === todayParsed.year && nextMonth > todayParsed.month)
+      (nextYear === todayParsed.year && nextMonth > todayParsed.month) ||
+      nextYear < startParsed.year ||
+      (nextYear === startParsed.year && nextMonth < startParsed.month)
     ) {
       return;
     }
@@ -1472,9 +1483,14 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
+              disabled={!canGoPrevMonth}
               onClick={() => shiftMonth(-1)}
               aria-label={t.prevMonth}
-              className="w-10 h-10 rounded-xl border border-violet-100 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                canGoPrevMonth
+                  ? 'border-violet-100 dark:border-slate-800 hover:bg-violet-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer'
+                  : 'border-slate-100 dark:border-slate-800/60 text-slate-300 dark:text-slate-700 cursor-not-allowed'
+              }`}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -1520,7 +1536,10 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
             {Array.from({ length: daysInViewMonth }, (_, i) => i + 1).map(
               (day) => {
                 const dateKey = formatDateKey(viewYear, viewMonth, day);
-                const isFuture = dateKey > todayKey;
+                const isUnavailable = !isDailyChallengeDateAvailable(
+                  dateKey,
+                  todayKey
+                );
                 const isToday = dateKey === todayKey;
                 const isDone = completedSet.has(dateKey);
                 const isSelected = dateKey === selectedDateKey;
@@ -1529,14 +1548,14 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
                   <button
                     key={dateKey}
                     type="button"
-                    disabled={isFuture}
+                    disabled={isUnavailable}
                     onClick={() => {
                       sound.playClick();
                       setSelectedDateKey(dateKey);
                     }}
                     aria-label={`${dateKey}${isDone ? ` ${t.claimed}` : ''}`}
                     className={`relative h-10 rounded-xl font-mono-num text-xs font-bold flex items-center justify-center transition-all ${
-                      isFuture
+                      isUnavailable
                         ? 'text-slate-300 dark:text-slate-700 bg-slate-50/70 dark:bg-slate-900/40 cursor-not-allowed'
                         : isSelected
                           ? 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-[0_4px_12px_rgba(109,40,217,0.3)] cursor-pointer'

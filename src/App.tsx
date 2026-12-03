@@ -82,6 +82,7 @@ import {
   getChallengeBudgets,
   getLoginStreakStatus,
   getTodayDateKey,
+  isDailyChallengeDateAvailable,
 } from './game/puzzleGenerator';
 import {
   generateCampaignLevelInBackground,
@@ -1199,6 +1200,7 @@ export default function App() {
 
   const startDailyChallenge = useCallback(
     async (dateKey: string = getTodayDateKey()) => {
+      if (!isDailyChallengeDateAvailable(dateKey)) return;
       const loadId = ++pendingLevelLoadIdRef.current;
       const sourceScreen = screen;
       setPlayEntryAnim('slide-in');

@@ -1775,7 +1775,7 @@ export default function App() {
           }
         }
 
-        const flightDurationMs = Math.min(520, 320 + Math.max(level.width, level.height) * 4);
+        const flightDurationMs = Math.min(900, 650 + Math.max(level.width, level.height) * 8);
         setFlyingArrows((prev) => [
           ...prev,
           {

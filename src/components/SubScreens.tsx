@@ -1875,7 +1875,6 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
 interface ProfileScreenProps {
   progress: SavedProgress;
   onUpdateName: (name: string) => void;
-  onOpenAchievements: () => void;
   onLogoutCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
   loginRequired: boolean;
@@ -1889,7 +1888,6 @@ interface ProfileScreenProps {
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   progress,
   onUpdateName,
-  onOpenAchievements,
   onLogoutCloudAccount,
   cloudIdentityLinked,
   loginRequired,
@@ -1942,14 +1940,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       if (!current) return;
       setEmailOtpEnabled(false);
     });
+    return () => { current = false; };
+  }, [onLoadAuthStatus]);
+
+  useEffect(() => {
+    let current = true;
+    if (!cloudIdentityLinked) {
+      setLinkedProviders([]);
+      setEmail('');
+      return () => { current = false; };
+    }
     void onLoadLinkedAuth().then((identity) => {
-      if (current) {
-        setLinkedProviders(identity.providers);
-        if (identity.email) setEmail(identity.email);
-      }
+      if (!current) return;
+      setLinkedProviders(identity.providers);
+      setEmail(identity.email ?? '');
     }).catch(() => {});
     return () => { current = false; };
-  }, [onLoadAuthStatus, onLoadLinkedAuth]);
+  }, [cloudIdentityLinked, onLoadLinkedAuth]);
 
   const requestEmailCode = async (action: 'link' | 'sign-in') => {
     if ((action === 'sign-in' && cloudIdentityLinked) || (action === 'link' && linkedProviders.includes('email'))) return;
@@ -2020,33 +2027,53 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
 
         {editing ? (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <input
-              type="text"
-              value={draftName}
-              maxLength={24}
-              onChange={(e) => setDraftName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') saveName();
-              }}
-              className="px-3 py-1.5 rounded-xl border border-violet-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-            />
-            <button
-              type="button"
-              onClick={saveName}
-              className="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              {t.save}
-            </button>
-            {!cloudIdentityLinked && (
+          <div className="w-full max-w-sm rounded-2xl border border-violet-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Profile name
+              <input
+                type="text"
+                value={draftName}
+                maxLength={24}
+                onChange={(e) => setDraftName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveName();
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-violet-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+            <div className="rounded-xl bg-violet-50/70 dark:bg-slate-950/60 px-3 py-2.5">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Current email / Gmail</p>
+              {email ? (
+                <p className="mt-1 break-all text-sm font-medium text-slate-900 dark:text-white">{email}</p>
+              ) : (
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">No email linked</p>
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                    className="text-xs font-semibold text-violet-700 dark:text-violet-300 cursor-pointer"
+                  >
+                    Add email
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="px-3 py-1.5 rounded-xl border border-violet-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                onClick={() => setEditing(false)}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold cursor-pointer"
               >
-                Sign in
+                Cancel
               </button>
-            )}
+              <button
+                type="button"
+                onClick={saveName}
+                className="px-3 py-2 rounded-xl bg-violet-600 text-white text-xs font-semibold cursor-pointer"
+              >
+                {t.save}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="text-center flex flex-col items-center gap-1.5">
@@ -2112,6 +2139,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
+          {editing && (
           <div className={`w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5 ${loginRequired ? 'order-first' : ''}`}>
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -2214,21 +2242,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              onOpenAchievements();
-            }}
-            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-3">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <span>{t.achievements}</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-          </button>
+          )}
 
         </div>
       </div>

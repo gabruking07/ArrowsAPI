@@ -490,6 +490,14 @@ function mergeCloudProgress(
     .filter((item) => item.status === 'verified')
     .map((item) => item.cosmeticId);
   const settings = remote?.settings ?? {};
+  const localName = local.playerName.trim();
+  const cloudName = typeof settings.playerName === 'string' && settings.playerName.trim()
+    ? settings.playerName.trim()
+    : typeof cloud.displayName === 'string' && cloud.displayName.trim()
+      ? cloud.displayName.trim()
+      : undefined;
+  const keepCustomLocalName = localName.length > 0 && localName !== 'Player'
+    && (!cloudName || cloudName === 'Player');
   return {
     ...local,
     updatedAt: remote?.clientUpdatedAt ?? local.updatedAt,
@@ -508,7 +516,9 @@ function mergeCloudProgress(
     unlockedCosmetics: [...new Set([...local.unlockedCosmetics, ...verifiedCosmetics])],
     coins: Math.max(local.coins, cloud.wallet.balance),
     adsRemoved: local.adsRemoved || cloud.entitlements.some((item) => item.entitlement === 'remove_ads'),
-    playerName: settings.playerName ?? cloud.displayName ?? local.playerName,
+    // A new cloud account reports the generic "Player" name until it has a
+    // custom name. Do not let that placeholder overwrite an existing local one.
+    playerName: keepCustomLocalName ? local.playerName : cloudName ?? local.playerName,
     muted: settings.muted ?? local.muted,
     musicEnabled: settings.musicEnabled ?? local.musicEnabled,
     hapticIntensity: settings.hapticIntensity ?? local.hapticIntensity,
@@ -1765,9 +1775,14 @@ export default function App() {
           }
         }
 
+        const flightDurationMs = Math.min(520, 320 + Math.max(level.width, level.height) * 4);
         setFlyingArrows((prev) => [
           ...prev,
-          { arrow, startTime: now, duration: 260 },
+          {
+            arrow,
+            startTime: now,
+            duration: flightDurationMs,
+          },
         ]);
 
         const head = arrow.cells[arrow.cells.length - 1];
@@ -1795,7 +1810,7 @@ export default function App() {
             prev.filter((f) => f.arrow.id !== arrow.id)
           );
           setParticles((prev) => prev.filter((pt) => pt.bornAt !== now));
-        }, 460);
+        }, Math.max(460, flightDurationMs + 280));
 
         if (nextArrows.length === 0) {
           endingRef.current = true;
@@ -2536,15 +2551,15 @@ export default function App() {
       <ProfileScreen
         progress={progress}
         onUpdateName={(name) =>
-          setProgress((p) => ({ ...p, playerName: name }))
+          setProgress((p) => ({ ...p, playerName: name, updatedAt: new Date().toISOString() }))
         }
-        onOpenAchievements={() => setScreen('ACHIEVEMENTS')}
         onLogoutCloudAccount={async () => {
-          await logoutCloudPlayer();
+          const logoutTask = logoutCloudPlayer();
           clearLocalPlayerProgress();
           grantedCoinTokensRef.current = new Set();
           storeCloudIdentityLinked(false);
           setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
+          await logoutTask;
         }}
         cloudIdentityLinked={cloudIdentityLinked}
         loginRequired={loginRequired}

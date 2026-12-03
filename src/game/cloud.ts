@@ -111,12 +111,7 @@ export async function logoutCloudPlayer(): Promise<void> {
   cloudSessionVersion += 1;
   latestCloudProgress = null;
   clearCloudRetry();
-  if (Capacitor.isNativePlatform()) {
-    await Promise.all([
-      SecureCredential.remove({ key: credentialKey }).catch(() => {}),
-      SecureCredential.remove({ key: removeAdsCacheKey }).catch(() => {}),
-    ]);
-  }
+  let nativeCleanup: Promise<void> = Promise.resolve();
   try {
     const accountScopedPrefixes = [migrationMarkerPrefix, pendingSyncPrefix, 'arrows_cosmetic_purchase_v1:'];
     const keysToRemove = [credentialKey, removeAdsCacheKey];
@@ -126,6 +121,28 @@ export async function logoutCloudPlayer(): Promise<void> {
     }
     keysToRemove.forEach((key) => localStorage.removeItem(key));
   } catch { /* Secure storage is authoritative on native devices. */ }
+
+  if (Capacitor.isNativePlatform()) {
+    nativeCleanup = Promise.all([
+      SecureCredential.remove({ key: credentialKey }).catch(() => {}),
+      SecureCredential.remove({ key: removeAdsCacheKey }).catch(() => {}),
+    ]).then(() => undefined);
+  }
+
+  // A stalled native bridge must not leave the app appearing signed in. The
+  // local session is already invalidated; give secure storage a short window
+  // to finish removing the credential before returning to the sign-in screen.
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      nativeCleanup,
+      new Promise<void>((resolve) => {
+        timeoutId = setTimeout(resolve, 1_000);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
 }
 
 async function saveCredential(credential: string) {

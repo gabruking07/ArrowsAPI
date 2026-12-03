@@ -25,7 +25,9 @@ export async function requirePlayer(req: Request, res: Response, next: NextFunct
   const player = session
     ? await Player.findById(session.playerId).lean()
     : await Player.findOne({ credentialHash, credentialExpiresAt: { $gt: new Date() } }).select('+credentialHash').lean();
-  if (!player || player.status !== 'active') return res.status(401).json({ error: { code: 'PLAYER_SESSION_INVALID', message: 'Player session is unavailable.' } });
+  if (!player || player.status !== 'active' || player.accountType !== 'linked') {
+    return res.status(401).json({ error: { code: 'PLAYER_SIGN_IN_REQUIRED', message: 'Sign in to an account before using player services.' } });
+  }
   if (session) void PlayerSession.updateOne({ _id: session._id }, { $set: { lastActiveAt: new Date() } });
   void Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: new Date() } });
   req.player = { id: String(player._id), publicId: player.publicId, status: player.status };

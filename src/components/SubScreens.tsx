@@ -164,23 +164,26 @@ const PortfolioPreviewBox: React.FC<{
 interface SubHeaderProps {
   title: string;
   onBack: () => void;
+  hideBack?: boolean;
   rightSlot?: React.ReactNode;
 }
 
-const SubHeader: React.FC<SubHeaderProps> = ({ title, onBack, rightSlot }) => (
+const SubHeader: React.FC<SubHeaderProps> = ({ title, onBack, hideBack, rightSlot }) => (
   <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 shrink-0">
-    <button
-      type="button"
-      onClick={() => {
-        sound.unlockAndSyncMusic();
-        sound.playClick();
-        onBack();
-      }}
-      aria-label="Back"
-      className="w-9 h-9 -ml-1.5 rounded-full text-slate-700 dark:text-slate-200 hover:bg-violet-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-    >
-      <ArrowLeft className="w-5 h-5" />
-    </button>
+    {hideBack ? <span className="w-9" /> : (
+      <button
+        type="button"
+        onClick={() => {
+          sound.unlockAndSyncMusic();
+          sound.playClick();
+          onBack();
+        }}
+        aria-label="Back"
+        className="w-9 h-9 -ml-1.5 rounded-full text-slate-700 dark:text-slate-200 hover:bg-violet-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+      >
+        <ArrowLeft className="w-5 h-5" />
+      </button>
+    )}
     <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white tracking-tight">
       {title}
     </h2>
@@ -1875,6 +1878,7 @@ interface ProfileScreenProps {
   onOpenAchievements: () => void;
   onLogoutCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
+  loginRequired: boolean;
   onLoadAuthStatus: () => Promise<CloudAuthStatus>;
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
   onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
@@ -1888,6 +1892,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenAchievements,
   onLogoutCloudAccount,
   cloudIdentityLinked,
+  loginRequired,
   onLoadAuthStatus,
   onLoadLinkedAuth,
   onSendEmailCode,
@@ -1909,6 +1914,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
   useEffect(() => {
+    if (loginRequired) {
+      setDraftName('');
+      setEditing(false);
+    }
+  }, [loginRequired]);
+  useEffect(() => {
     if (!syncingProgress) return;
     const startedAt = Date.now();
     const timer = window.setInterval(() => {
@@ -1920,7 +1931,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     ? { title: 'क्लाउड खाता', deleted: 'क्लाउड खाता हटा दिया गया। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', failed: 'क्लाउड सेवा उपलब्ध नहीं है। कोशिश करें।', delete: 'क्लाउड खाता हटाएं', deleteTitle: 'क्लाउड खाता हटाएं?', deleteBody: 'यह सर्वर से खाता और सिंक किया गया डेटा हटा देगा। इस डिवाइस का स्थानीय गेम डेटा बना रहेगा।', confirmDelete: 'खाता हटाएं', cancel: 'रद्द करें' }
     : progress.language === 'Gujarati'
       ? { title: 'ક્લાઉડ એકાઉન્ટ', deleted: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખ્યું. આ ડિવાઇસનો સ્થાનિક ગેમ ડેટા રહેશે.', failed: 'ક્લાઉડ સેવા ઉપલબ્ધ નથી. ફરી પ્રયાસ કરો.', delete: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો', deleteTitle: 'ક્લાઉડ એકાઉન્ટ કાઢી નાખો?', deleteBody: 'આ સર્વરમાંથી એકાઉન્ટ અને સિંક થયેલો ડેટા કાઢી નાખશે. આ ડિવાઇસનો સ્થાનિક ગેમ ડેટા રહેશે.', confirmDelete: 'એકાઉન્ટ કાઢી નાખો', cancel: 'રદ કરો' }
-      : { title: 'Cloud account', deleted: 'Cloud account deleted. Local game data remains on this device.', failed: 'Cloud service is unavailable. Try again when online.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server. This device’s local game save stays available.', confirmDelete: 'Delete account', cancel: 'Cancel' };
+      : { title: 'Cloud account', deleted: 'Cloud account deleted and this device’s local player data was cleared.', failed: 'Cloud service is unavailable. Try again when online.', delete: 'Delete cloud account', deleteTitle: 'Delete cloud account?', deleteBody: 'This deletes the account and synchronized data from the server and clears this device’s local player data.', confirmDelete: 'Delete account', cancel: 'Cancel' };
 
   useEffect(() => {
     let current = true;
@@ -1998,7 +2009,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <PhoneShell>
-      <SubHeader title={t.profile} onBack={onBack} />
+      <SubHeader title={loginRequired ? 'Sign in to play' : t.profile} onBack={onBack} hideBack={loginRequired} />
 
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-6 flex flex-col items-center justify-start gap-4">
         <div className="relative">
@@ -2009,7 +2020,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
 
         {editing ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <input
               type="text"
               value={draftName}
@@ -2027,6 +2038,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               {t.save}
             </button>
+            {!cloudIdentityLinked && (
+              <button
+                type="button"
+                onClick={() => document.getElementById('sign-in-methods')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                className="px-3 py-1.5 rounded-xl border border-violet-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Sign in
+              </button>
+            )}
           </div>
         ) : (
           <div className="text-center flex flex-col items-center gap-1.5">
@@ -2037,6 +2057,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {t.levelBadge(currentHighestLevel)}
             </span>
           </div>
+        )}
+
+        {loginRequired && (
+          <p className="w-full max-w-sm text-center text-xs font-semibold text-violet-700 dark:text-violet-300">
+            Sign in with email before starting a game.
+          </p>
         )}
 
         <div className="grid grid-cols-3 gap-2 w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center">
@@ -2086,23 +2112,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
-          <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5">
+          <div className={`w-full rounded-2xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-slate-800 p-4 flex flex-col gap-2.5 ${loginRequired ? 'order-first' : ''}`}>
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>{cloudText.title}</span>
+              <span>{loginRequired ? 'Sign in to play' : cloudText.title}</span>
             </div>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {progress.language === 'Hindi'
+              {progress.language === 'Hindi' && !loginRequired
                 ? 'प्रगति इस डिवाइस पर सेव रहती है और साइन इन करने के बाद इंटरनेट उपलब्ध होने पर अपने आप सिंक होती है।'
-                : progress.language === 'Gujarati'
+                : progress.language === 'Gujarati' && !loginRequired
                   ? 'પ્રગતિ આ ઉપકરણમાં સેવ રહે છે અને સાઇન ઇન કર્યા પછી ઇન્ટરનેટ ઉપલબ્ધ થાય ત્યારે આપમેળે સિંક થાય છે.'
-                  : 'Progress stays saved on this device and syncs automatically when you are signed in and the internet is available.'}
+                  : loginRequired
+                    ? 'Enter your email to sign in or create your account. You need an account before playing.'
+                    : 'Progress stays saved on this device and syncs automatically when you are signed in and the internet is available.'}
             </p>
             <div id="sign-in-methods" className="rounded-xl border border-violet-100 dark:border-slate-700 bg-violet-50/60 dark:bg-slate-950/50 p-3 flex flex-col gap-2.5">
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Sign in loads that email’s save. A new email starts fresh. To keep this device’s guest progress, link the current save to the email.
+                  Sign in loads the save for your email. If you are new, signing in creates your account.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -2118,8 +2146,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@') || linkedProviders.includes('email')} onClick={() => void requestEmailCode('link')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Link current save to email</button>
-                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-semibold cursor-pointer">Sign in by email</button>
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Sign in / create account with email</button>
                     </div>
                   )
                 ) : (
@@ -2166,7 +2193,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       setEmailCode('');
                       setEmailCodeSent(false);
                       setEmailAuthMode(null);
-                      setAuthMessage('Signed out. Your progress remains saved on this device.');
+                      setAuthMessage('Signed out. Your saved progress and name were cleared from this device.');
                     }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
                   }}
                   className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
@@ -2178,11 +2205,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             ) : (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
                 <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
-                  {progress.language === 'Hindi'
+                  {progress.language === 'Hindi' && !loginRequired
                     ? 'क्लाउड सिंक के लिए ईमेल कोड से साइन इन करें। तब तक सेव इसी डिवाइस पर रहेगा।'
-                    : progress.language === 'Gujarati'
+                    : progress.language === 'Gujarati' && !loginRequired
                       ? 'ક્લાઉડ સિંક માટે ઇમેઇલ કોડથી સાઇન ઇન કરો. ત્યાં સુધી સેવ આ ઉપકરણમાં રહેશે.'
-                      : 'Sign in with an email code to sync progress. Until then, your save stays on this device only.'}
+                      : 'Sign in with an email code to restore your account and play. Guest play is unavailable.'}
                 </p>
               </div>
             )}

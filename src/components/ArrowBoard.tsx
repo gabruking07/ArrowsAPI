@@ -6,6 +6,7 @@ import {
   dirVector,
   Point,
   pointsToRoundedSvgPath,
+  slicePolyline,
 } from '../game/geometry';
 import {
   getArrowColorCosmetic,
@@ -109,6 +110,19 @@ function getArrowGeometry(
   };
   arrowGeomCache.set(arrow, computed);
   return computed;
+}
+
+function getFlightGeometry(geometry: CachedArrowGeometry, travel: number) {
+  const flight = slicePolyline(
+    geometry.track.extendedTrack,
+    travel,
+    travel + geometry.track.baseLength
+  );
+  return {
+    pathD: pointsToRoundedSvgPath(flight.points, CELL_UNIT, 0.15),
+    tipPx: { x: flight.tip.x * CELL_UNIT, y: flight.tip.y * CELL_UNIT },
+    tipAngleDeg: flight.tipAngleDeg,
+  };
 }
 
 function prefersReducedMotion(): boolean {
@@ -682,10 +696,12 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
       return {
         group,
         wake: group.querySelector<SVGPathElement>('[data-fly-wake]'),
+        halo: group.querySelector<SVGPathElement>('[data-fly-halo]'),
+        shaft: group.querySelector<SVGPathElement>('[data-fly-shaft]'),
+        head: group.querySelector<SVGGElement>('[data-fly-head]'),
         motes: Array.from(
           group.querySelectorAll<SVGCircleElement>('[data-trail-mote]')
         ),
-        body: group.querySelector<SVGGElement>('[data-fly-body]'),
       };
     });
     const blockerNodes = Array.from(
@@ -759,8 +775,7 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
         const eased = easeInOutCubic(rawProgress);
         const travel = eased * track.exitDistance;
         const direction = exitDirection;
-        const translateX = direction.x * travel * CELL_UNIT;
-        const translateY = direction.y * travel * CELL_UNIT;
+        const flight = getFlightGeometry(geometry, travel);
         const trailMotes = flyingTrails.get(animation.arrow.id) ?? [];
         const head = track.baseSpine[track.baseSpine.length - 1];
         const wakeStart = Math.max(0, travel - Math.min(2.6, Math.max(0.9, track.baseLength * 0.85)));
@@ -771,7 +786,9 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
         nodes.group.style.opacity = String(opacity);
         setAttribute(nodes.wake, 'd', wakePath ?? '');
         setDisplay(nodes.wake, !reduceMotion && wakePath !== null);
-        setAttribute(nodes.body, 'transform', `translate(${translateX.toFixed(2)} ${translateY.toFixed(2)})`);
+        setAttribute(nodes.halo, 'd', flight.pathD);
+        setAttribute(nodes.shaft, 'd', flight.pathD);
+        setAttribute(nodes.head, 'transform', `translate(${flight.tipPx.x.toFixed(2)}, ${flight.tipPx.y.toFixed(2)}) rotate(${flight.tipAngleDeg.toFixed(2)})`);
         if (elapsedMs >= duration) {
           recordCompleted(animation, timestamp - animation.startTime);
         }
@@ -993,8 +1010,7 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
           const eased = easeInOutCubic(rawP);
           const travel = eased * track.exitDistance;
           const direction = exitDirection;
-          const translateX = direction.x * travel * CELL_UNIT;
-          const translateY = direction.y * travel * CELL_UNIT;
+          const flight = getFlightGeometry(geometry, travel);
 
           const trailMotes = flyingTrails.get(f.arrow.id) ?? [];
           const head = track.baseSpine[track.baseSpine.length - 1];
@@ -1049,11 +1065,10 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
 
               <g
                 data-fly-body
-                transform={`translate(${translateX.toFixed(2)} ${translateY.toFixed(2)})`}
               >
                   <path
                     data-fly-halo
-                    d={geometry.pathD}
+                    d={flight.pathD}
                     fill="none"
                     stroke={separatorStroke}
                     strokeWidth={haloWidth}
@@ -1062,7 +1077,7 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
                   />
                   <path
                     data-fly-shaft
-                    d={geometry.pathD}
+                    d={flight.pathD}
                     fill="none"
                     stroke={baseStroke}
                     strokeWidth={shaftWidth}
@@ -1071,7 +1086,7 @@ const AnimatedEffectsOverlaySvg = memo<AnimatedEffectsOverlaySvgProps>(({
                   />
                   <g
                     data-fly-head
-                    transform={`translate(${geometry.tipPx.x.toFixed(2)}, ${geometry.tipPx.y.toFixed(2)}) rotate(${geometry.tipAngleDeg.toFixed(2)})`}
+                    transform={`translate(${flight.tipPx.x.toFixed(2)}, ${flight.tipPx.y.toFixed(2)}) rotate(${flight.tipAngleDeg.toFixed(2)})`}
                   >
                     <path
                       d={headPath}

@@ -11,7 +11,8 @@
     "test": "npm run build && node --test dist/security.test.js dist/modules/players/progress.test.js dist/modules/billing/google-play.test.js dist/player-api.integration.test.js",
     "start": "node dist/server.js",
     "bootstrap:admin-key": "tsx src/scripts/generate-service-key.ts",
-    "seed:catalog": "tsx src/scripts/seed-catalog.ts"
+    "seed:catalog": "tsx src/scripts/seed-catalog.ts",
+    "delete:guest-accounts": "node dist/scripts/delete-guest-accounts.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

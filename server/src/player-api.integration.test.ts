@@ -8,7 +8,7 @@ process.env.MONGODB_URI ||= testMongoUri || 'mongodb://127.0.0.1:27017/arrows_te
 process.env.PLAYER_TOKEN_PEPPER ||= 'unit-test-player-pepper-not-production';
 process.env.ADMIN_SERVICE_SECRET ||= 'unit-test-admin-service-secret-not-production';
 
-test('guest registration, legacy migration, offline retries, purchase validation and admin player reads', { skip: !testMongoUri }, async () => {
+test('linked player migration, offline retries, purchase validation and admin player reads', { skip: !testMongoUri }, async () => {
   const [{ app }, mongoose] = await Promise.all([import('./app.js'), import('mongoose')]);
   const dbName = `arrows_test_${randomUUID().replaceAll('-', '')}`;
   await mongoose.default.connect(testMongoUri!, { dbName, serverSelectionTimeoutMS: 10_000 });
@@ -19,14 +19,17 @@ test('guest registration, legacy migration, offline retries, purchase validation
     assert.ok(address && typeof address !== 'string');
     const base = `http://127.0.0.1:${address.port}`;
     const credential = randomBytes(32).toString('base64url');
-    const register = async () => fetch(`${base}/api/v1/player/guest`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential, platform: 'android' }) });
-    const registered = await register();
-    assert.equal(registered.status, 200);
-    const first = await registered.json() as { data: { playerId: string; status: string } };
-    assert.equal(first.data.status, 'active');
-    const duplicateGuest = await register();
-    const duplicateGuestBody = await duplicateGuest.json() as { data: { playerId: string } };
-    assert.equal(duplicateGuestBody.data.playerId, first.data.playerId);
+    assert.equal((await fetch(`${base}/api/v1/player/guest`, { method: 'POST' })).status, 404);
+    const [playerModels, playerMiddleware, economyModels] = await Promise.all([
+      import('./database/models/Player.js'), import('./middleware/player.js'), import('./database/models/Economy.js'),
+    ]);
+    const { Player, PlayerSession } = playerModels;
+    const { Wallet } = economyModels;
+    const { hashPlayerCredential } = playerMiddleware;
+    const player = await Player.create({ publicId: randomBytes(12).toString('base64url'), accountType: 'linked', platform: 'android' });
+    await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: 'android', expiresAt: new Date(Date.now() + 86_400_000) });
+    await Wallet.create({ playerId: player._id, balance: 0 });
+    const first = { data: { playerId: player.publicId, status: player.status } };
 
     const progress = { unlockedLevel: 17, completedLevels: 12, totalCleared: 40, hints: 2, loginStreakCount: 3, lastLoginClaimDate: '2026-01-01', perfectClears: 5, bestStreakAllTime: 7, challengesCompleted: 2, starsByLevel: { '1': 3 }, bestMovesByLevel: { '1': 10 }, dailyCompletedDates: ['2026-01-01'], customLevels: [], settings: { playerName: 'Test Player' }, updatedAt: new Date().toISOString() };
     const legacyBody = { migrationId: 'legacy-v1', schemaVersion: 1, sourceKeys: ['arrows_puzzle_progress_v3'], claimedCoins: 2500, legacyAdsRemoved: true, unlockedCosmetics: ['classic_ink', 'indigo_neon'], progress };

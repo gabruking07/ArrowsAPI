@@ -1,6 +1,6 @@
 # Player authentication
 
-The Arrows API supports guest sessions and email one-time codes. Phone and Google OAuth sign-in and account-linking endpoints are removed.
+The Arrows API supports linked player accounts with email one-time codes. Guest accounts are not created, and gameplay requires sign-in. Phone and Google OAuth sign-in and account-linking endpoints are removed.
 
 ## Email codes
 
@@ -10,4 +10,6 @@ Email codes expire after 10 minutes, have a one-minute resend cooldown, and allo
 
 ## Existing accounts
 
-Removing the provider endpoints does not bulk-delete historical identity records or player saves. The account deletion endpoint still removes a player's legacy identity records. Existing guest sessions, email sign-in, cloud progress, and game synchronization remain available.
+Legacy guest accounts and their player records can be permanently removed from `server/` after building the API with `npm run build`, then running `npm run delete:guest-accounts -- --confirm-delete-guest-accounts`. The cleanup removes each guest's sessions, identities, progress, wallet, transactions, purchases, rewards, and other player-owned records. The command requires the explicit confirmation flag.
+
+Signing out clears this device's saved player progress, profile name, credentials, pending sync snapshots, migration markers, and account-specific caches. Signing in again restores progress from the selected linked account. Local game saves from older guest sessions are cleared when the app starts without a linked account.

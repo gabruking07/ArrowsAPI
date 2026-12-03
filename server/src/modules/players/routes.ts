@@ -113,7 +113,6 @@ const progressSchema = z.object({
   }).partial().default({}),
   updatedAt: z.string().datetime().optional(),
 }).strict();
-const guestSchema = z.object({ credential: z.string().regex(/^[A-Za-z0-9_-]{43,64}$/), displayName: z.string().trim().min(1).max(32).default('Player'), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown'), reportedProgress: z.object({ unlockedLevel: z.number().int().min(1).max(100_000), completedLevels: z.number().int().min(0).max(100_000), totalCleared: z.number().int().min(0).max(10_000_000) }).strict().optional() }).strict();
 const credentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43,64}$/);
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
 
@@ -267,54 +266,6 @@ async function recordCosmeticClaims(playerId: mongoose.Types.ObjectId, ids: stri
   }));
   await Inventory.bulkWrite(operations, session ? { session } : {});
 }
-
-playerRouter.post('/guest', async (req, res) => {
-  const parsed = guestSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Player profile is invalid.' } });
-  const { credential, ...input } = parsed.data;
-  const credentialHash = hashPlayerCredential(credential);
-  const now = new Date();
-  const sessionExpiry = new Date(Date.now() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000);
-  const legacy = await Player.findOne({ credentialHash }).select('+credentialHash');
-  if (legacy) {
-    legacy.displayName = input.displayName; legacy.platform = input.platform; legacy.lastActiveAt = now;
-    legacy.credentialExpiresAt = sessionExpiry; await legacy.save();
-    await Wallet.updateOne({ playerId: legacy._id }, { $setOnInsert: { playerId: legacy._id, balance: 0 } }, { upsert: true });
-    return res.json({ data: { playerId: legacy.publicId, status: legacy.status, accountType: legacy.accountType, serverTime: now.toISOString() } });
-  }
-  let session = await PlayerSession.findOne({ credentialHash }).select('+credentialHash');
-  let player = session ? await Player.findById(session.playerId) : null;
-  if (!player) {
-    const dbSession = await mongoose.startSession();
-    try {
-      await dbSession.withTransaction(async () => {
-        session = await PlayerSession.findOne({ credentialHash }).session(dbSession);
-        if (session) {
-          player = await Player.findById(session.playerId).session(dbSession);
-          return;
-        }
-        const [createdPlayer] = await Player.create([{ publicId: randomBytes(12).toString('base64url'), displayName: input.displayName, platform: input.platform, lastActiveAt: now }], { session: dbSession });
-        if (!createdPlayer) throw new Error('Player account could not be created.');
-        const [createdSession] = await PlayerSession.create([{ playerId: createdPlayer._id, credentialHash, platform: input.platform, expiresAt: sessionExpiry, lastActiveAt: now }], { session: dbSession });
-        if (!createdSession) throw new Error('Player session could not be created.');
-        await Wallet.updateOne({ playerId: createdPlayer._id }, { $setOnInsert: { playerId: createdPlayer._id, balance: 0 } }, { upsert: true, session: dbSession });
-        player = createdPlayer;
-        session = createdSession;
-      });
-    } catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
-      session = await PlayerSession.findOne({ credentialHash });
-      player = session ? await Player.findById(session.playerId) : null;
-    } finally { await dbSession.endSession(); }
-  }
-  if (!player) return res.status(503).json({ error: { code: 'PLAYER_SESSION_UNAVAILABLE', message: 'Player session could not be started.' } });
-  if (session) {
-    session.expiresAt = sessionExpiry; session.lastActiveAt = now; session.platform = input.platform; await session.save();
-  }
-  await Player.updateOne({ _id: player._id }, { $set: { displayName: input.displayName, platform: input.platform, lastActiveAt: now } });
-  await Wallet.updateOne({ playerId: player._id }, { $setOnInsert: { playerId: player._id, balance: 0 } }, { upsert: true });
-  res.json({ data: { playerId: player.publicId, status: player.status, accountType: player.accountType, serverTime: now.toISOString() } });
-});
 
 playerRouter.get('/identity', requirePlayer, async (req, res) => {
   res.json({ data: await loadLinkedIdentity(req.player!.id) });
@@ -495,8 +446,7 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await Promise.all([
         Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player' }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session }),
         PlayerSession.deleteMany({ playerId }, { session }),
-        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }), mongoose.connection.collection('player_phone_identities').deleteMany({ playerId }, { session }), mongoose.connection.collection('player_google_identities').deleteMany({ playerId }, { session }),
-        mongoose.connection.collection('player_phone_otp_challenges').deleteMany({ playerId }, { session }),
+        LegacyPlayerIdentity.deleteMany({ playerId }, { session }), PlayerEmailIdentity.deleteMany({ playerId }, { session }),
         PlayerProgress.deleteMany({ playerId }, { session }), Wallet.deleteMany({ playerId }, { session }), CoinTransaction.deleteMany({ playerId }, { session }),
         Inventory.deleteMany({ playerId }, { session }), Purchase.deleteMany({ playerId }, { session }), Entitlement.deleteMany({ playerId }, { session }),
         Redemption.deleteMany({ playerId }, { session }), MigrationRecord.deleteMany({ playerId }, { session }), SynchronizationEvent.deleteMany({ playerId }, { session }),

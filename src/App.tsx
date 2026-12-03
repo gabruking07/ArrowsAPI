@@ -174,6 +174,14 @@ function preserveLegacyLocalStorage(): void {
   }
 }
 
+function clearLocalPlayerProgress(): void {
+  try {
+    for (const key of [STORAGE_KEY, LEGACY_KEY_V2, LEGACY_BACKUP_KEY, GRANTED_COIN_TOKENS_KEY, CLOUD_IDENTITY_MARKER_KEY]) {
+      localStorage.removeItem(key);
+    }
+  } catch { /* The in-memory signed-out state still starts clean. */ }
+}
+
 function loadGrantedCoinTokens(): Set<string> {
   try {
     const raw = localStorage.getItem(GRANTED_COIN_TOKENS_KEY);
@@ -251,6 +259,10 @@ function parseTheme(rawTheme: unknown): AppTheme {
 }
 
 function loadProgress(): SavedProgress {
+  if (!hasLinkedCloudIdentity()) {
+    clearLocalPlayerProgress();
+    return { ...DEFAULT_PROGRESS, playerName: '', cloudSync: false };
+  }
   preserveLegacyLocalStorage();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -319,7 +331,7 @@ function loadProgress(): SavedProgress {
         customLevels: Array.isArray(parsed.customLevels)
           ? (parsed.customLevels as CustomLevelEntry[])
           : [],
-        playerName: parsed.playerName || 'Player',
+        playerName: typeof parsed.playerName === 'string' ? parsed.playerName : 'Player',
         muted: parsed.muted ?? false,
         musicEnabled: parsed.musicEnabled ?? true,
         hapticIntensity: parseHapticIntensity(
@@ -436,7 +448,7 @@ function loadProgress(): SavedProgress {
         adsRemoved: false,
       };
     }
-    return hasLinkedCloudIdentity() ? { ...DEFAULT_PROGRESS, cloudSync: true } : DEFAULT_PROGRESS;
+    return { ...DEFAULT_PROGRESS, cloudSync: true };
   } catch {
     return DEFAULT_PROGRESS;
   }
@@ -515,6 +527,8 @@ export default function App() {
     admob.setAdsRemoved(loaded.adsRemoved);
     return loaded;
   });
+  const [loginRequired, setLoginRequired] = useState(() => !hasLinkedCloudIdentity());
+  const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
@@ -522,6 +536,7 @@ export default function App() {
       else localStorage.removeItem(CLOUD_IDENTITY_MARKER_KEY);
     } catch { /* The marker enables automatic sync; the API remains authoritative. */ }
     setCloudIdentityLinkedState(linked);
+    setLoginRequired(!linked);
   }, []);
   const cloudProgressRef = useRef(progress);
   cloudProgressRef.current = progress;
@@ -571,8 +586,7 @@ export default function App() {
   }, []);
 
   const applyCloudSession = useCallback((session: CloudIdentitySession) => {
-    // Email sign-in opens that email's account. A first-time email starts clean;
-    // guest progress is transferred only through the explicit Link email flow.
+    // Email sign-in restores the selected account and supplies its credential.
     const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
@@ -593,10 +607,9 @@ export default function App() {
     }
     const session = result as CloudIdentitySession;
     applyCloudSession(session);
+    setScreen('HOME');
     return { identity: { providers: session.providers, email: session.email } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
-
-  const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const screenRef = useRef(screen);
   screenRef.current = screen;
   useEffect(() => {
@@ -822,6 +835,14 @@ export default function App() {
         return;
       }
 
+      if (st.screen === 'PROFILE') {
+        if (!loginRequired) {
+          setHomeEntryAnim('from-sub');
+          setScreen('HOME');
+        }
+        return;
+      }
+
       if (
         st.screen === 'LEVELS' ||
         st.screen === 'DAILY' ||
@@ -829,8 +850,7 @@ export default function App() {
         st.screen === 'COSMETICS' ||
         st.screen === 'EDITOR' ||
         st.screen === 'STATS' ||
-        st.screen === 'ACHIEVEMENTS' ||
-        st.screen === 'PROFILE'
+        st.screen === 'ACHIEVEMENTS'
       ) {
         setHomeEntryAnim('from-sub');
         setScreen('HOME');
@@ -860,7 +880,7 @@ export default function App() {
         void handle.remove();
       }
     };
-  }, [clearScheduledTimeouts]);
+  }, [clearScheduledTimeouts, loginRequired]);
 
   useEffect(() => {
     let active = true;
@@ -930,7 +950,7 @@ export default function App() {
     });
 
     void hasCachedVerifiedRemoveAds().then((owned) => {
-      if (!active || !owned) return;
+      if (!active || !owned || !cloudIdentityLinkedRef.current) return;
       admob.setAdsRemoved(true);
       setProgress((p) => (p.adsRemoved ? p : { ...p, adsRemoved: true }));
     });
@@ -1006,8 +1026,12 @@ export default function App() {
   }, [progress.adsRemoved, screen]);
 
   useEffect(() => {
+    if (loginRequired) {
+      clearLocalPlayerProgress();
+      return;
+    }
     saveProgress(progress);
-  }, [progress]);
+  }, [loginRequired, progress]);
 
   // Prewarm next campaign level during idle time so Play / Next Level opens instantaneously
   useEffect(() => {
@@ -1077,6 +1101,10 @@ export default function App() {
       generated: PuzzleLevel,
       activeChallengeMode: ChallengeModeId = generated.challengeMode ?? 'NONE'
     ) => {
+      if (loginRequired) {
+        setScreen('PROFILE');
+        return;
+      }
       clearScheduledTimeouts();
       endingRef.current = false;
       const budgets = getChallengeBudgets(generated);
@@ -1118,7 +1146,7 @@ export default function App() {
       setOverlay('NONE');
       setScreen('PLAYING');
     },
-    [clearScheduledTimeouts]
+    [clearScheduledTimeouts, loginRequired]
   );
 
   const startCampaignLevel = useCallback(
@@ -1394,7 +1422,7 @@ export default function App() {
         lastLoginClaimDate: latest.todayKey,
       };
     });
-    void claimCloudDailyReward(!cloudIdentityLinkedRef.current).then((cloudReward) => {
+    void claimCloudDailyReward().then((cloudReward) => {
       if (!cloudReward) return;
       setProgress((current) => current.lastLoginClaimDate !== status.todayKey
         ? current
@@ -2297,6 +2325,10 @@ export default function App() {
       <SplashScreen
         language={progress.language}
         onFinish={() => {
+          if (loginRequired) {
+            setScreen('PROFILE');
+            return;
+          }
           const sharedRaw = pendingSharedRawRef.current;
           if (sharedRaw) {
             pendingSharedRawRef.current = null;
@@ -2348,7 +2380,7 @@ export default function App() {
         }}
         onOpenEditor={() => setScreen('EDITOR')}
         onOpenStats={() => setScreen('STATS')}
-        onOpenAchievements={() => setScreen('ACHIEVEMENTS')}
+        onOpenAchievements={() => setScreen(loginRequired ? 'PROFILE' : 'ACHIEVEMENTS')}
         onOpenProfile={() => setScreen('PROFILE')}
         onOpenSettings={() => {
           setSettingsPrivacyOpen(false);
@@ -2505,10 +2537,13 @@ export default function App() {
         onOpenAchievements={() => setScreen('ACHIEVEMENTS')}
         onLogoutCloudAccount={async () => {
           await logoutCloudPlayer();
+          clearLocalPlayerProgress();
+          grantedCoinTokensRef.current = new Set();
           storeCloudIdentityLinked(false);
-          setProgress((current) => ({ ...current, cloudSync: false }));
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
         }}
         cloudIdentityLinked={cloudIdentityLinked}
+        loginRequired={loginRequired}
         onLoadAuthStatus={getCloudAuthStatus}
         onLoadLinkedAuth={getCloudIdentityInfo}
         onSendEmailCode={handleEmailCodeSend}

@@ -44,7 +44,7 @@ adminRouter.get('/players', async (req, res) => {
   const query: Record<string, unknown> = {};
   if (typeof req.query.status === 'string' && ['active','suspended'].includes(req.query.status)) query.status = req.query.status;
   else query.status = { $ne: 'deleted' };
-  if (typeof req.query.accountType === 'string' && ['guest','linked'].includes(req.query.accountType)) query.accountType = req.query.accountType;
+  if (req.query.accountType === 'linked') query.accountType = 'linked';
   if (typeof req.query.q === 'string' && req.query.q.trim()) { const q = req.query.q.trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); query.$or = [{ publicId: new RegExp(q, 'i') }, { displayName: new RegExp(q, 'i') }]; }
   const [players, total] = await Promise.all([Player.find(query).select('-credentialHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Player.countDocuments(query)]);
   const ids = players.map((p) => p._id);

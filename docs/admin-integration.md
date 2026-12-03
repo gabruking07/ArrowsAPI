@@ -19,7 +19,7 @@ Base URL: `https://<arrows-api-host>/api/v1/admin`.
 | Method and path | Scope | Use |
 | --- | --- | --- |
 | `GET /overview` | `arrows.overview.read` | Counts and backend integration status. |
-| `GET /players?page=1&limit=25&q=...&status=active&accountType=guest` | `arrows.players.read` | Paginated/searchable synchronized player list. Search matches public player ID or username. |
+| `GET /players?page=1&limit=25&q=...&status=active&accountType=linked` | `arrows.players.read` | Paginated/searchable linked player list. Search matches public player ID or username. |
 | `GET /players/:playerId?page=1&limit=25` | `arrows.players.read` | Player registration and last-active details, progress trust, wallet, paged transaction history, inventory, Play purchases, entitlements, redemptions, achievements and migration state. |
 | `PATCH /players/:playerId` | `arrows.players.suspend` | Suspend or restore with `{ "status": "suspended", "reason": "..." }`. |
 | `POST /players/:playerId/inventory` | `arrows.inventory.manage` | Audited cosmetic grant with `{ "cosmeticId": "...", "reason": "..." }`. |

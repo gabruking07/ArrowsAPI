@@ -1,0 +1,117 @@
+ARROWS SERVER: MONGODB COLLECTIONS
+===================================
+
+Scope
+-----
+This list is based on the current Arrows API backend under server/src: its Mongoose schemas and the routes/scripts that use them. The backend defines 29 collections. This describes code usage; it does not confirm which collections currently contain documents in Atlas.
+
+Status meanings
+---------------
+ACTIVE: a current API route or backend middleware reads or writes this collection.
+SEED ONLY: a setup script writes it, but current runtime routes do not read it.
+NO CURRENT FEATURE: the schema exists, but no current runtime route uses it; any mention is limited to cleanup or the model definition.
+
+PLAYER ACCOUNTS AND SAVES
+-------------------------
+1. players - ACTIVE
+   Main player account record: public player ID, display name, account status, platform, and last-active time. Email sign-in creates or finds these records; player and admin routes read/update them.
+
+2. player_sessions - ACTIVE
+   Stores hashed player session credentials, expiry, revocation, platform, and activity time. Authentication middleware checks and updates these sessions.
+
+3. player_identities - ACTIVE, LEGACY COMPATIBILITY
+   Older email-to-player mapping. Email sign-in reads it to recognize accounts from earlier releases and migrate them to player_email_identities.
+
+4. player_email_identities - ACTIVE
+   Current email-to-player mapping used by email sign-in and email linking. Email is normalized and unique.
+
+5. player_email_otp_challenges - ACTIVE
+   Stores email sign-in/link challenges as hashes, along with attempt counts and expiry. The email auth routes create and verify them; expired records have a TTL index.
+
+6. player_progress - ACTIVE
+   Cloud save: level progress, stars, settings, unlocked cosmetics, and related gameplay state. Player sync/migration, daily-reward eligibility, and admin player views use it.
+
+PLAYER COINS, INVENTORY, AND REWARDS
+------------------------------------
+7. coin_wallets - ACTIVE
+   The server-authoritative coin balance for each player. Shop purchases, rewards, billing, and admin adjustments read/update it.
+
+8. coin_transactions - ACTIVE
+   Append-only coin ledger for earned, purchased, spent, rewarded, refunded, or admin-adjusted coins. Used for history, duplicate protection, and admin reporting.
+
+9. player_inventory - ACTIVE
+   Cosmetics owned by each player, including acquisition source and review status. Used by shop purchases, redeem rewards, admin grants, and player/admin views.
+
+10. coin_packages - SEED ONLY
+    Coin package product IDs and coin amounts. The seed-catalog script inserts package records. Current runtime billing uses a code-defined product map and does not query this collection.
+
+11. achievements - NO CURRENT FEATURE
+    Achievement catalog schema (names, descriptions, rules, and active flag). No current runtime route reads or writes this collection.
+
+12. player_achievements - ACTIVE
+    Per-player achievement claims, including trust status. Legacy migration can store claims, and admin player details can read them. Claims are not currently checked against the achievements catalog.
+
+13. daily_rewards - ACTIVE
+    Daily login reward amounts by streak day. The seed-catalog script inserts the default tiers; the daily reward route reads them when a player claims.
+
+14. reward_claims - ACTIVE
+    Records daily reward claims by player/day. Prevents duplicate claims and supports streak calculation.
+
+CATALOG, REDEMPTION, AND GAME CONFIGURATION
+-------------------------------------------
+15. cosmetics - ACTIVE
+    Cosmetic catalog: names, categories, prices, availability, and release dates. Seed script initializes defaults; player/shop and admin routes read or manage items.
+
+16. redeem_codes - ACTIVE
+    Redeem code definitions, rewards, limits, and validity dates. Admin routes create/manage codes; player redemption checks and updates them.
+
+17. redemptions - ACTIVE
+    Records which player redeemed which code and the reward. Used to prevent repeat redemption and show redemption history.
+
+18. giveaways - NO CURRENT FEATURE
+    Giveaway definition schema. No current runtime route reads or writes giveaway records.
+
+19. giveaway_participants - NO CURRENT FEATURE
+    Giveaway participant schema. No current runtime route adds or reads participants; account deletion only removes matching player rows if present.
+
+20. game_configurations - ACTIVE
+    The currently published game configuration and its version. The game config endpoint reads it; admin publishing writes it.
+
+21. configuration_versions - ACTIVE
+    History of published game configuration versions. Admin configuration routes create and read recent versions.
+
+PLAYER DATA MIGRATION AND SYNC
+------------------------------
+22. migration_records - ACTIVE
+    Idempotency and review record for importing local/legacy player data, including claimed coins and cosmetics. Player migration and admin review routes use it.
+
+23. synchronization_events - ACTIVE
+    Records accepted player sync event IDs and payload hashes so the same sync event is not applied twice.
+
+OPERATIONS AND BILLING
+----------------------
+24. purchases - ACTIVE
+    Verified Google Play purchase records, including a hash of the purchase token, product, state, and granted amount/entitlement. Billing and admin purchase routes use it.
+
+25. entitlements - ACTIVE
+    Player purchase benefits such as Remove Ads, with active/revoked state. Billing verification and entitlement restore use it.
+
+26. audit_logs - ACTIVE
+    Administrative change history, including actor, action, target, reason, and before/after details. Admin routes write audit records.
+
+27. service_nonces - ACTIVE
+    Short-lived nonces for signed admin service requests. Middleware stores each nonce to reject replayed requests; expired records have a TTL index.
+
+28. system_settings - ACTIVE
+    Admin-managed system settings. Currently used for Google Play billing package/service-account configuration; the service-account value is encrypted.
+
+ANALYTICS
+---------
+29. analytics_events - NO CURRENT FEATURE
+    Analytics event schema exists, but this server currently has no route that ingests or reads analytics events. Account deletion only removes matching player records if present.
+
+NOT INCLUDED IN THE 29
+----------------------
+The current backend no longer references player_phone_identities, player_google_identities, or player_phone_otp_challenges after their cleanup references were removed. player_recovery_codes has no reference in this server backend. Google Play billing collections/settings are purchase verification, not Google sign-in.
+
+The server code does not define the admin_accounts, admin_sessions, admin_applications, admin_account_tokens, or admin_system_settings collections visible in Atlas. They are outside this Arrows API backend's Mongoose models.

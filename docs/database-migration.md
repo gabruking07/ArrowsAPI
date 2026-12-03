@@ -6,13 +6,15 @@ The game uses browser `localStorage` in its Capacitor WebView. It has no local S
 
 | Key | Contents / handling |
 | --- | --- |
-| `arrows_puzzle_progress_v3` | Current level, stars, moves, daily challenge dates, coins, hints, streaks, cosmetics, equipped appearance, custom levels, profile name, audio/haptic/theme/language settings, cloud preference, tutorial state and a local Remove Ads flag. Kept on the device. |
-| `arrows_puzzle_progress_v2` | Legacy save fallback. The loader now carries forward available progress, cosmetics, settings and custom levels before writing v3. The old key is retained. |
-| `arrows_puzzle_legacy_backup_v1` | First-load immutable raw copies of existing v3/v2 keys, when present. Preserved locally so a parser or future migration correction cannot silently destroy the original bytes. |
-| `arrows_granted_coin_tokens_v1` | Local duplicate-display guard for Google Play coin purchase callbacks. Kept on the device. Play purchase tokens are re-verified against Google Play by the API. |
-| `arrows_cloud_credential_v1` | Prior client-generated cloud bearer. On Android it is copied into the Android Keystore encrypted credential store, then the plaintext token key is removed. New Android credentials are created and stored through the same Keystore-backed Capacitor plugin. |
-| `arrows_cloud_migration_v1:<playerId>` | Written only after the API acknowledges migration or confirms the account already has a migration record. Does not replace or delete the save. |
-| `arrows_pending_sync_event_v1:<playerId>` | Latest unsent progress snapshot and idempotency event ID. Removed only after API acknowledgement. |
+| `arrows_puzzle_progress_v3` | Signed-in player's level, stars, moves, daily history, coins, hints, cosmetics, custom levels, profile name and settings. Removed on sign-out and whenever the app starts without a linked account. |
+| `arrows_puzzle_progress_v2` | Legacy save fallback. Removed with other player data on sign-out or signed-out startup; it is not imported into a newly signed-in account. |
+| `arrows_puzzle_legacy_backup_v1` | Temporary raw backup of v3/v2 during a signed-in migration. Removed on sign-out or signed-out startup. |
+| `arrows_granted_coin_tokens_v1` | Local duplicate-display guard for Google Play coin purchase callbacks. Removed on sign-out. Play purchase tokens are re-verified against Google Play by the API. |
+| `arrows_cloud_credential_v1` | Cloud bearer credential. Removed from browser storage and Android Keystore on sign-out. |
+| `arrows_cloud_migration_v1:<playerId>` | Acknowledged migration marker. Removed on sign-out. |
+| `arrows_pending_sync_event_v1:<playerId>` | Unsent progress snapshot and event ID. Removed on sign-out so data from one account cannot be sent after another account signs in. |
+| `arrows_verified_remove_ads_v1` and `arrows_cosmetic_purchase_v1:*` | Account-specific entitlement cache and pending purchase idempotency keys. Removed on sign-out. |
+| `arrows_cloud_reference_cache_v1` | Public game configuration and cosmetic catalog cache. Not player-specific, so retained across sign-out. |
 
 Android's Google Play billing library is also queried at startup and when the app resumes. Existing transactions are re-submitted to the API for verification and restored entitlements; the app does not migrate a local `adsRemoved` boolean as proof of purchase.
 
@@ -26,7 +28,7 @@ The local coin amount is recorded as a legacy claim with `coinReviewStatus: revi
 
 Default free cosmetics are accepted. Other local cosmetic IDs are stored in `player_inventory` with `legacy_pending_review`; a reviewer can approve them, or grant an approved cosmetic through an audited admin action. A locally stored Remove Ads flag is never made a server entitlement. Remove Ads and coin package entitlements require a valid Google Play Publisher API receipt.
 
-This policy avoids converting an edited client balance or fake paid entitlement into an authoritative reward while keeping the original local data available. A successful server acknowledgement does not delete the local save or the v2 fallback.
+This policy avoids converting an edited client balance or fake paid entitlement into an authoritative reward. Player progress is cleared from the device at sign-out; the linked account remains the source of truth and restores its save at the next sign-in.
 
 ## Collections and trust
 
@@ -36,4 +38,4 @@ Unique indexes protect player IDs, sessions, migrations, sync events, transactio
 
 ## Deletion
 
-An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. Local device data is not erased automatically.
+An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. Signing out also clears account-specific local device data. Legacy guest accounts can be permanently deleted with the confirmed `delete:guest-accounts` server command.

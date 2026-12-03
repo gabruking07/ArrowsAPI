@@ -27,7 +27,7 @@ Set these values in the API environment:
 | `RESEND_API_KEY` | Secret Resend API key used by the API to send email login codes. |
 | `EMAIL_OTP_FROM` | Sender address at a verified Resend domain. |
 | `CORS_ORIGINS` | Comma-separated trusted browser origins, including `https://admin.kenoratech.com` when the portal calls from a browser. |
-| `PLAYER_TOKEN_TTL_DAYS` | Optional guest/session credential lifetime; defaults to 365 days. |
+| `PLAYER_TOKEN_TTL_DAYS` | Optional linked-player session credential lifetime; defaults to 365 days. |
 
 Use the same scoped service key in the API secret store and in the KenoraTech Admin server secret store. Do not put it in portal JavaScript. The generated output is one JSON object suitable for an `ADMIN_SERVICE_KEYS` secret. Each key has its own permissions list.
 
@@ -52,6 +52,8 @@ Player sign-in is owned by the Arrows API and uses email OTP through Resend. Pho
 
 ## Verification
 
-Run the unit suite with `npm test` in `server/`. The database-backed API integration test runs only when `ARROWS_TEST_MONGODB_URI` points to a dedicated replica-set test deployment. It creates a random `arrows_test_*` database, tests guest creation, idempotent migration and sync retries, daily rewards and admin player reads, then drops only that test database. Do not point this variable at the production database.
+Run the unit suite with `npm test` in `server/`. The database-backed API integration test runs only when `ARROWS_TEST_MONGODB_URI` points to a dedicated replica-set test deployment. It creates a random `arrows_test_*` database, verifies guest creation is unavailable, tests linked-player migration and sync retries, daily rewards and admin player reads, then drops only that test database. Do not point this variable at the production database.
+
+To permanently remove existing guest accounts and all associated player data from the configured Arrows database, run `npm run build` and then `npm run delete:guest-accounts -- --confirm-delete-guest-accounts` from `server/`.
 
 The real Google Play Publisher API path requires the production service account and a real Play purchase token; those external credentials are not present in this workspace.

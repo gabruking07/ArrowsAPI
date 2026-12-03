@@ -38,12 +38,6 @@ function clearCloudRetry() {
   cloudRetryTimer = null;
 }
 
-function randomToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
 async function getCredential(expectedSessionVersion?: number): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     const saved = await SecureCredential.get({ key: credentialKey }).then((result) => result.value).catch(() => null);
@@ -62,21 +56,12 @@ async function getCredential(expectedSessionVersion?: number): Promise<string> {
       localStorage.removeItem(credentialKey);
       return legacy;
     }
-    if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) return '';
-    const credential = randomToken();
-    await SecureCredential.set({ key: credentialKey, value: credential });
-    if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) {
-      await SecureCredential.remove({ key: credentialKey }).catch(() => {});
-      return '';
-    }
-    return credential;
+    return '';
   }
   if (expectedSessionVersion !== undefined && expectedSessionVersion !== cloudSessionVersion) return '';
   const saved = localStorage.getItem(credentialKey);
   if (saved && /^[A-Za-z0-9_-]{43,64}$/.test(saved)) return saved;
-  const credential = randomToken();
-  localStorage.setItem(credentialKey, credential);
-  return credential;
+  return '';
 }
 
 export async function cacheVerifiedRemoveAds(): Promise<void> {
@@ -120,32 +105,31 @@ export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
 export type CloudAuthStatus = { emailOtpConfigured: boolean };
 
-/** Signs out this device while preserving its local save and the remote player account. */
+/** Signs out this device and removes account-specific data cached on this device. */
 export async function logoutCloudPlayer(): Promise<void> {
   cloudSessionVersion += 1;
   latestCloudProgress = null;
   clearCloudRetry();
-  if (Capacitor.isNativePlatform()) await SecureCredential.remove({ key: credentialKey }).catch(() => {});
-  try { localStorage.removeItem(credentialKey); } catch { /* Secure storage is authoritative on native devices. */ }
+  if (Capacitor.isNativePlatform()) {
+    await Promise.all([
+      SecureCredential.remove({ key: credentialKey }).catch(() => {}),
+      SecureCredential.remove({ key: removeAdsCacheKey }).catch(() => {}),
+    ]);
+  }
+  try {
+    const accountScopedPrefixes = [migrationMarkerPrefix, pendingSyncPrefix, 'arrows_cosmetic_purchase_v1:'];
+    const keysToRemove = [credentialKey, removeAdsCacheKey];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key && accountScopedPrefixes.some((prefix) => key.startsWith(prefix))) keysToRemove.push(key);
+    }
+    keysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch { /* Secure storage is authoritative on native devices. */ }
 }
 
 async function saveCredential(credential: string) {
   if (Capacitor.isNativePlatform()) await SecureCredential.set({ key: credentialKey, value: credential });
   else localStorage.setItem(credentialKey, credential);
-}
-
-async function ensureGuest(credential: string, progress?: SavedProgress) {
-  const response = await fetch(`${apiBase}/api/v1/player/guest`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      credential, displayName: progress?.playerName || 'Player',
-      platform: Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web',
-      ...(progress ? { reportedProgress: { unlockedLevel: progress.unlockedLevel, completedLevels: Object.keys(progress.starsByLevel).length, totalCleared: progress.totalCleared } } : {}),
-    }),
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok) throw new Error('Player account is unavailable.');
-  return response.json() as Promise<{ data: { playerId: string; status: string; accountType: 'guest' | 'linked' } }>;
 }
 
 export function getCachedCloudReferenceData(): CloudReferenceData | null {
@@ -180,18 +164,18 @@ export async function verifyCloudPurchase(productId: string, purchaseToken: stri
   const health = await healthResponse.json().catch(() => null) as { billing?: string } | null;
   if (!healthResponse.ok || health?.billing !== 'configured') throw new Error('Google Play purchase verification is not configured.');
   const credential = await getCredential();
-  await ensureGuest(credential);
+  if (!credential) throw new Error('Sign in before verifying a purchase.');
   const response = await request('/api/v1/billing/verify', credential, { method: 'POST', body: JSON.stringify({ productId, purchaseToken }) }, 15_000);
   const payload = await response.json().catch(() => null) as { data?: PurchaseVerification; error?: { message?: string } } | null;
   if (!response.ok || !payload?.data?.verified) throw new Error(payload?.error?.message || 'Google Play purchase could not be verified.');
   return payload.data;
 }
 
-export async function claimCloudDailyReward(registerGuest = true): Promise<CloudDailyReward | null> {
+export async function claimCloudDailyReward(): Promise<CloudDailyReward | null> {
   if (!apiBase || !navigator.onLine) return null;
   try {
     const credential = await getCredential();
-    if (registerGuest) await ensureGuest(credential);
+    if (!credential) return null;
     const response = await request('/api/v1/player/daily-reward/claim', credential, { method: 'POST', body: '{}' });
     const payload = await response.json().catch(() => null) as { data?: CloudDailyReward } | null;
     return response.ok ? payload?.data ?? null : null;
@@ -206,6 +190,7 @@ export function cloudApiConfigured(): boolean {
 
 export async function getCloudIdentityInfo(): Promise<CloudIdentityInfo> {
   const credential = await getCredential();
+  if (!credential) throw new Error('Sign in to view your account.');
   const response = await request('/api/v1/player/identity', credential, {}, 8_000);
   const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo; error?: { message?: string } } | null;
   if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Linked sign-in methods could not be loaded.');
@@ -227,8 +212,10 @@ export async function getCloudAuthStatus(): Promise<CloudAuthStatus> {
 export async function requestCloudEmailOtp(email: string, action: 'sign-in' | 'link'): Promise<void> {
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const path = action === 'link' ? '/api/v1/player/auth/email/link/request' : '/api/v1/player/auth/email/request';
+  const credential = action === 'link' ? await getCredential() : '';
+  if (action === 'link' && !credential) throw new Error('Sign in before linking an email.');
   const response = action === 'link'
-    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify({ email }) }, 12_000)
+    ? await request(path, credential, { method: 'POST', body: JSON.stringify({ email }) }, 12_000)
     : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(12_000) });
   const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
   if (!response.ok) throw new Error(payload?.error?.message || 'Email code could not be sent. Please try again.');
@@ -239,8 +226,10 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
   const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
   const path = action === 'link' ? '/api/v1/player/auth/email/link/verify' : '/api/v1/player/auth/email/verify';
   const body = action === 'link' ? { email, code } : { email, code, platform };
+  const credential = action === 'link' ? await getCredential() : '';
+  if (action === 'link' && !credential) throw new Error('Sign in before linking an email.');
   const response = action === 'link'
-    ? await request(path, await getCredential(), { method: 'POST', body: JSON.stringify(body) }, 12_000)
+    ? await request(path, credential, { method: 'POST', body: JSON.stringify(body) }, 12_000)
     : await fetch(`${apiBase}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000) });
   const payload = await response.json().catch(() => null) as { data?: CloudIdentityInfo | CloudIdentitySession; error?: { message?: string } } | null;
   if (!response.ok || !payload?.data) throw new Error(payload?.error?.message || 'Email code could not be verified.');
@@ -256,8 +245,12 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: '
 export async function purchaseCloudCosmetic(cosmeticId: string): Promise<CloudCosmeticPurchase> {
   if (!apiBase) throw Object.assign(new Error('Cloud shop is not configured.'), { code: 'CLOUD_UNCONFIGURED' });
   const credential = await getCredential();
-  const account = await ensureGuest(credential);
-  const key = `arrows_cosmetic_purchase_v1:${account.data.playerId}:${cosmeticId}`;
+  if (!credential) throw new Error('Sign in before buying a cosmetic.');
+  const accountResponse = await request('/api/v1/player/me', credential, {}, 8_000);
+  const accountPayload = await accountResponse.json().catch(() => null) as { data?: { player?: { publicId?: string } } } | null;
+  const playerId = accountResponse.ok ? accountPayload?.data?.player?.publicId : undefined;
+  if (!playerId) throw new Error('Your signed-in player account could not be loaded.');
+  const key = `arrows_cosmetic_purchase_v1:${playerId}:${cosmeticId}`;
   let idempotencyKey = localStorage.getItem(key);
   if (!idempotencyKey) {
     idempotencyKey = randomUuid();
@@ -348,7 +341,7 @@ export function initializeCloudPlayer(progress: SavedProgress): Promise<CloudSyn
   return task;
 }
 
-/** Registers the guest, submits a one-time reviewable legacy claim, then syncs progress. Local save keys are never deleted. */
+/** Restores the signed-in player, submits a one-time reviewable legacy claim, then syncs progress. */
 async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion: number): Promise<CloudSyncResult | null> {
   if (!apiBase || !progress.cloudSync) return null;
   if (sessionVersion !== cloudSessionVersion) return null;
@@ -359,11 +352,14 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
   try {
     const credential = await getCredential(sessionVersion);
     if (!credential || sessionVersion !== cloudSessionVersion) return null;
-    const account = await ensureGuest(credential, progress);
-    if (sessionVersion !== cloudSessionVersion) return null;
     void refreshCloudReferenceData();
-    const migrationMarkerKey = `${migrationMarkerPrefix}${account.data.playerId}`;
-    const pendingSyncKey = `${pendingSyncPrefix}${account.data.playerId}`;
+    const accountResponse = await request('/api/v1/player/me', credential, {}, 8_000);
+    if (!accountResponse.ok) { scheduleCloudRetry(progress, sessionVersion); return null; }
+    const accountPayload = await accountResponse.json() as { data?: { player?: { publicId?: string } } };
+    const playerId = accountPayload.data?.player?.publicId;
+    if (!playerId || sessionVersion !== cloudSessionVersion) return null;
+    const migrationMarkerKey = `${migrationMarkerPrefix}${playerId}`;
+    const pendingSyncKey = `${pendingSyncPrefix}${playerId}`;
 
     if (!localStorage.getItem(migrationMarkerKey)) {
       const migrationResponse = await request('/api/v1/player/migrate', credential, { method: 'POST', body: JSON.stringify(createLegacyClaim(progress)) });
@@ -406,6 +402,7 @@ async function initializeCloudPlayerOnce(progress: SavedProgress, sessionVersion
 
 export async function deleteCloudAccount(): Promise<void> {
   const credential = await getCredential();
+  if (!credential) throw new Error('Sign in before deleting your account.');
   const response = await request('/api/v1/player/me/delete', credential, { method: 'POST', body: JSON.stringify({ confirm: true }) }, 12_000);
   if (!response.ok) throw new Error('Cloud account could not be deleted.');
   if (Capacitor.isNativePlatform()) await SecureCredential.remove({ key: credentialKey }).catch(() => {});

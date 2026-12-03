@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { SavedProgress } from './types';
+import { storageRepository as localStorage } from './storage.mjs';
 
 type SecureCredentialPlugin = {
   get(options: { key: string }): Promise<{ value: string | null }>;

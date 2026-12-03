@@ -17,7 +17,21 @@ import { billingConfigured } from './modules/billing/google-play.js';
 export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
-app.use((req, res, next) => { req.requestId = req.get('x-request-id')?.slice(0, 100) || randomUUID(); res.setHeader('x-request-id', req.requestId); next(); });
+app.use((req, res, next) => {
+  const incomingId = req.get('x-request-id') || '';
+  req.requestId = /^[A-Za-z0-9_.:-]{1,100}$/.test(incomingId) ? incomingId : randomUUID();
+  res.setHeader('x-request-id', req.requestId);
+  const startedAt = performance.now();
+  res.once('finish', () => {
+    const route = req.route?.path ? `${req.baseUrl}${String(req.route.path)}` : 'unmatched';
+    console.info(JSON.stringify({
+      level: 'info', event: 'http.request', requestId: req.requestId,
+      method: req.method, route, statusCode: res.statusCode,
+      durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+    }));
+  });
+  next();
+});
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: (origin, callback) => !origin || corsOrigins.includes(origin) || ['capacitor://localhost','https://localhost','http://localhost:3000'].includes(origin) ? callback(null, true) : callback(new Error('Origin not allowed')), methods: ['GET','POST','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Kt-Key-Id','X-Kt-Timestamp','X-Kt-Nonce','X-Kt-Admin','X-Kt-Permission','X-Kt-App','X-Kt-Signature'], maxAge: 600 }));
 app.use(express.json({ limit: '128kb', strict: true }));
@@ -34,11 +48,18 @@ app.use('/api/v1/billing', rateLimit({ windowMs: 60_000, limit: 20, standardHead
 app.use('/api/v1/admin', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/player/daily-reward', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false }));
 
-app.get('/health', async (_req, res) => {
+app.get('/health/live', (_req, res) => {
+  res.status(200).json({ status: 'ok', service: 'arrows-api', timestamp: new Date().toISOString() });
+});
+
+async function sendReadiness(_req: express.Request, res: express.Response) {
   const databaseConnected = mongoose.connection.readyState === 1;
   const billing = await billingConfigured().catch(() => false);
   res.status(databaseConnected ? 200 : 503).json({ status: databaseConnected ? 'ok' : 'degraded', service: 'arrows-api', database: databaseConnected ? 'connected' : 'disconnected', billing: billing ? 'configured' : 'unconfigured', timestamp: new Date().toISOString() });
-});
+}
+app.get('/health/ready', sendReadiness);
+// Keep the existing Render and client health-check path as a readiness alias.
+app.get('/health', sendReadiness);
 app.get('/api/v1/game/configuration', async (_req, res) => {
   const { GameConfig } = await import('./database/models/Content.js');
   const config = await GameConfig.findOne({ key: 'active' }).lean();

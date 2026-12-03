@@ -1,0 +1,25 @@
+{
+  "applicationId": "arrows",
+  "contractVersion": "1.0.0",
+  "capabilities": [
+    { "id": "overview", "status": "supported", "operations": ["GET /overview"] },
+    { "id": "player_search_and_details", "status": "supported", "operations": ["GET /players", "GET /players/{playerId}"] },
+    { "id": "player_suspension", "status": "supported", "operations": ["PATCH /players/{playerId}"] },
+    { "id": "progress_and_sync_inspection", "status": "supported", "operations": ["GET /players/{playerId}"] },
+    { "id": "wallet_and_ledger_inspection", "status": "supported", "operations": ["GET /players/{playerId}", "GET /transactions"] },
+    { "id": "coin_adjustments", "status": "supported", "operations": ["POST /transactions"] },
+    { "id": "legacy_migration_review", "status": "supported", "operations": ["GET /players/{playerId}", "PATCH /players/{playerId}/migration"] },
+    { "id": "cosmetics_and_inventory", "status": "supported", "operations": ["GET|POST /cosmetics", "PATCH /cosmetics/{cosmeticId}", "POST /players/{playerId}/inventory", "PATCH /players/{playerId}/inventory/{cosmeticId}"] },
+    { "id": "purchases_and_entitlements", "status": "partial", "operations": ["GET /purchases", "GET /players/{playerId}"], "limitations": ["Refund and revocation reconciliation controls are not exposed.", "Google Play verification is external and requires configured credentials."] },
+    { "id": "redeem_codes", "status": "partial", "operations": ["GET|POST /redeem-codes", "PATCH /redeem-codes/{codeId}"], "limitations": ["Dedicated redemption history and audit-log search routes are not exposed."] },
+    { "id": "remote_configuration", "status": "partial", "operations": ["GET|PATCH /configuration"], "limitations": ["Current API returns the latest 20 versions; restore/rollback is not exposed.", "Client adoption status is not reported."] },
+    { "id": "billing_settings", "status": "supported", "operations": ["GET|PATCH|DELETE /billing-settings"], "limitations": ["Secrets are write-only and never returned."] },
+    { "id": "coin_package_management", "status": "not_implemented", "operations": [] },
+    { "id": "achievements_administration", "status": "partial", "operations": ["GET /players/{playerId}"], "limitations": ["Per-player achievement progress is visible; catalog management is not exposed."] },
+    { "id": "giveaways", "status": "not_implemented", "operations": [] },
+    { "id": "daily_reward_administration", "status": "not_implemented", "operations": [] },
+    { "id": "analytics_and_revenue_reporting", "status": "partial", "operations": ["GET /overview"], "limitations": ["Overview labels gameplay as client-reported and revenue/ad reporting as unavailable; no analytics event or financial report route exists."] },
+    { "id": "audit_log_search", "status": "not_implemented", "operations": [] },
+    { "id": "integration_health", "status": "partial", "operations": ["GET /overview"], "limitations": ["Only the API overview and current billing configuration flags are exposed."] }
+  ]
+}

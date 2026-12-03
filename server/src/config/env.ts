@@ -23,6 +23,12 @@ const parsed = z.object({
 }).safeParse(process.env);
 if (!parsed.success) throw new Error(`Invalid Arrows API environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
 export const env = parsed.data;
+if (env.NODE_ENV === 'production') {
+  let databaseName = '';
+  try { databaseName = decodeURIComponent(new URL(env.MONGODB_URI).pathname.replace(/^\//, '')); }
+  catch { throw new Error('MONGODB_URI must be a valid MongoDB connection URI.'); }
+  if (databaseName !== 'arrows_prod') throw new Error('Production MONGODB_URI must select the dedicated arrows_prod database.');
+}
 type AdminServiceKey = { secret: string; permissions: string[] };
 let adminServiceKeys: Record<string, AdminServiceKey> = {};
 if (env.ADMIN_SERVICE_KEYS) {

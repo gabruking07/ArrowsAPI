@@ -2,13 +2,15 @@
 
 ## Existing storage inspected
 
-The game uses browser `localStorage` in its Capacitor WebView. It has no local SQLite database. The main profile keys are:
+The game currently uses browser `localStorage` in its Capacitor WebView and has no local SQLite database. Game and cloud code now access browser storage through the `BrowserStorageRepository` boundary in `src/game/storage.mjs`; this keeps existing synchronous save formats working while a native repository is evaluated. The maintained Capacitor Community SQLite project has a Capacitor 8 release, but dependency installation stalled in this network-restricted environment, so no SQLite plugin or partial native database was added. Existing saves continue to use the tested browser/WebView storage path.
+
+The main profile keys are:
 
 | Key | Contents / handling |
 | --- | --- |
 | `arrows_puzzle_progress_v3` | Signed-in player's level, stars, moves, daily history, coins, hints, cosmetics, custom levels, profile name and settings. Removed on sign-out and whenever the app starts without a linked account. |
 | `arrows_puzzle_progress_v2` | Legacy save fallback. Removed with other player data on sign-out or signed-out startup; it is not imported into a newly signed-in account. |
-| `arrows_puzzle_legacy_backup_v1` | Temporary raw backup of v3/v2 during a signed-in migration. Removed on sign-out or signed-out startup. |
+| `arrows_puzzle_legacy_backup_v1` | Reviewable raw backup of v3/v2 before active account data is cleared. Retained across sign-out and signed-out startup; never automatically imported into another account. |
 | `arrows_granted_coin_tokens_v1` | Local duplicate-display guard for Google Play coin purchase callbacks. Removed on sign-out. Play purchase tokens are re-verified against Google Play by the API. |
 | `arrows_cloud_credential_v1` | Cloud bearer credential. Removed from browser storage and Android Keystore on sign-out. |
 | `arrows_cloud_migration_v1:<playerId>` | Acknowledged migration marker. Removed on sign-out. |
@@ -38,4 +40,4 @@ Unique indexes protect player IDs, sessions, migrations, sync events, transactio
 
 ## Deletion
 
-An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. Signing out also clears account-specific local device data. Legacy guest accounts can be permanently deleted with the confirmed `delete:guest-accounts` server command.
+An authenticated player can request deletion with `POST /api/v1/player/me/delete` and `{ "confirm": true }`. The API revokes player sessions and deletes the player's profile, progress, wallet, inventory, purchases, entitlements, redemptions, migration and synchronization records in one transaction. This operation changes production records and must only be run when the player explicitly requests deletion. Legacy guest accounts remain retained; do not run `delete:guest-accounts` against production as part of this upgrade.

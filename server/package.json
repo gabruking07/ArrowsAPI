@@ -8,7 +8,10 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/security.test.js dist/modules/players/progress.test.js dist/modules/billing/google-play.test.js dist/player-api.integration.test.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --import tsx --test src/security.test.ts src/modules/players/progress.test.ts src/modules/billing/google-play.test.ts",
+    "test:integration": "node --import tsx --test src/player-api.integration.test.ts",
+    "test:security": "node --import tsx --test src/security.test.ts",
     "start": "node dist/server.js",
     "bootstrap:admin-key": "tsx src/scripts/generate-service-key.ts",
     "seed:catalog": "tsx src/scripts/seed-catalog.ts",

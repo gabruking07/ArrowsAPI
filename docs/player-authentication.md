@@ -10,6 +10,6 @@ Email codes expire after 10 minutes, have a one-minute resend cooldown, and allo
 
 ## Existing accounts
 
-Legacy guest accounts and their player records can be permanently removed from `server/` after building the API with `npm run build`, then running `npm run delete:guest-accounts -- --confirm-delete-guest-accounts`. The cleanup removes each guest's sessions, identities, progress, wallet, transactions, purchases, rewards, and other player-owned records. The command requires the explicit confirmation flag.
+Legacy guest records are retained. Do not run the `delete:guest-accounts` command against a production database as part of this implementation. Any future account migration or deletion requires a reviewed backup, an explicit migration plan, and approval before production data is changed.
 
-Signing out clears this device's saved player progress, profile name, credentials, pending sync snapshots, migration markers, and account-specific caches. Signing in again restores progress from the selected linked account. Local game saves from older guest sessions are cleared when the app starts without a linked account.
+Signing out clears the active device cache, credentials, pending sync snapshots, migration markers, and account-specific caches. A reviewable local backup of older `v2`/`v3` saves is retained under `arrows_puzzle_legacy_backup_v1`; the app does not automatically import it into a different account. Signing in restores progress from the selected linked account.

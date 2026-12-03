@@ -54,6 +54,6 @@ Player sign-in is owned by the Arrows API and uses email OTP through Resend. Pho
 
 Run the unit suite with `npm test` in `server/`. The database-backed API integration test runs only when `ARROWS_TEST_MONGODB_URI` points to a dedicated replica-set test deployment. It creates a random `arrows_test_*` database, verifies guest creation is unavailable, tests linked-player migration and sync retries, daily rewards and admin player reads, then drops only that test database. Do not point this variable at the production database.
 
-To permanently remove existing guest accounts and all associated player data from the configured Arrows database, run `npm run build` and then `npm run delete:guest-accounts -- --confirm-delete-guest-accounts` from `server/`.
+Legacy guest accounts and their records are retained. Do not run the `delete:guest-accounts` command against production as part of this upgrade. Any future cleanup needs a separate reviewed backup, migration plan, and explicit approval before production data changes.
 
 The real Google Play Publisher API path requires the production service account and a real Play purchase token; those external credentials are not present in this workspace.

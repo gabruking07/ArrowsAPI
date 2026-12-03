@@ -1,0 +1,22 @@
+{
+  "protocol": "kt-admin-hmac-v1",
+  "notice": "All values, identities, routes, and credentials in this file are synthetic. The test key must never be used in a deployed environment.",
+  "vectors": [
+    {
+      "name": "inventory-grant-post",
+      "keyId": "contract-test-key",
+      "keySecret": "arrows-contract-test-secret-do-not-use-in-production-32",
+      "timestamp": "1700000000000",
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAA",
+      "method": "POST",
+      "originalUrl": "/api/v1/admin/players/player_test_1/inventory",
+      "adminId": "synthetic-admin-1",
+      "permission": "arrows.inventory.manage",
+      "app": "arrows",
+      "body": { "cosmeticId": "classic_ink", "reason": "Synthetic contract test" },
+      "bodySha256": "7a159ba2602c842b1a3edff8514f92a3094f68c51037e30576e92516c8d65b70",
+      "canonical": "contract-test-key\n1700000000000\nAAAAAAAAAAAAAAAAAAAAAAAA\nPOST\n/api/v1/admin/players/player_test_1/inventory\nsynthetic-admin-1\narrows.inventory.manage\narrows\n7a159ba2602c842b1a3edff8514f92a3094f68c51037e30576e92516c8d65b70",
+      "signatureHex": "7b7d471d614f81912c671018c1478794879734dbcdcbdb0c00274d121a7c01be"
+    }
+  ]
+}

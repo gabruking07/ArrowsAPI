@@ -1,0 +1,20 @@
+{
+  "applicationId": "arrows",
+  "apiVersion": "v1",
+  "permissions": [
+    { "id": "arrows.overview.read", "description": "Read the Arrows operational overview." },
+    { "id": "arrows.players.read", "description": "Search players and inspect player details, progress, sync, wallet, purchases, inventory and migration state." },
+    { "id": "arrows.players.suspend", "description": "Suspend or restore a player with a reason." },
+    { "id": "arrows.inventory.manage", "description": "Grant a cosmetic or review a legacy cosmetic claim with a reason." },
+    { "id": "arrows.migrations.manage", "description": "Approve or reject a legacy coin claim with a reason; this does not change the wallet." },
+    { "id": "arrows.coins.read", "description": "Read paginated coin transactions." },
+    { "id": "arrows.coins.manage", "description": "Adjust a player's coins with a reason and idempotency key." },
+    { "id": "arrows.purchases.read", "description": "Read verified purchase records without raw purchase tokens." },
+    { "id": "arrows.cosmetics.read", "description": "Read the cosmetic catalog." },
+    { "id": "arrows.cosmetics.manage", "description": "Create or update a cosmetic catalog item." },
+    { "id": "arrows.redeem_codes.read", "description": "Read paginated redeem codes." },
+    { "id": "arrows.redeem_codes.create", "description": "Create or enable/disable redeem codes." },
+    { "id": "arrows.config.read", "description": "Read remote game and billing configuration." },
+    { "id": "arrows.config.manage", "description": "Publish game configuration or update/remove encrypted billing settings." }
+  ]
+}

@@ -1,5 +1,7 @@
 # KenoraTech Admin integration contract
 
+The canonical versioned bundle is now [`shared/contracts/admin/v1/`](../shared/contracts/admin/v1/), with an OpenAPI document, JSON schemas, TypeScript types, exact permissions, capability status, synthetic HMAC test vector, and checksum manifest. See [`docs/integration/ADMIN_INTEGRATION.md`](integration/ADMIN_INTEGRATION.md) for the signing specification and [`docs/integration/ADMIN_HANDOFF.md`](integration/ADMIN_HANDOFF.md) for the separate Admin proxy changes required to route inventory and migration permissions correctly. This older file remains a concise operational summary.
+
 The Arrows repository contains the independent API and its server-only admin routes. It does not contain the centralized KenoraTech Admin portal source, so the portal page itself cannot be edited here. The routes below let the existing portal backend display and manage real Arrows MongoDB records without exposing an Arrows service secret in browser code. The API CORS allow-list includes `https://admin.kenoratech.com` when configured.
 
 ## Signed service requests

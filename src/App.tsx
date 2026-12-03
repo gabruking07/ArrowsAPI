@@ -87,6 +87,7 @@ import {
   prewarmCampaignLevelInBackground,
 } from './game/campaignPrewarm';
 import { sound } from './game/sound';
+import { storageRepository as localStorage } from './game/storage.mjs';
 import {
   AppLanguage,
   AppTheme,
@@ -176,7 +177,10 @@ function preserveLegacyLocalStorage(): void {
 
 function clearLocalPlayerProgress(): void {
   try {
-    for (const key of [STORAGE_KEY, LEGACY_KEY_V2, LEGACY_BACKUP_KEY, GRANTED_COIN_TOKENS_KEY, CLOUD_IDENTITY_MARKER_KEY]) {
+    // Preserve a reviewable copy before clearing the active account cache. The
+    // backup is deliberately not loaded into a later account automatically.
+    preserveLegacyLocalStorage();
+    for (const key of [STORAGE_KEY, LEGACY_KEY_V2, GRANTED_COIN_TOKENS_KEY, CLOUD_IDENTITY_MARKER_KEY]) {
       localStorage.removeItem(key);
     }
   } catch { /* The in-memory signed-out state still starts clean. */ }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Award,
   Calendar,
   Check,
@@ -217,7 +218,7 @@ const ArrowsEmblem: React.FC<{ size?: 'lg' | 'md' }> = ({ size = 'lg' }) => {
         src="/assets/arrows/app-icon.png"
         alt="Arrows Logic Escape logo"
         referrerPolicy="no-referrer"
-        className="relative z-10 w-20 h-20 object-contain dark:invert dark:brightness-110"
+        className="relative z-10 w-20 h-20 object-contain"
       />
     </div>
   );
@@ -236,22 +237,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   language,
   onFinish,
 }) => {
-  const [pct, setPct] = useState(18);
+  const [showPublisher, setShowPublisher] = useState(true);
   const t = getTranslations(language);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setPct(65), 220);
-    const t2 = window.setTimeout(() => setPct(100), 580);
-    const t3 = window.setTimeout(onFinish, 1050);
+    const publisherTimer = window.setTimeout(() => setShowPublisher(false), 650);
+    const finishTimer = window.setTimeout(onFinish, 2000);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      window.clearTimeout(publisherTimer);
+      window.clearTimeout(finishTimer);
     };
   }, [onFinish]);
 
   return (
-    <PhoneShell>
+    <PhoneShell showWaves={false}>
       <div
         onClick={onFinish}
         role="button"
@@ -259,29 +258,50 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') onFinish();
         }}
-        className="flex-1 flex flex-col items-center justify-center px-8 pb-12 gap-8 cursor-pointer"
+        className="flex-1 flex flex-col items-center justify-center px-8 gap-5 cursor-pointer bg-[#01011E] text-white"
       >
-        <div className="flex flex-col items-center gap-2 text-center">
-          <ArrowsEmblem size="lg" />
-          <h1 className="font-display text-3xl font-bold tracking-tight text-slate-950 dark:text-white mt-1 text-balance leading-tight">
-            Arrows Logic Escape
-          </h1>
-          <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
-            {t.subtitle}
-          </p>
-        </div>
-
-        <div className="w-56 flex flex-col items-center gap-2.5 mt-4">
-          <div className="w-full h-2.5 rounded-full bg-violet-100 dark:bg-slate-800 overflow-hidden shadow-inner">
-            <div
-              className="h-full origin-left bg-gradient-to-r from-violet-600 to-indigo-500 transition-transform duration-300 ease-out"
-              style={{ transform: `scaleX(${pct / 100})` }}
-            />
+        {showPublisher ? (
+          <div className="flex flex-col items-center gap-2 text-center animate-splash-fade-in">
+            <span className="font-display text-lg font-semibold tracking-tight text-slate-100">
+              KenoraTech
+            </span>
+            <span className="text-[10px] font-medium tracking-[0.16em] text-slate-400">
+              PRESENTS
+            </span>
           </div>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {t.loading}
-          </span>
-        </div>
+        ) : (
+          <div className="flex flex-col items-center text-center animate-splash-fade-in">
+            <img
+              src="/assets/arrows/app-icon.png"
+              alt=""
+              aria-hidden="true"
+              className="w-44 h-44 object-contain"
+            />
+            <h1 className="font-display text-xl font-bold tracking-tight leading-tight mt-1">
+              ARROWS
+            </h1>
+            <p className="mt-2 text-xs font-medium text-indigo-200">
+              LOGIC ESCAPE
+            </p>
+            <p className="mt-2 text-[10px] font-medium text-slate-400">
+              THINK. UNBLOCK. ESCAPE.
+            </p>
+            <div
+              role="progressbar"
+              aria-label={t.loading}
+              aria-valuetext={t.loading}
+              className="relative w-28 h-4 mt-2 overflow-hidden"
+            >
+              <div className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-slate-700" />
+              <div className="absolute left-0 top-0 h-4 w-4 text-violet-400 animate-splash-arrow">
+                <ArrowRight className="h-4 w-4 stroke-[2.5] drop-shadow-[0_0_5px_rgba(139,92,246,0.85)]" />
+              </div>
+            </div>
+            <span className="mt-0.5 text-xs font-medium text-slate-200">
+              {t.loading}
+            </span>
+          </div>
+        )}
       </div>
     </PhoneShell>
   );
@@ -3164,7 +3184,7 @@ export const AboutSettingsScreen: React.FC<AboutSettingsScreenProps> = ({
                   src="/assets/arrows/app-icon.png"
                   alt="Arrows Logic Escape"
                   referrerPolicy="no-referrer"
-                  className="w-10 h-10 object-contain dark:invert dark:brightness-110"
+                  className="w-10 h-10 object-contain"
                 />
               </div>
               <div className="min-w-0">

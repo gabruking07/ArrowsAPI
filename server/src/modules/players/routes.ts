@@ -31,6 +31,63 @@ function emailOtpErrorResponse(res: Response, error: unknown) {
   return res.status(status).json({ error: { code, message } });
 }
 
+function buildEmailOtpMessage(code: string, action: 'sign-in' | 'link') {
+  const isLink = action === 'link';
+  const heading = isLink ? 'Verify your email' : 'Verify your sign-in';
+  const intro = isLink
+    ? 'Enter this verification code to securely link this email address to your Arrows account.'
+    : 'You’re one step away from your next challenge. Enter the verification code below to securely sign in to your account.';
+  const codeCells = code.split('').map((digit) => `<td align="center" valign="middle" width="44" height="52" style="width:44px;height:52px;padding:0;background:#eef0ff;border-radius:8px;color:#4f46e5;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:700;">${digit}</td>`).join('<td width="4" style="width:4px;font-size:0;line-height:0;">&nbsp;</td>');
+  const subject = isLink ? 'Your Arrows Logic Escape email verification code' : 'Your Arrows Logic Escape verification code';
+  const text = `${heading}\n\n${intro}\n\n${code}\n\nThis code expires in 10 minutes. Never share your verification code. If you did not request it, you can safely ignore this email.\n\nArrows Logic Escape\nPowered by KenoraTech\nSupport: support@kenoratech.com\nhttps://www.kenoratech.com`;
+  const html = `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+  <body style="margin:0;padding:24px 12px;background:#0d0d0d;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${heading} — your Arrows Logic Escape verification code is ready.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+      <tr><td align="center">
+        <table role="presentation" width="552" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:552px;border-collapse:separate;background:#f1f3f7;border-radius:12px;padding:11px;">
+          <tr><td align="center" style="background:#0b0e25;border-radius:11px;padding:23px 16px 19px;color:#ffffff;">
+            <div style="height:39px;line-height:39px;white-space:nowrap;font-size:32px;font-weight:800;letter-spacing:-5px;">
+              <span style="color:#685cff;">&#8592;</span><span style="color:#25b7ff;">&#8593;</span><span style="color:#8a45ff;">&#8594;</span>
+            </div>
+            <div style="margin-top:7px;font-size:18px;line-height:24px;font-weight:700;">ARROWS</div>
+            <div style="margin-top:5px;font-size:10px;line-height:16px;letter-spacing:.5px;">LOGIC ESCAPE</div>
+            <div style="margin-top:5px;color:#b7c6ff;font-size:10px;line-height:15px;">THINK. UNBLOCK. ESCAPE.</div>
+          </td></tr>
+          <tr><td style="padding-top:7px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;background:#ffffff;border-radius:11px;">
+              <tr><td align="center" style="padding:20px 15px 8px;font-size:17px;line-height:24px;font-weight:700;color:#101828;">${heading}</td></tr>
+              <tr><td align="center" style="padding:4px 20px 13px;font-size:13px;line-height:20px;color:#596579;">${intro}</td></tr>
+              <tr><td align="center" style="padding:0 8px 14px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>${codeCells}</tr></table>
+              </td></tr>
+              <tr><td align="center" style="padding:0 10px 22px;font-size:12px;line-height:18px;color:#62708a;">&#9432; This code expires in 10 minutes.</td></tr>
+              <tr><td style="padding:0 14px;"><div style="height:1px;background:#e1e4e8;font-size:0;line-height:0;">&nbsp;</div></td></tr>
+              <tr><td style="padding:18px 15px 16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                  <tr>
+                    <td width="24" valign="top" style="width:24px;padding-top:1px;color:#5750ff;font-size:17px;line-height:20px;">&#10003;</td>
+                    <td valign="top" style="font-size:12px;line-height:19px;color:#172033;"><strong>Keep your account secure</strong><br><span style="color:#667085;font-size:11px;">Never share your verification code. If you didn’t request this code, you can safely ignore this email.</span></td>
+                  </tr>
+                </table>
+              </td></tr>
+            </table>
+          </td></tr>
+          <tr><td align="center" style="padding:17px 10px 10px;color:#19233a;font-size:12px;line-height:20px;">
+            <strong>Powered by KenoraTech</strong><br>
+            <a href="mailto:support@kenoratech.com" style="color:#5145cd;text-decoration:none;">Support</a><span style="color:#8590a3;"> &middot; Privacy Policy &middot; </span><a href="https://www.kenoratech.com" style="color:#5145cd;text-decoration:none;">Website</a><br>
+            <span style="color:#73809a;font-size:11px;">&copy; ${new Date().getFullYear()} KenoraTech. All rights reserved.</span>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+  return { subject, text, html };
+}
+
 async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
   if (!emailOtpConfigured()) throw Object.assign(new Error('Email codes are not configured. Set RESEND_API_KEY and EMAIL_OTP_FROM on the server.'), { status: 503, code: 'EMAIL_OTP_UNCONFIGURED' });
   const now = new Date();
@@ -44,15 +101,19 @@ async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId:
 
   const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
   const challenge = await EmailOtpChallenge.create({ email, codeHash: emailOtpHash(email, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
+  const message = buildEmailOtpMessage(code, action);
+  const configuredFrom = env.EMAIL_OTP_FROM!;
+  const from = configuredFrom.includes('<') ? configuredFrom : `Arrows Logic Escape <${configuredFrom}>`;
   try {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({
-        from: env.EMAIL_OTP_FROM,
+        from,
         to: [email],
-        subject: 'Your Arrows sign-in code',
-        text: `Your Arrows ${action === 'link' ? 'account-linking' : 'sign-in'} code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
       }),
       signal: AbortSignal.timeout(10_000),
     });

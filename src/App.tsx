@@ -155,6 +155,7 @@ const LEGACY_BACKUP_KEY = 'arrows_puzzle_legacy_backup_v1';
 const CLOUD_IDENTITY_MARKER_KEY = 'arrows_cloud_identity_linked_v1';
 const FPS_LIMIT_STORAGE_KEY = 'arrows_game_fps_limit_v1';
 const GUEST_THEME_STORAGE_KEY = 'arrows_guest_theme_v1';
+const GUEST_HAPTIC_STORAGE_KEY = 'arrows_guest_haptic_v1';
 const MAX_HEARTS = 3;
 
 function loadFpsLimit(): FpsLimit {
@@ -283,6 +284,14 @@ function loadGuestTheme(): AppTheme {
   }
 }
 
+function loadGuestHapticIntensity(): HapticIntensity {
+  try {
+    return parseHapticIntensity(localStorage.getItem(GUEST_HAPTIC_STORAGE_KEY), undefined);
+  } catch {
+    return 'light';
+  }
+}
+
 function applyDocumentTheme(theme: AppTheme): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -295,7 +304,13 @@ function applyDocumentTheme(theme: AppTheme): void {
 function loadProgress(): SavedProgress {
   if (!hasLinkedCloudIdentity()) {
     clearLocalPlayerProgress();
-    return { ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false };
+    return {
+      ...DEFAULT_PROGRESS,
+      playerName: '',
+      theme: loadGuestTheme(),
+      hapticIntensity: loadGuestHapticIntensity(),
+      cloudSync: false,
+    };
   }
   preserveLegacyLocalStorage();
   try {
@@ -490,9 +505,13 @@ function loadProgress(): SavedProgress {
 
 function saveProgress(p: SavedProgress): void {
   try {
+    const previousUpdatedAt = Date.parse(p.updatedAt ?? '');
+    const updatedAt = new Date(
+      Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+    ).toISOString();
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ ...p, updatedAt: new Date().toISOString() })
+      JSON.stringify({ ...p, updatedAt })
     );
   } catch {
     // Ignore storage errors
@@ -636,6 +655,9 @@ export default function App() {
         // A sync started before a theme selection may finish afterward. Keep
         // the newer in-memory choice instead of flashing back to its snapshot.
         if (current.theme !== snapshot.theme) merged.theme = current.theme;
+        if (current.hapticIntensity !== snapshot.hapticIntensity) {
+          merged.hapticIntensity = current.hapticIntensity;
+        }
         return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
       });
     });
@@ -1456,6 +1478,11 @@ export default function App() {
         }
       }
       setProgress((p) => ({ ...p, hapticIntensity: intensity }));
+      try {
+        localStorage.setItem(GUEST_HAPTIC_STORAGE_KEY, intensity);
+      } catch {
+        // Keep the selected vibration mode for this session if storage is unavailable.
+      }
     },
     []
   );
@@ -2772,7 +2799,7 @@ export default function App() {
           cloudPlayerIdRef.current = null;
           setAnalyticsConsent(false);
           storeCloudIdentityLinked(false);
-          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false });
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), hapticIntensity: loadGuestHapticIntensity(), cloudSync: false });
           await logoutTask;
         }}
         onDeleteCloudAccount={async () => {
@@ -2784,7 +2811,7 @@ export default function App() {
           cloudPlayerIdRef.current = null;
           setAnalyticsConsent(false);
           storeCloudIdentityLinked(false);
-          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false });
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), hapticIntensity: loadGuestHapticIntensity(), cloudSync: false });
         }}
         cloudIdentityLinked={cloudIdentityLinked}
         loginRequired={loginRequired}

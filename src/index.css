@@ -106,6 +106,49 @@
   animation: cloud-sync-progress 1.2s ease-in-out infinite;
 }
 
+@keyframes splash-arrow-travel {
+  0% {
+    transform: translateX(0);
+    opacity: 0.35;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(96px);
+    opacity: 1;
+  }
+}
+
+.animate-splash-arrow {
+  animation: splash-arrow-travel 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes splash-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-splash-fade-in {
+  animation: splash-fade-in 260ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-splash-arrow {
+    animation: none;
+  }
+
+  .animate-splash-fade-in {
+    animation: none;
+  }
+}
+
 @keyframes streak-flame-pulse {
   0% {
     transform: scale3d(1, 1, 1);

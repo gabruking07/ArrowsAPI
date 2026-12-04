@@ -9,11 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
-  Code,
   Crown,
-  BookOpen,
-  ExternalLink,
-  FileText,
   Flame,
   Gauge,
   Gift,
@@ -24,7 +20,6 @@ import {
   Lock,
   LoaderCircle,
   LogOut,
-  Mail,
   Monitor,
   Moon,
   Music,
@@ -76,101 +71,7 @@ import {
   TOTAL_LEVELS,
 } from '../game/types';
 import { PhoneShell } from './PhoneShell';
-
-const PRIVACY_POLICY_URL =
-  (import.meta.env.VITE_PRIVACY_POLICY_URL as string | undefined)?.trim() || '';
-
-const PORTFOLIO_DISPLAY_URL = 'www.kenoratech.com';
-const PORTFOLIO_HREF = 'https://www.kenoratech.com/';
-
-const PortfolioPreviewBox: React.FC<{
-  language: AppLanguage;
-  onClose: () => void;
-}> = ({ language, onClose }) => {
-  const t = getTranslations(language);
-  const [frameLoaded, setFrameLoaded] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setFrameLoaded(true), 2800);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Raj Patel Portfolio"
-      className="absolute inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-5"
-    >
-      <div className="w-full max-w-[332px] h-[390px] rounded-2xl bg-white dark:bg-slate-900 border border-violet-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col">
-        <div className="h-11 px-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Globe className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-            <span className="text-[11px] font-mono-num font-medium text-slate-700 dark:text-slate-200 truncate">
-              {PORTFOLIO_DISPLAY_URL}
-            </span>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <a
-              href={PORTFOLIO_HREF}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t.openPortfolio}
-              title={t.openPortfolio}
-              className="w-7 h-7 rounded-full text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                onClose();
-              }}
-              aria-label={t.close}
-              className="w-7 h-7 rounded-full text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="relative flex-1 min-h-0 bg-white dark:bg-slate-950">
-          {!frameLoaded && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/85 dark:bg-slate-950/85 z-10">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {t.loadingPage}
-              </span>
-            </div>
-          )}
-          <iframe
-            src={PORTFOLIO_HREF}
-            title="Raj Patel Portfolio"
-            onLoad={() => setFrameLoaded(true)}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-            referrerPolicy="no-referrer"
-            className="w-full h-full border-0 bg-white"
-          />
-        </div>
-
-        <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-            {t.developedBy}
-          </span>
-          <a
-            href={PORTFOLIO_HREF}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold shrink-0 transition-colors"
-          >
-            <span>{t.openPortfolio}</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-};
+import { NotificationPermissionDialog } from './NotificationPermissionDialog';
 
 interface SubHeaderProps {
   title: string;
@@ -322,11 +223,7 @@ interface HomeScreenProps {
   removeAdsPrice: string;
   iapBusy: boolean;
   entryAnim?: 'from-splash' | 'from-sub';
-  aboutOpen?: boolean;
-  portfolioOpen?: boolean;
   statusNotice?: string | null;
-  onSetAboutOpen?: (open: boolean) => void;
-  onSetPortfolioOpen?: (open: boolean) => void;
   onPlayContinue: () => void;
   onOpenLevels: () => void;
   onOpenDaily: () => void;
@@ -340,6 +237,9 @@ interface HomeScreenProps {
   onClaimDailyLogin: () => void;
   dailyClaiming: boolean;
   onPurchaseRemoveAds: () => void;
+  notificationRationaleOpen: boolean;
+  onEnableNotifications: () => void;
+  onDismissNotificationRationale: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -347,11 +247,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   removeAdsPrice,
   iapBusy,
   entryAnim = 'from-splash',
-  aboutOpen,
-  portfolioOpen,
   statusNotice = null,
-  onSetAboutOpen,
-  onSetPortfolioOpen,
   onPlayContinue,
   onOpenLevels,
   onOpenDaily,
@@ -365,22 +261,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onClaimDailyLogin,
   dailyClaiming,
   onPurchaseRemoveAds,
+  notificationRationaleOpen,
+  onEnableNotifications,
+  onDismissNotificationRationale,
 }) => {
-  const [localAbout, setLocalAbout] = useState(false);
-  const [localPortfolio, setLocalPortfolio] = useState(false);
-  const showAbout = aboutOpen ?? localAbout;
-  const showPortfolio = portfolioOpen ?? localPortfolio;
-  const setShowPortfolio = (open: boolean) => {
-    setLocalPortfolio(open);
-    onSetPortfolioOpen?.(open);
-  };
-  const setShowAbout = (open: boolean) => {
-    setLocalAbout(open);
-    onSetAboutOpen?.(open);
-    if (!open) {
-      setShowPortfolio(false);
-    }
-  };
   const [streakPulseKey, setStreakPulseKey] = useState<number>(0);
   const prevStreakCountRef = useRef<number>(progress.loginStreakCount);
   const t = getTranslations(progress.language);
@@ -755,7 +639,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </div>
 
-      {/* Bottom 3 Circular Utility Buttons */}
+      {/* Bottom utility buttons */}
       <div className="flex items-center justify-center gap-5 pb-7 pt-2">
         <button
           type="button"
@@ -775,73 +659,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         >
           <Star className="w-5 h-5 fill-indigo-800 dark:fill-violet-300" />
         </button>
-        <button
-          type="button"
-          onClick={() => handleAction(() => setShowAbout(true))}
-          aria-label={t.aboutArrows}
-          title={t.aboutArrows}
-          className="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.08)] text-indigo-800 dark:text-violet-300 flex items-center justify-center transition-colors cursor-pointer"
-        >
-          <Info className="w-5 h-5" />
-        </button>
       </div>
       </div>
 
-      {/* Inline About Popover inside frame */}
-      {showAbout && (
-        <div className="absolute inset-0 z-40 bg-slate-950/35 backdrop-blur-[2px] flex items-center justify-center p-6">
-          <div className="w-full rounded-3xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 p-6 shadow-2xl flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-slate-950 dark:text-white">
-                {t.aboutArrows}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAbout(false)}
-                aria-label={t.close}
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {t.aboutBody}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setShowPortfolio(true);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-violet-50/90 dark:bg-slate-800/80 hover:bg-violet-100/80 dark:hover:bg-slate-800 border border-violet-200/80 dark:border-slate-700 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-            >
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-violet-800 dark:text-violet-300">
-                  {t.developedBy}
-                </div>
-                <div className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
-                  {PORTFOLIO_DISPLAY_URL}
-                </div>
-              </div>
-              <ExternalLink className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAbout(false)}
-              className="mt-1 w-full py-2.5 rounded-full bg-violet-600 text-white text-sm font-semibold cursor-pointer"
-            >
-              {t.gotIt}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showPortfolio && (
-        <PortfolioPreviewBox
-          language={progress.language}
-          onClose={() => setShowPortfolio(false)}
-        />
-      )}
+      {notificationRationaleOpen && <NotificationPermissionDialog language={progress.language} onAllow={onEnableNotifications} onDismiss={onDismissNotificationRationale} />}
 
       {statusNotice && (
         <div
@@ -2473,9 +2294,7 @@ interface SettingsScreenProps {
   notificationDeviceStatus: NotificationDeviceStatus;
   iapBusy: boolean;
   entryAnim?: 'from-parent' | 'from-sub';
-  privacyOpen?: boolean;
   statusNotice?: string | null;
-  onSetPrivacyOpen?: (open: boolean) => void;
   onToggleMusic: () => void;
   onToggleMute: () => void;
   onChangeHapticIntensity: (intensity: HapticIntensity) => void;
@@ -2491,6 +2310,9 @@ interface SettingsScreenProps {
   onOpenAdPrivacyOptions: () => void;
   onShareApp: () => void;
   onBack: () => void;
+  notificationRationaleOpen: boolean;
+  onRequestNotifications: () => void;
+  onDismissNotificationRationale: () => void;
 }
 
 const SwitchToggle: React.FC<{
@@ -2532,9 +2354,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   notificationDeviceStatus,
   iapBusy,
   entryAnim = 'from-parent',
-  privacyOpen,
   statusNotice = null,
-  onSetPrivacyOpen,
   onToggleMusic,
   onToggleMute,
   onChangeHapticIntensity,
@@ -2545,19 +2365,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onRestorePurchases,
   onToggleAnalyticsConsent,
   onEnableNotifications,
+  notificationRationaleOpen,
+  onRequestNotifications,
+  onDismissNotificationRationale,
   onDisableNotifications,
   onChangeNotificationPreference,
   onOpenAdPrivacyOptions,
   onShareApp,
   onBack,
 }) => {
-  const [localPrivacy, setLocalPrivacy] = useState(false);
-  const [showNotificationRationale, setShowNotificationRationale] = useState(false);
-  const showPrivacy = privacyOpen ?? localPrivacy;
-  const setShowPrivacy = (open: boolean) => {
-    setLocalPrivacy(open);
-    onSetPrivacyOpen?.(open);
-  };
   const t = getTranslations(language);
   const themeLabel =
     theme === 'light'
@@ -2604,11 +2420,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <SwitchToggle
               checked={notificationPreferences.enabled}
               label={t.notificationEnable}
-              onToggle={() => notificationPreferences.enabled ? onDisableNotifications() : setShowNotificationRationale(true)}
+              onToggle={() => notificationPreferences.enabled ? onDisableNotifications() : onRequestNotifications()}
             />
           </div>
           {!notificationDeviceStatus.available ? (
             <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.notificationUnavailable}</p>
+          ) : notificationPreferences.enabled && ['prompt', 'prompt-with-rationale'].includes(notificationDeviceStatus.permission) ? (
+            <button type="button" onClick={onRequestNotifications} className="min-h-11 text-left text-xs font-semibold text-violet-700 dark:text-violet-300">{t.notificationEnableButton}</button>
           ) : !notificationPreferences.enabled && notificationDeviceStatus.permission === 'denied' ? (
             <p className="text-[11px] text-amber-700 dark:text-amber-300">{t.notificationPermissionDenied}</p>
           ) : notificationPreferences.enabled && (notificationDeviceStatus.permission !== 'granted' || !notificationDeviceStatus.systemEnabled) ? (
@@ -2800,22 +2618,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => {
-            sound.playClick();
-            setShowPrivacy(true);
-          }}
-          className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-violet-50/50 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-xs transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <FileText className="w-5 h-5 text-slate-800 dark:text-violet-400" />
-            <span className="text-sm font-semibold text-slate-900 dark:text-white">
-              {t.privacyPolicy}
-            </span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </button>
 
         {analyticsAvailable && <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
           <div className="flex flex-col min-w-0">
@@ -2882,102 +2684,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
       </div>
 
-      {showPrivacy && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="privacy-policy-title"
-          className="absolute inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-5"
-        >
-          <div className="w-full max-h-[82%] rounded-3xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 p-5 shadow-2xl flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2 shrink-0">
-              <div className="min-w-0">
-                <h3
-                  id="privacy-policy-title"
-                  className="font-display text-lg font-bold text-slate-950 dark:text-white"
-                >
-                  {t.privacyPolicy}
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {t.privacyUpdated}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPrivacy(false)}
-                aria-label={t.close}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              <p>{t.privacySummary}</p>
-              <div>
-                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
-                  {t.privacySectionDataTitle}
-                </h4>
-                <p>{t.privacySectionDataBody}</p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
-                  {t.privacySectionAccountTitle}
-                </h4>
-                <p>{t.privacySectionAccountBody}</p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
-                  {t.privacySectionAdsTitle}
-                </h4>
-                <p>{t.privacySectionAdsBody}</p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-slate-900 dark:text-white mb-0.5">
-                  {t.privacySectionBillingTitle}
-                </h4>
-                <p>{t.privacySectionBillingBody}</p>
-              </div>
-
-              {PRIVACY_POLICY_URL && (
-                <a
-                  href={PRIVACY_POLICY_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold hover:underline"
-                >
-                  <span>{t.privacyExternalLink}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowPrivacy(false)}
-              className="w-full h-11 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shrink-0 cursor-pointer"
-            >
-              {t.gotIt}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showNotificationRationale && (
-        <div role="dialog" aria-modal="true" aria-labelledby="notification-rationale-title" className="absolute inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-5">
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-700 p-5 shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <Bell className="w-5 h-5 text-violet-600 dark:text-violet-400" />
-              <h3 id="notification-rationale-title" className="font-display text-lg font-bold text-slate-950 dark:text-white">{t.notificationsTitle}</h3>
-            </div>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{t.notificationPermissionRationale}</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setShowNotificationRationale(false)} className="flex-1 h-11 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold">{t.cancel}</button>
-              <button type="button" onClick={() => { setShowNotificationRationale(false); onEnableNotifications(); }} className="flex-1 h-11 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold">{t.notificationEnableButton}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {notificationRationaleOpen && <NotificationPermissionDialog language={language} onAllow={onEnableNotifications} onDismiss={onDismissNotificationRationale} />}
 
       {statusNotice && (
         <div
@@ -3223,256 +2930,6 @@ export const LanguageSettingsScreen: React.FC<LanguageSettingsScreenProps> = ({
           </button>
         </div>
       </div>
-    </PhoneShell>
-  );
-};
-
-/* -------------------------------------------------------------------------- */
-/*                            ABOUT SETTINGS SCREEN                           */
-/* -------------------------------------------------------------------------- */
-
-interface AboutSettingsScreenProps {
-  language: AppLanguage;
-  portfolioOpen?: boolean;
-  onSetPortfolioOpen?: (open: boolean) => void;
-  onOpenPrivacy: () => void;
-  onShareApp: () => void;
-  onBack: () => void;
-}
-
-export const AboutSettingsScreen: React.FC<AboutSettingsScreenProps> = ({
-  language,
-  portfolioOpen,
-  onSetPortfolioOpen,
-  onOpenPrivacy,
-  onShareApp,
-  onBack,
-}) => {
-  const [localPortfolio, setLocalPortfolio] = useState(false);
-  const [showLicenses, setShowLicenses] = useState(false);
-  const [showTerms, setShowTerms] = useState(false);
-  const showPortfolio = portfolioOpen ?? localPortfolio;
-  const setShowPortfolio = (open: boolean) => {
-    setLocalPortfolio(open);
-    onSetPortfolioOpen?.(open);
-  };
-  const t = getTranslations(language);
-  const labels = {
-    English: {
-      description: 'Challenge your mind, find the correct sequence and escape every puzzle. Every arrow matters. Every move counts.',
-      website: 'Official Website',
-      contact: 'Contact & Support',
-      terms: 'Terms & Conditions',
-      rate: 'Rate Our Game',
-      share: 'Share Game',
-      licenses: 'Open Source Licenses',
-      termsInfo: 'For the current Terms & Conditions, please contact KenoraTech Support.',
-      contactTerms: 'Contact Support',
-      licenseIntro: 'This app includes these direct open-source dependencies:',
-      footer: 'Made with passion in India',
-      allRights: 'All rights reserved.',
-    },
-    Hindi: {
-      description: 'अपने दिमाग को चुनौती दें, सही क्रम खोजें और हर पहेली से बाहर निकलें। हर तीर मायने रखता है। हर चाल महत्वपूर्ण है।',
-      website: 'आधिकारिक वेबसाइट',
-      contact: 'संपर्क और सहायता',
-      terms: 'नियम और शर्तें',
-      rate: 'हमारे गेम को रेट करें',
-      share: 'गेम शेयर करें',
-      licenses: 'ओपन सोर्स लाइसेंस',
-      termsInfo: 'वर्तमान नियमों और शर्तों के लिए KenoraTech सहायता से संपर्क करें।',
-      contactTerms: 'सहायता से संपर्क करें',
-      licenseIntro: 'इस ऐप में ये सीधे ओपन-सोर्स डिपेंडेंसी शामिल हैं:',
-      footer: 'भारत में लगन से बनाया गया',
-      allRights: 'सर्वाधिकार सुरक्षित।',
-    },
-    Gujarati: {
-      description: 'તમારા મગજને પડકારો, યોગ્ય ક્રમ શોધો અને દરેક પઝલમાંથી બહાર નીકળો. દરેક તીર મહત્વનું છે. દરેક ચાલ ગણાય છે.',
-      website: 'સત્તાવાર વેબસાઇટ',
-      contact: 'સંપર્ક અને સહાય',
-      terms: 'નિયમો અને શરતો',
-      rate: 'અમારી ગેમને રેટ કરો',
-      share: 'ગેમ શેર કરો',
-      licenses: 'ઓપન સોર્સ લાઇસન્સ',
-      termsInfo: 'વર્તમાન નિયમો અને શરતો માટે KenoraTech સપોર્ટનો સંપર્ક કરો.',
-      contactTerms: 'સપોર્ટનો સંપર્ક કરો',
-      licenseIntro: 'આ એપમાં આ સીધી ઓપન-સોર્સ ડિપેન્ડન્સી સામેલ છે:',
-      footer: 'ભારતમાં ઉત્સાહથી બનાવ્યું',
-      allRights: 'બધા અધિકારો સુરક્ષિત.',
-    },
-  }[language];
-  const rowClassName =
-    'w-full min-h-9 px-0.5 flex items-center gap-2.5 text-left text-[13px] text-slate-800 dark:text-slate-100 hover:text-violet-700 dark:hover:text-violet-300 transition-colors cursor-pointer';
-  const supportMail = 'mailto:support@kenoratech.com';
-  const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.arrows.puzzle';
-
-  const actionRow = (
-    icon: React.ReactNode,
-    label: string,
-    onClick: () => void,
-  ) => (
-    <button
-      type="button"
-      onClick={() => {
-        sound.playClick();
-        onClick();
-      }}
-      className={rowClassName}
-    >
-      <span className="w-4 h-4 shrink-0 text-slate-700 dark:text-slate-300">
-        {icon}
-      </span>
-      <span className="flex-1">{label}</span>
-      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-    </button>
-  );
-
-  const externalRow = (
-    icon: React.ReactNode,
-    label: string,
-    href: string,
-  ) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={() => sound.playClick()}
-      className={rowClassName}
-    >
-      <span className="w-4 h-4 shrink-0 text-slate-700 dark:text-slate-300">
-        {icon}
-      </span>
-      <span className="flex-1">{label}</span>
-      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-    </a>
-  );
-
-  return (
-    <PhoneShell showWaves={false}>
-      <div className="flex-1 flex flex-col min-h-0 animate-screen-enter-right">
-        <header className="h-12 px-4 flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              sound.unlockAndSyncMusic();
-              sound.playClick();
-              onBack();
-            }}
-            aria-label={t.back}
-            className="w-8 h-8 -ml-1 rounded-full text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <h2 className="text-sm font-semibold text-slate-950 dark:text-white">
-            {t.aboutLabel}
-          </h2>
-        </header>
-
-        <main className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
-          <section className="flex flex-col items-center text-center pt-3 pb-4">
-            <div className="w-20 h-20 rounded-2xl bg-slate-950 flex items-center justify-center overflow-hidden">
-              <img
-                src="/assets/arrows/app-icon.png"
-                alt="Arrows Logic Escape app icon"
-                className="w-full h-full p-1.5 object-contain"
-              />
-            </div>
-            <h1 className="mt-2 font-display text-lg font-semibold leading-tight text-slate-950 dark:text-white">
-              Arrows Logic Escape
-            </h1>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {t.subtitle}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Version 1.0.0
-            </p>
-            <p className="mt-5 max-w-[520px] text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-              {labels.description}
-            </p>
-          </section>
-
-          <div className="border-t border-slate-200 dark:border-slate-800" />
-          <nav aria-label="About links" className="py-2">
-            {actionRow(<Code className="w-4 h-4" />, 'Developed by KenoraTech', () => setShowPortfolio(true))}
-            {externalRow(<Globe className="w-4 h-4" />, labels.website, PORTFOLIO_HREF)}
-            {externalRow(<Mail className="w-4 h-4" />, labels.contact, supportMail)}
-            {actionRow(<ShieldCheck className="w-4 h-4" />, t.privacyPolicy, onOpenPrivacy)}
-            {actionRow(<FileText className="w-4 h-4" />, labels.terms, () => setShowTerms(true))}
-            {externalRow(<Star className="w-4 h-4" />, labels.rate, playStoreUrl)}
-            {actionRow(<Share2 className="w-4 h-4" />, labels.share, onShareApp)}
-            {actionRow(<BookOpen className="w-4 h-4" />, labels.licenses, () => setShowLicenses(true))}
-          </nav>
-
-          <footer className="border-t border-slate-200 dark:border-slate-800 pt-4 pb-1 text-center">
-            <p className="text-xs font-semibold text-slate-900 dark:text-white">KenoraTech</p>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{labels.footer}</p>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              © 2026 KenoraTech. {labels.allRights}
-            </p>
-          </footer>
-        </main>
-      </div>
-
-      {showPortfolio && (
-        <PortfolioPreviewBox
-          language={language}
-          onClose={() => setShowPortfolio(false)}
-        />
-      )}
-      {(showLicenses || showTerms) && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="absolute inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-5"
-        >
-          <div className="w-full max-w-[340px] max-h-[82%] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-slate-950 dark:text-white">
-                {showLicenses ? labels.licenses : labels.terms}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setShowLicenses(false);
-                  setShowTerms(false);
-                }}
-                aria-label={t.close}
-                className="w-7 h-7 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {showLicenses ? (
-              <div className="p-4 overflow-y-auto">
-                <p className="text-xs text-slate-600 dark:text-slate-300 mb-3">{labels.licenseIntro}</p>
-                <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                  <li>@capacitor-community/admob — MIT</li>
-                  <li>@capacitor/android — MIT</li>
-                  <li>@capacitor/app — MIT</li>
-                  <li>@capacitor/core — MIT</li>
-                  <li>@capacitor/local-notifications — MIT</li>
-                  <li>@capgo/native-purchases — MPL-2.0</li>
-                  <li>lucide-react — ISC</li>
-                  <li>react — MIT</li>
-                  <li>react-dom — MIT</li>
-                </ul>
-              </div>
-            ) : (
-              <div className="p-4 flex flex-col gap-3">
-                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{labels.termsInfo}</p>
-                <a
-                  href={`${supportMail}?subject=Terms%20%26%20Conditions`}
-                  className="h-10 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
-                >
-                  <Mail className="w-4 h-4" />
-                  {labels.contactTerms}
-                </a>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </PhoneShell>
   );
 };

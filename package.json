@@ -18,7 +18,7 @@
     "android:bundle": "node scripts/android-build.mjs bundle",
     "lint": "tsc --noEmit",
     "typecheck": "npm run lint && npm run build:server",
-    "test:unit": "node --test tests/game-performance.test.mjs tests/storage.test.mjs tests/sync-retry.test.mjs scripts/android-build.test.mjs && node --experimental-strip-types --test tests/notifications.test.mjs && npm --prefix server run test:unit",
+    "test:unit": "node --test tests/game-performance.test.mjs tests/storage.test.mjs tests/sync-retry.test.mjs scripts/android-build.test.mjs && node --experimental-strip-types --test tests/notifications.test.mjs tests/about.test.mjs && npm --prefix server run test:unit",
     "test:integration": "npm --prefix server run test:integration",
     "test:security": "npm --prefix server run test:security",
     "test": "npm run test:unit && npm run test:integration",

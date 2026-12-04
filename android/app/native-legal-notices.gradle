@@ -1,0 +1,59 @@
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+
+// Preserve notices from the actual resolved Android runtime, not build tooling or tests.
+tasks.register('generateArrowsNativeLegalNotices') {
+    def destination = file('../../public/legal/android-third-party-notices.txt')
+    outputs.file(destination)
+    outputs.upToDateWhen { false }
+    doLast {
+        def sections = ['ARROWS LOGIC ESCAPE — ANDROID THIRD-PARTY LEGAL NOTICES']
+        def isNotice = { String name ->
+            name ==~ /(?i).*(license|licence|notice|copying)(\.[^\/]*)?$/
+        }
+        def artifacts = configurations.releaseRuntimeClasspath.incoming.artifactView {
+            componentFilter { id -> id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+        }.artifacts.artifacts
+        artifacts.sort { it.id.componentIdentifier.toString() }.each { artifact ->
+            def module = artifact.id.componentIdentifier
+            def lines = [module.toString()]
+            def pomRoot = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1/${module.group}/${module.module}/${module.version}")
+            if (pomRoot.isDirectory()) {
+                fileTree(pomRoot).matching { include '**/*.pom' }.files.sort().each { pom ->
+                    def xml = pom.getText('UTF-8')
+                    for (tag in ['name', 'url', 'licenses', 'organization']) {
+                        def match = (xml =~ /(?s)<${tag}>(.*?)<\/${tag}>/)
+                        if (match.find()) lines.add("${tag}: " + match.group(1).replaceAll(/<[^>]+>/, ' ').replaceAll(/\s+/, ' ').trim())
+                    }
+                }
+            }
+            if (artifact.file.name.endsWith('.aar') || artifact.file.name.endsWith('.jar')) {
+                new ZipFile(artifact.file).withCloseable { zip ->
+                    zip.entries().each { entry ->
+                        if (!entry.directory && isNotice(entry.name)) {
+                            lines.add(entry.name + '\n' + zip.getInputStream(entry).withCloseable { it.getText('UTF-8') })
+                        }
+                        // AARs can carry additional copyright notices inside their classes.jar.
+                        if (entry.name == 'classes.jar') {
+                            new ZipInputStream(zip.getInputStream(entry)).withCloseable { nested ->
+                                def nestedEntry
+                                while ((nestedEntry = nested.nextEntry) != null) {
+                                    if (!nestedEntry.directory && isNotice(nestedEntry.name)) {
+                                        lines.add(nestedEntry.name + '\n' + new String(nested.readAllBytes(), 'UTF-8'))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            sections.add(lines.join('\n\n'))
+        }
+        // AndroidX, Kotlin and other Apache components retain the complete standard license.
+        def apacheLicense = file('../../node_modules/typescript/LICENSE.txt')
+        if (apacheLicense.isFile()) sections.add('Apache License 2.0\n\n' + apacheLicense.getText('UTF-8'))
+        destination.parentFile.mkdirs()
+        destination.setText(sections.join('\n\n' + ('=' * 72) + '\n\n'), 'UTF-8')
+        logger.lifecycle("Bundled legal notices for ${artifacts.size()} Android runtime artifacts.")
+    }
+}

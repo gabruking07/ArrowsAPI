@@ -17,9 +17,10 @@ import {
 import { ArrowBoard } from './components/ArrowBoard';
 import { GameModals, HintShopModal } from './components/GameModals';
 import { PhoneShell } from './components/PhoneShell';
+import { AboutSettingsScreen } from './components/AboutScreens';
+import { getAboutBackPage, type AboutPage } from './game/aboutContent';
 import { TutorialCoach } from './components/TutorialCoach';
 import {
-  AboutSettingsScreen,
   AchievementsScreen,
   DailyChallengeScreen,
   GiveawaysScreen,
@@ -855,11 +856,12 @@ export default function App() {
   );
   const [iapBusy, setIapBusy] = useState<boolean>(false);
   const [coinIapBusyId, setCoinIapBusyId] = useState<string | null>(null);
-  const [homeAboutOpen, setHomeAboutOpen] = useState<boolean>(false);
-  const [homePortfolioOpen, setHomePortfolioOpen] = useState<boolean>(false);
-  const [settingsPrivacyOpen, setSettingsPrivacyOpen] = useState<boolean>(false);
-  const [settingsPortfolioOpen, setSettingsPortfolioOpen] =
-    useState<boolean>(false);
+  const [aboutPage, setAboutPage] = useState<AboutPage>('main');
+  const [notificationRationaleOpen, setNotificationRationaleOpen] = useState(false);
+  const dismissNotificationRationale = useCallback(() => {
+    setNotificationRationaleOpen(false);
+    void notificationService.disable().then(() => setNotificationPreferences(notificationService.getPreferences())).catch(() => undefined);
+  }, []);
   const [settingsEntryAnim, setSettingsEntryAnim] = useState<
     'from-parent' | 'from-sub'
   >('from-parent');
@@ -908,10 +910,8 @@ export default function App() {
     screen,
     overlay,
     hintShopOpen,
-    homeAboutOpen,
-    homePortfolioOpen,
-    settingsPrivacyOpen,
-    settingsPortfolioOpen,
+    aboutPage,
+    notificationRationaleOpen,
     returnToScreen,
     coinStoreReturnTo,
     isDaily: level.isDaily,
@@ -920,10 +920,8 @@ export default function App() {
     screen,
     overlay,
     hintShopOpen,
-    homeAboutOpen,
-    homePortfolioOpen,
-    settingsPrivacyOpen,
-    settingsPortfolioOpen,
+    aboutPage,
+    notificationRationaleOpen,
     returnToScreen,
     coinStoreReturnTo,
     isDaily: level.isDaily,
@@ -960,6 +958,11 @@ export default function App() {
       const st = backStateRef.current;
       sound.playClick();
 
+      if (st.notificationRationaleOpen) {
+        dismissNotificationRationale();
+        return;
+      }
+
       if (st.hintShopOpen) {
         setHintShopOpen(false);
         return;
@@ -985,9 +988,9 @@ export default function App() {
       }
 
       if (st.screen === 'SETTINGS_ABOUT') {
-        if (st.settingsPortfolioOpen) {
-          setSettingsPortfolioOpen(false);
-        } else {
+        const previous = getAboutBackPage(st.aboutPage);
+        if (previous) setAboutPage(previous);
+        else {
           setSettingsEntryAnim('from-sub');
           setScreen('SETTINGS');
         }
@@ -1001,14 +1004,8 @@ export default function App() {
       }
 
       if (st.screen === 'SETTINGS') {
-        if (st.settingsPrivacyOpen) {
-          setSettingsPrivacyOpen(false);
-        } else {
-          if (st.returnToScreen === 'HOME') {
-            setHomeEntryAnim('from-sub');
-          }
-          setScreen(st.returnToScreen);
-        }
+        if (st.returnToScreen === 'HOME') setHomeEntryAnim('from-sub');
+        setScreen(st.returnToScreen);
         return;
       }
 
@@ -1043,15 +1040,7 @@ export default function App() {
         return;
       }
 
-      if (st.screen === 'HOME') {
-        if (st.homePortfolioOpen) {
-          setHomePortfolioOpen(false);
-        } else if (st.homeAboutOpen) {
-          setHomeAboutOpen(false);
-        } else {
-          void CapacitorApp.exitApp();
-        }
-      }
+      if (st.screen === 'HOME') void CapacitorApp.exitApp();
     }).then((listener) => {
       if (active) {
         handle = listener;
@@ -1066,7 +1055,7 @@ export default function App() {
         void handle.remove();
       }
     };
-  }, [clearScheduledTimeouts, loginRequired]);
+  }, [clearScheduledTimeouts, dismissNotificationRationale, loginRequired]);
 
   useEffect(() => {
     let active = true;
@@ -1449,6 +1438,14 @@ export default function App() {
       setAdNotice(getTranslations(cloudProgressRef.current.language).notificationUnavailable);
     }
   }, []);
+
+  useEffect(() => {
+    if (screen !== 'HOME' || loginRequired || !notificationPreferences.enabled ||
+        !notificationDeviceStatus.available || notificationStorage.wasPermissionPrompted() ||
+        !['prompt', 'prompt-with-rationale'].includes(notificationDeviceStatus.permission)) return;
+    const timer = window.setTimeout(() => setNotificationRationaleOpen(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [screen, loginRequired, notificationPreferences.enabled, notificationDeviceStatus.available, notificationDeviceStatus.permission]);
 
   const disableNotifications = useCallback(async () => {
     await notificationService.disable().catch(() => undefined);
@@ -2756,11 +2753,10 @@ export default function App() {
         removeAdsPrice={removeAdsPrice}
         iapBusy={iapBusy}
         entryAnim={homeEntryAnim}
-        aboutOpen={homeAboutOpen}
-        portfolioOpen={homePortfolioOpen}
+        notificationRationaleOpen={notificationRationaleOpen}
+        onEnableNotifications={() => { setNotificationRationaleOpen(false); void enableNotifications(); }}
+        onDismissNotificationRationale={dismissNotificationRationale}
         statusNotice={adNotice}
-        onSetAboutOpen={setHomeAboutOpen}
-        onSetPortfolioOpen={setHomePortfolioOpen}
         onPlayContinue={() => {
           setPlayEntryAnim('slide-in');
           startCampaignLevel(progress.unlockedLevel);
@@ -2780,8 +2776,7 @@ export default function App() {
         onOpenAchievements={() => setScreen(loginRequired ? 'PROFILE' : 'ACHIEVEMENTS')}
         onOpenProfile={() => setScreen('PROFILE')}
         onOpenSettings={() => {
-          setSettingsPrivacyOpen(false);
-          setSettingsPortfolioOpen(false);
+          setAboutPage('main');
           setSettingsEntryAnim('from-parent');
           setReturnToScreen('HOME');
           setScreen('SETTINGS');
@@ -3012,9 +3007,7 @@ export default function App() {
         notificationDeviceStatus={notificationDeviceStatus}
         iapBusy={iapBusy}
         entryAnim={settingsEntryAnim}
-        privacyOpen={settingsPrivacyOpen}
         statusNotice={adNotice}
-        onSetPrivacyOpen={setSettingsPrivacyOpen}
         onToggleMusic={toggleMusic}
         onToggleMute={toggleMute}
         onChangeHapticIntensity={handleChangeHapticIntensity}
@@ -3022,7 +3015,7 @@ export default function App() {
         onOpenTheme={() => setScreen('SETTINGS_THEME')}
         onOpenLanguage={() => setScreen('SETTINGS_LANGUAGE')}
         onOpenAbout={() => {
-          setSettingsPortfolioOpen(false);
+          setAboutPage('main');
           setScreen('SETTINGS_ABOUT');
         }}
         onRestorePurchases={() => {
@@ -3035,7 +3028,10 @@ export default function App() {
           setAnalyticsConsent(next);
           void setCloudAnalyticsConsent(playerId, next).then((saved) => { if (!saved) setAnalyticsConsent(!next); });
         }}
-        onEnableNotifications={() => { void enableNotifications(); }}
+        notificationRationaleOpen={notificationRationaleOpen}
+        onRequestNotifications={() => setNotificationRationaleOpen(true)}
+        onDismissNotificationRationale={dismissNotificationRationale}
+        onEnableNotifications={() => { setNotificationRationaleOpen(false); void enableNotifications(); }}
         onDisableNotifications={() => { void disableNotifications(); }}
         onChangeNotificationPreference={changeNotificationPreference}
         onOpenAdPrivacyOptions={() => {
@@ -3085,20 +3081,17 @@ export default function App() {
     return (
       <AboutSettingsScreen
         language={progress.language}
-        portfolioOpen={settingsPortfolioOpen}
-        onSetPortfolioOpen={setSettingsPortfolioOpen}
-        onOpenPrivacy={() => {
-          setSettingsEntryAnim('from-sub');
-          setSettingsPrivacyOpen(true);
-          setScreen('SETTINGS');
-        }}
-        onShareApp={() => {
-          void handleShareApp();
-        }}
+        page={aboutPage}
+        playerId={cloudPlayerId || null}
+        onNavigate={setAboutPage}
+        onShareApp={() => { void handleShareApp(); }}
         onBack={() => {
-          setSettingsPortfolioOpen(false);
-          setSettingsEntryAnim('from-sub');
-          setScreen('SETTINGS');
+          const previous = getAboutBackPage(aboutPage);
+          if (previous) setAboutPage(previous);
+          else {
+            setSettingsEntryAnim('from-sub');
+            setScreen('SETTINGS');
+          }
         }}
       />
     );
@@ -3424,8 +3417,7 @@ export default function App() {
         onOpenSettings={() => {
           sound.playClick();
           setOverlay('NONE');
-          setSettingsPrivacyOpen(false);
-          setSettingsPortfolioOpen(false);
+          setAboutPage('main');
           setSettingsEntryAnim('from-parent');
           setReturnToScreen('PLAYING');
           setScreen('SETTINGS');

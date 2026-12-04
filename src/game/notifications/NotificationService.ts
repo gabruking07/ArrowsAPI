@@ -62,14 +62,19 @@ export class NotificationService {
   enable(context: NotificationContext): Promise<NotificationEnableResult> {
     return this.enqueue(async () => {
       if (!this.provider.isAvailable()) return 'unavailable';
+      const decline = async (result: 'denied' | 'already-asked') => {
+        this.storage.savePreferences({ ...this.storage.getPreferences(), enabled: false });
+        await this.clearOwnedUnsafe();
+        return result;
+      };
       let permission = await this.provider.checkPermission().catch(() => 'denied' as const);
       if (permission !== 'granted') {
-        if (this.storage.wasPermissionPrompted()) return permission === 'denied' ? 'denied' : 'already-asked';
+        if (this.storage.wasPermissionPrompted()) return decline(permission === 'denied' ? 'denied' : 'already-asked');
         this.storage.markPermissionPrompted();
         permission = await this.provider.requestPermission().catch(() => 'denied' as const);
-        if (permission !== 'granted') return 'denied';
+        if (permission !== 'granted') return decline('denied');
       }
-      if (!await this.provider.areEnabled().catch(() => false)) return 'denied';
+      if (!await this.provider.areEnabled().catch(() => false)) return decline('denied');
 
       this.storage.savePreferences({ ...this.storage.getPreferences(), enabled: true });
       this.storage.setLastActiveAt(Date.now());

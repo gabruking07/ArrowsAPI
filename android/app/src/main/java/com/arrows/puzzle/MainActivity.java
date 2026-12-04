@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureCredentialPlugin.class);
         registerPlugin(FrameRatePlugin.class);
         registerPlugin(NativeSharePlugin.class);
+        registerPlugin(AppSupportPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -49,9 +49,13 @@ function buildEmailOtpMessage(code: string, action: 'sign-in' | 'link') {
       <tr><td align="center">
         <table role="presentation" width="552" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:552px;border-collapse:separate;background:#f1f3f7;border-radius:12px;padding:11px;">
           <tr><td align="center" style="background:#0b0e25;border-radius:11px;padding:23px 16px 19px;color:#ffffff;">
-            <div style="height:39px;line-height:39px;white-space:nowrap;font-size:32px;font-weight:800;letter-spacing:-5px;">
-              <span style="color:#685cff;">&#8592;</span><span style="color:#25b7ff;">&#8593;</span><span style="color:#8a45ff;">&#8594;</span>
-            </div>
+            <table role="presentation" align="center" width="66" cellpadding="0" cellspacing="0" border="0" style="width:66px;max-width:66px;table-layout:fixed;border-collapse:collapse;margin:0 auto;">
+              <tr>
+                <td align="center" valign="middle" width="22" height="40" style="width:22px;height:40px;padding:0;color:#685cff;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:40px;font-weight:700;letter-spacing:0;">&#8592;</td>
+                <td align="center" valign="middle" width="22" height="40" style="width:22px;height:40px;padding:0;color:#25b7ff;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:40px;font-weight:700;letter-spacing:0;">&#8593;</td>
+                <td align="center" valign="middle" width="22" height="40" style="width:22px;height:40px;padding:0;color:#8a45ff;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:40px;font-weight:700;letter-spacing:0;">&#8594;</td>
+              </tr>
+            </table>
             <div style="margin-top:7px;font-size:18px;line-height:24px;font-weight:700;">ARROWS</div>
             <div style="margin-top:5px;font-size:10px;line-height:16px;letter-spacing:.5px;">LOGIC ESCAPE</div>
             <div style="margin-top:5px;color:#b7c6ff;font-size:10px;line-height:15px;">THINK. UNBLOCK. ESCAPE.</div>

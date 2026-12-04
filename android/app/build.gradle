@@ -81,3 +81,4 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+apply from: 'native-legal-notices.gradle'

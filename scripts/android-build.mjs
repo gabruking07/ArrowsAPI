@@ -53,6 +53,11 @@ export async function buildAndroid(modeName) {
   const capacitorCli = resolve(projectRoot, 'node_modules/@capacitor/cli/bin/capacitor');
   const gradleInvocation = getGradleInvocation(modeName);
 
+  await run(gradleInvocation.executable, gradleInvocation.args.map((arg) =>
+    arg === mode.gradleTask ? ':app:generateArrowsNativeLegalNotices' : arg), {
+    cwd: androidRoot,
+    env,
+  });
   await run(process.execPath, [viteCli, 'build', '--configLoader', 'native'], {
     cwd: projectRoot,
     env,

@@ -1,7 +1,7 @@
 import type { NotificationPreferenceKey, NotificationPreferences } from './NotificationTypes.ts';
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
-  enabled: false,
+  enabled: true,
   challengeReminders: true,
   dailyRewardReminders: true,
   gameplayReminders: true,

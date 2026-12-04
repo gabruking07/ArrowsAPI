@@ -254,4 +254,42 @@ test('permission denial is remembered so later toggles do not repeat the OS prom
   assert.equal(await service.enable(makeContext()), 'denied');
   assert.equal(await service.enable(makeContext()), 'denied');
   assert.equal(provider.requestCount, 1);
+  assert.equal(service.getPreferences().enabled, false);
+  assert.equal(provider.pending.size, 0);
+});
+
+test('fresh installs default to on while existing opt-outs stay off', () => {
+  const backing = new MemoryStorage();
+  const storage = new NotificationStorage(backing);
+  assert.equal(storage.getPreferences().enabled, true);
+  storage.savePreferences({ ...storage.getPreferences(), enabled: false });
+  assert.equal(new NotificationStorage(backing).getPreferences().enabled, false);
+});
+
+test('default-on startup never requests permission before an explanation and user action', async () => {
+  const provider = new FakeProvider();
+  const storage = new NotificationStorage(new MemoryStorage());
+  const service = new NotificationService(provider, storage);
+  await service.start(() => makeContext(), () => undefined);
+  await service.onPlayerReturned(makeContext());
+  assert.equal(storage.getPreferences().enabled, true);
+  assert.equal(provider.requestCount, 0);
+  assert.equal(provider.pending.size, 0);
+  await service.enable(makeContext());
+  assert.equal(provider.requestCount, 1);
+  assert.ok(provider.pending.size > 0);
+  await service.stop();
+});
+
+test('default-on startup schedules immediately when Android permission is already granted', async () => {
+  const provider = new FakeProvider();
+  provider.permission = 'granted';
+  const service = new NotificationService(provider, new NotificationStorage(new MemoryStorage()));
+  await service.onPlayerReturned(makeContext());
+  assert.equal(provider.requestCount, 0);
+  assert.ok(provider.pending.size > 0);
+  await service.disable();
+  assert.equal(provider.pending.size, 0);
+  await service.onPlayerReturned(makeContext());
+  assert.equal(provider.pending.size, 0);
 });

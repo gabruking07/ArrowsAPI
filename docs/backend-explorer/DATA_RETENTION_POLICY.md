@@ -1,20 +1,22 @@
 # Data Retention Policy
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+This page replaces earlier architecture claims with the current source path and links to the canonical audit for complete findings and evidence.
 
-Analytics expires at 90 days. Sessions expire and can be revoked. Account deletion clears identifying/email/session data and anonymizes identity while preserving wallet, purchase, refund and ledger accounting records; entitlements are deactivated. Purchase tokens persist as keyed hashes.
+## Source path
 
-## Source references
+server/src/app.ts:13; server/src/modules/; docs/backend-explorer/POST_IMPLEMENTATION_AUDIT.md
 
-- `server/src/database/models`
-- `server/src/modules/players/routes.ts`
-- `server/src/modules/billing/play-refunds.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart LR
+Client --> App
+App --> FeatureRoute
+FeatureRoute --> MongoDB
+FeatureRoute --> Provider
+FeatureRoute --> Response
+~~~
 
-Align user-facing privacy text and retention periods with legal requirements in operating regions.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [POST IMPLEMENTATION AUDIT](./POST_IMPLEMENTATION_AUDIT.md).

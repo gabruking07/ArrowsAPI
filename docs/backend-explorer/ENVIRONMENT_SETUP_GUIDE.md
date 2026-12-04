@@ -1,18 +1,21 @@
 # Environment Setup Guide
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Current behavior
+Zod validates backend environment names and safe examples exist. Live provider config and deployment-side key rotation were not verified.
 
-Server loads ARROWS_ENV_FILE or secret/server/arrows.env. Required: MONGODB_URI, PLAYER_TOKEN_PEPPER and CONFIG_ENCRYPTION_KEY (each 32+ chars), plus ADMIN_SERVICE_KEYS or ADMIN_SERVICE_SECRET. Production DB name must be arrows_prod.
+## Source path
 
-## Source references
+server/src/config/env.ts:5; secret/server/.env.example; secret/frontend/.env.example
 
-- `Optional: Google Play package/service JSON, Pub/Sub audience/email, Resend key/from, token TTL and CORS_ORIGINS. Keep secrets out of source control and client VITE values.`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart LR
+SecretStore[Deployment secret store] --> Env[Zod validation]
+Env --> API[Backend]
+ClientBuild[VITE_ARROWS_API_URL] --> Vite[Frontend build]
+Env --> Provider[Resend, Play and Pub/Sub]
+~~~
 
-server/src/config/env.ts
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [ENVIRONMENT REQUIREMENTS](./ENVIRONMENT_REQUIREMENTS.md).

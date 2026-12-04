@@ -1,22 +1,21 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [EXTERNAL_PROVIDER_SETUP](EXTERNAL_PROVIDER_SETUP.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# External Integrations
 
----
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Historical snapshot (pre-refactor)
+Zod validates backend environment names and safe examples exist. Live provider config and deployment-side key rotation were not verified.
 
-# External integrations
+## Source path
 
-The repository integrates MongoDB, Resend, Google Play, and Android/Capacitor SDKs. Integration status depends on runtime configuration and platform availability.
+server/src/config/env.ts:5; secret/server/.env.example; secret/frontend/.env.example
 
-| Integration | Caller | Purpose |
-| --- | --- | --- |
-| MongoDB | Mongoose API | Player, wallet, inventory, purchase, config, and operational records |
-| Resend | players/routes.ts | Deliver email sign-in and link OTP messages |
-| Google Play Publisher API | billing/google-play.ts | Verify, consume, and acknowledge purchases |
-| Google Play Billing plugin | src/game/purchases.ts | Native purchase UX and transaction tokens |
-| Google Mobile Ads / UMP | src/game/admob.ts | Consent, banner, interstitial, app-open, and rewarded ad presentation |
-| Capacitor SecureCredential | cloud.ts and Android plugin | Store bearer and verified remove-ads cache on Android |
+## Current execution path
 
-The server Google Play client uses the androidpublisher scope and the configured package name and service account. Billing settings can be stored dynamically; the service account JSON is encrypted before persistence. The server does not call AdMob to verify views or grant ad rewards. There is no active analytics ingestion endpoint despite an AnalyticsEvent model.
+~~~mermaid
+flowchart LR
+SecretStore[Deployment secret store] --> Env[Zod validation]
+Env --> API[Backend]
+ClientBuild[VITE_ARROWS_API_URL] --> Vite[Frontend build]
+Env --> Provider[Resend, Play and Pub/Sub]
+~~~
 
-See IN_APP_PURCHASE_FLOW.md, AD_REMOVAL_FLOW.md, EMAIL_SERVICE_FLOW.md, and ANDROID_NATIVE_INTEGRATIONS.md.
+For consolidated implementation status and known gaps, see [ENVIRONMENT REQUIREMENTS](./ENVIRONMENT_REQUIREMENTS.md).

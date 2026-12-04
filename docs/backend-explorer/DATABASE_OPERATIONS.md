@@ -1,27 +1,22 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [DATABASE_MIGRATION_GUIDE](DATABASE_MIGRATION_GUIDE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Database Operations
 
----
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Historical snapshot (pre-refactor)
+37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
 
-# Database operations
+## Source path
 
-Route handlers use Mongoose reads, upserts, and transactions. Multi-document changes group state and ledger writes so partial wallet updates are avoided.
+server/src/database/models/; server/src/scripts/check-indexes.ts:1; server/src/scripts/migrate-wallet-debt.ts:1
 
-## Transaction pattern
+## Current execution path
 
-```mermaid
-sequenceDiagram
-  participant Route
-  participant Session as Mongoose session
-  participant Mongo
-  Route->>Session: startSession and withTransaction
-  Session->>Mongo: wallet or primary record write
-  Session->>Mongo: ledger, inventory, or idempotency write
-  Mongo-->>Session: commit or duplicate/transaction error
-  Session-->>Route: response decision
-```
+~~~mermaid
+flowchart TD
+Feature[Feature route] --> Session[Mongo ClientSession]
+Session -->|where required| Writes[Wallet, ledger, claim or audit writes]
+Writes --> Commit[Commit atomically]
+Indexes[Declared schema indexes] --> Check[check-indexes.ts read-only compare]
+Check -. No DB URI supplied .-> NotRun[Not executed]
+~~~
 
-Examples include cosmetic purchase, daily reward, redeem, IAP grant, sync/migration, admin wallet adjustment, and player deletion. Duplicate key errors commonly represent idempotency conflicts and map to conflict responses. Deletion cascades across subordinate player collections in a transaction; email OTP challenges are not in the deletion list observed in the route.
-
-Startup seeds cosmetics with set-on-insert. Daily reward definitions are read from DailyReward; no default daily reward seed was found in startup scripts. A MongoDB standalone server cannot execute transaction paths; use a transaction-capable deployment.
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

@@ -1,21 +1,24 @@
-# Anti-Cheat Architecture
+# Anti Cheat Architecture
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Server regenerates campaign/daily puzzle and validates legal arrow exit order before transactionally granting one-time rewards. Client-reported unlockedLevel remains an eligibility weakness; no batch route exists.
 
-Campaign/daily/challenge boards are regenerated server-side; server validates board exits and legal ordering and controls rewards. Custom puzzle evidence is checked for structure, solvability, and exit order but custom clears award no coins. Invalid evidence can create reviewable risk records.
+## Source path
 
-## Source references
+server/src/modules/gameplay/routes.ts:17,48,116,174; verification.ts:4; server/src/modules/players/routes.ts:319,388
 
-- `server/src/modules/gameplay/verification.ts`
-- `server/src/modules/gameplay/routes.ts`
-- `src/game/puzzleGenerator.ts`
-- `server/src/routes/admin.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Client[Offline puzzle clear] --> Evidence[eventId + mode/date/level + exitOrder]
+Evidence --> Server[Regenerate shared puzzle]
+Server --> Legal{Every arrow exits legally?}
+Legal -->|no| Reject[422 and risk signal]
+Legal -->|yes| Commit[Idempotent completion transaction]
+Commit --> Reward[Ledger + progress + achievement evaluation]
+Progress -. Client snapshot can inflate unlock .-> Eligible[Next completion eligibility]
+~~~
 
-Campaign eligibility still uses server-held reported progress that may originate from older client sync; campaign history is not fully replay-simulated.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [REMAINING ISSUES](./REMAINING_ISSUES.md).

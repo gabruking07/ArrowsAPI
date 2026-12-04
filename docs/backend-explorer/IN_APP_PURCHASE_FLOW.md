@@ -1,33 +1,27 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [PURCHASE_LIFECYCLE](PURCHASE_LIFECYCLE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# In App Purchase Flow
 
----
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Historical snapshot (pre-refactor)
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-# In-app purchase flow
+## Source path
 
-The native purchase plugin obtains Google Play transactions. The backend independently verifies purchase tokens with the Google Play Publisher API before granting a product.
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 sequenceDiagram
-  participant App
-  participant Play as Google Play Billing
-  participant API
-  participant Google as Google Play Publisher API
-  participant DB as MongoDB
-  App->>Play: purchase product
-  Play-->>App: transaction and purchase token
-  App->>API: POST /api/v1/billing/verify
-  API->>Google: lookup product purchase
-  Google-->>API: product, state, quantity
-  API->>DB: prevent duplicate token use
-  API->>DB: record purchase and grant coins or entitlement
-  API-->>App: verified result
-  App->>Play: consume coin purchase or acknowledge entitlement
-```
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-Known product IDs map to fixed coin amounts; remove_ads maps to an entitlement. The server hashes tokens for duplicate detection, rejects token reuse by another player, validates product ID, purchase state, and quantity, then grants in a transaction. Coin purchases are consumed after database commit; remove_ads purchases are acknowledged. The API does not store raw purchase tokens in admin listing responses.
-
-Billing must be configured for verification. Google API client errors for invalid/missing purchases and upstream failures are mapped separately. See AD_REMOVAL_FLOW.md and EXTERNAL_INTEGRATIONS.md.
-
-Source: [client purchase integration](../../src/game/purchases.ts), [client cloud verification](../../src/game/cloud.ts), [billing verification route](../../server/src/modules/billing/routes.ts), and [Google Play verifier](../../server/src/modules/billing/google-play.ts).
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

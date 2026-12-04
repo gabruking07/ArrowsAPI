@@ -1,20 +1,32 @@
-# Final Verification Checklist
+# Final verification checklist
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+## Verified in this audit
 
-**Local checks completed:** client typecheck, Vite production build, server TypeScript build, root/client/server unit tests, security tests, and API contract check passed. MongoDB integration was skipped without a dedicated test URI. Android debug APK was not produced because this machine has no installed Android SDK platform/build tools. A pre-existing APK in the workspace predates these changes and was not treated as a valid build artifact.
+- [x] Prior 26-section prompt was available and 650 requirement bullets were traced.
+- [x] 83 backend method/path entries match static router registrations and OpenAPI manifest.
+- [x] 37 Mongoose models and declared collection relationships/indexes are catalogued.
+- [x] TypeScript lint, frontend build, backend build and admin contract check passed.
+- [x] Unit tests and separate security tests passed: 30 pass invocations, 0 failures.
+- [x] Lasting repository edits are confined to Markdown under docs/backend-explorer.
 
-## Current behavior
+## Not verified or incomplete
 
-Release gate: client/server builds; unit tests and isolated integration tests; replica-set transactions and indexes; secrets/TLS/CORS; email OTP; Play purchase/fulfillment/refund/RTDN sandbox; AdMob SSV; wallet reconciliation; admin HMAC; backups, alerts, retention, and account deletion.
+- [ ] MongoDB integration tests: skipped because ARROWS_TEST_MONGODB_URI was not set.
+- [ ] Android APK: blocked because ANDROID_HOME points to a missing SDK directory.
+- [ ] Live Resend, Google Play Billing/RTDN, and AdMob configuration and callbacks.
+- [ ] Verified progression unlock; client snapshot currently raises unlockedLevel.
+- [ ] Explicit achievement claim/client display; giveaway client path; analytics event allowlist.
+- [ ] Remaining durable jobs and full admin portal contract/UI alignment.
+- [ ] Full request/response OpenAPI schemas and broad security/test matrix.
 
-## Source references
-
-- `Record revision, environment, test runs, provider transactions and unresolved risks. Do not claim production readiness while required external integrations are untested.`
-
-## Limitations and release notes
-
-See PRODUCTION_READINESS.md, SECURITY_TEST_REPORT.md, INTEGRATION_TEST_REPORT.md.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+~~~mermaid
+flowchart TD
+SourceAudit[Source audit complete] --> Docs[Explorer docs updated]
+Docs --> Checks[lint, web/server builds, contract, unit/security]
+Checks --> DB{Isolated Mongo configured?}
+DB -->|no| DBGap[Integration skipped]
+Checks --> SDK{Android SDK installed?}
+SDK -->|no| AndroidGap[APK not built]
+DBGap --> Final[Report findings and blockers]
+AndroidGap --> Final
+~~~

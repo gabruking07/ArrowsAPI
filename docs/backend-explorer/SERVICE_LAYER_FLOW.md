@@ -1,24 +1,28 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_FOLDER_STRUCTURE](BACKEND_FOLDER_STRUCTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Service Layer Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
 
-# Service layer flow
+## Source path
 
-There is no general-purpose service layer. Focused helpers hold logic reused or isolated from inline route handlers.
+server/src/openapi.ts:2,20,36; server/src/api-route-drift.test.ts:21; server/src/app.ts:75
 
-```mermaid
-flowchart TD
-  PlayerRoutes[players/routes.ts] --> Merge[players/progress.ts]
-  CatalogRoutes[cosmetics/routes.ts] --> Seed[cosmetics/catalog.ts]
-  BillingRoutes[billing/routes.ts] --> Settings[billing/settings.ts]
-  BillingRoutes --> Verify[billing/google-play.ts]
-  ConfigRoutes[configuration/routes.ts] --> Crypto[configuration-crypto.ts]
-  Helpers --> Models[Mongoose models]
-  Models --> DB[(MongoDB)]
-```
+## Current execution path
 
-progress.ts merges snapshots. catalog.ts defines defaults and seed behavior. billing/settings.ts resolves persisted settings and environment fallback, encrypting service-account JSON. billing/google-play.ts maps products and verifies purchases. configuration-crypto.ts encrypts and decrypts configuration secrets. Auth, sync, wallet purchase, redeem, migration, and daily reward rules mostly remain inside route handlers.
+~~~mermaid
+sequenceDiagram
+participant Client
+participant App as Express app
+participant Router as Feature router
+participant Model as Mongoose model
+Client->>App: HTTP request
+App->>App: middleware and route mount
+App->>Router: parsed request
+Router->>Router: Zod and business logic
+Router->>Model: query or transaction
+Model-->>Router: result
+Router-->>Client: JSON response
+~~~
 
-See DATABASE_OPERATIONS.md, SYNCHRONIZATION_FLOW.md, and IN_APP_PURCHASE_FLOW.md.
+For consolidated implementation status and known gaps, see [API CONTRACT VERIFICATION](./API_CONTRACT_VERIFICATION.md).

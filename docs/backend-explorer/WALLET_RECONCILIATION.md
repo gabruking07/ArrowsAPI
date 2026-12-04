@@ -1,21 +1,23 @@
 # Wallet Reconciliation
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+Wallet writes use compare-and-set, idempotency keys, refund debt and ledger creation in caller transaction. Pure calculation tests pass; Mongo transaction tests were skipped.
 
-Use `npm --prefix server run db:check-indexes` and `db:audit-wallets` for read-only checks. `db:migrate-safe` defaults to dry-run and guards production writes. Compare purchase/refund sources with coin_transactions; fix discrepancies using audited admin adjustments, never direct balance edits.
+## Source path
 
-## Source references
+server/src/modules/economy/wallet-ledger.ts:6,21; economy/routes.ts:12,24,58; database/models/Economy.ts:3,6
 
-- `server/src/scripts/audit-wallets.ts`
-- `server/src/scripts/check-indexes.ts`
-- `server/src/scripts/migrate-wallet-debt.ts`
-- `server/src/modules/billing/play-refunds.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Request[Reward, spend, purchase] --> Validate[Amount and idempotency validation]
+Validate --> Txn[Mongo transaction]
+Txn --> CAS[Wallet compare-and-set]
+CAS --> Ledger[CoinTransaction]
+Ledger --> Claim[RewardClaim or purchase state]
+Claim --> Result[Return authoritative balance]
+~~~
 
-Back up and rehearse write migrations against a production-like replica.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

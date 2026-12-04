@@ -1,30 +1,27 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [WALLET_ARCHITECTURE](WALLET_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Cosmetic Purchase Flow
 
----
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Historical snapshot (pre-refactor)
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-# Cosmetic purchase flow
+## Source path
 
-The public catalog is served from MongoDB. A linked online player buying a paid cosmetic uses the server wallet; free or local-only purchases follow client state logic.
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 sequenceDiagram
-  participant UI as Shop UI
-  participant Cloud as cloud.ts
-  participant API as POST /shop/purchase
-  participant DB as MongoDB transaction
-  UI->>Cloud: purchaseCloudCosmetic(cosmeticId)
-  Cloud->>API: player bearer and idempotency key
-  API->>DB: validate catalog, ownership, wallet
-  API->>DB: debit wallet, add inventory, write ledger
-  DB-->>API: commit
-  API-->>Cloud: purchased and new balance
-  Cloud-->>UI: update local cosmetics and balance
-```
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-The client first loads /player/me to scope a locally persisted idempotency key. The server rejects unavailable/owned items, insufficient funds, or conflicting idempotency reuse. Success deducts coins, creates verified Inventory, and writes a spend CoinTransaction in one transaction. Catalog reads filter availability and release/expiry dates. The admin create schema enforces a minimum coin price.
-
-See INVENTORY_FLOW.md and COINS_AND_REWARDS_FLOW.md.
-
-Source: [client purchase call](../../src/game/cloud.ts), [client shop handler](../../src/App.tsx), [economy purchase route](../../server/src/modules/economy/routes.ts), and [catalog routes](../../server/src/modules/cosmetics/routes.ts).
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

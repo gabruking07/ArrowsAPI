@@ -1,21 +1,27 @@
 # Security Architecture
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Request ids, Helmet, CORS, JSON cap, HTTPS enforcement, rate limits, player bearer and admin HMAC are present. Legacy admin scopes, client progress trust and API contract breadth remain findings.
 
-Player credentials are stored as peppered hashes and scoped to revocable expiring sessions. Admin service calls use a signed HMAC scheme with key ID, timestamp, nonce, admin, permission, and app headers. AdMob SSV and Google Pub/Sub OIDC use provider-specific verification, not player login.
+## Source path
 
-## Source references
+server/src/app.ts:20,42,49; server/src/middleware/player.ts:20; server/src/middleware/admin-service.ts:38
 
-- `server/src/config/env.ts`
-- `server/src/middleware`
-- `server/src/modules/rewards/admob-ssv-signature.ts`
-- `server/src/modules/billing/rtdn.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Request[HTTP request] --> Middleware[Request id, Helmet, CORS, body/rate limits]
+Middleware --> Auth{Auth mode}
+Auth -->|player| Player[Hashed bearer session]
+Auth -->|admin| Admin[HMAC permission and nonce]
+Auth -->|public| Public[Public route validation]
+Player --> Handler[Feature handler]
+Admin --> Handler
+Public --> Handler
+Handler --> Error{Success or error?}
+Error -->|yes| Envelope[JSON status and error response]
+~~~
 
-Automated checks do not replace provider IAM review, secret rotation, or production penetration testing.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [SECURITY VERIFICATION REPORT](./SECURITY_VERIFICATION_REPORT.md).

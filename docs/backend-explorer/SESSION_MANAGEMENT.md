@@ -1,22 +1,25 @@
 # Session Management
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+Session records are hashed, expire, can be revoked individually or in bulk, and are checked on player routes. No expired-session worker exists; TTL is declared.
 
-Email OTP creates a player credential stored as a server-side hash and associated with a device session. APIs list sessions, revoke one session, revoke current session, or revoke all sessions. Client logout also removes local credentials and transient caches.
+## Source path
 
-## Source references
+server/src/modules/players/routes.ts:274,281,288,299; server/src/middleware/player.ts:20; server/src/database/models/Player.ts:19
 
-- `GET /api/v1/player/sessions`
-- `DELETE /api/v1/player/sessions/:sessionId`
-- `POST /api/v1/player/logout`
-- `POST /api/v1/player/logout-all`
-- `server/src/modules/players/routes.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant Client
+participant Middleware as requirePlayer
+participant DB as PlayerSession
+Client->>Middleware: Bearer credential
+Middleware->>DB: HMAC hash and active session lookup
+DB-->>Middleware: player/session state
+Middleware-->>Client: allow or 401
+Client->>DB: logout revokes session
+~~~
 
-Legacy credential compatibility remains until old credentials expire; plan any forced migration.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [SECURITY VERIFICATION REPORT](./SECURITY_VERIFICATION_REPORT.md).

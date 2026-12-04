@@ -1,21 +1,29 @@
 # Offline Reward Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Client persists progress and per-player pending events, retries with capped exponential delay, and receives server wallet state. Retry lacks jitter; queued completions flush one by one.
 
-Gameplay remains available offline. Account completion evidence is queued locally by account and later validated by the API; client-supplied coin amounts are not accepted. Provider purchases and rewarded ads require online verification. Guest coins are not transferred to a linked account.
+## Source path
 
-## Source references
+src/game/cloud.ts:41,194,308,501,554; server/src/modules/players/routes.ts:388; progress.ts:20
 
-- `src/game/cloud.ts`
-- `src/App.tsx`
-- `server/src/modules/gameplay/routes.ts`
-- `server/src/modules/rewards/admob-ssv.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant App as Capacitor/React
+participant Store as Local storage
+participant Cloud as cloud.ts
+participant API as player sync
+App->>Store: save progress and pending events
+Cloud->>API: submit event/snapshot
+API->>API: deduplicate and merge progress
+API-->>Cloud: progress plus server wallet
+Cloud-->>App: apply response
+alt network unavailable
+Cloud->>Store: retain pending event and retry
+end
+~~~
 
-Local storage is not a trust boundary; queued events become rewards only after server acceptance.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [FRONTEND INTEGRATION REPORT](./FRONTEND_INTEGRATION_REPORT.md).

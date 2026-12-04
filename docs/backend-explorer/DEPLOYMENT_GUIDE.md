@@ -1,21 +1,21 @@
 # Deployment Guide
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Current behavior
+Zod validates backend environment names and safe examples exist. Live provider config and deployment-side key rotation were not verified.
 
-Build and deploy the API with its environment on a production Mongo replica set; serve client/API over HTTPS; allow only deployed CORS origins; validate indexes and health endpoints. Use /health/live for liveness and /health/ready for traffic readiness.
+## Source path
 
-## Source references
+server/src/config/env.ts:5; secret/server/.env.example; secret/frontend/.env.example
 
-- `server/src/server.ts`
-- `server/src/app.ts`
-- `package.json`
-- `server/package.json`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart LR
+SecretStore[Deployment secret store] --> Env[Zod validation]
+Env --> API[Backend]
+ClientBuild[VITE_ARROWS_API_URL] --> Vite[Frontend build]
+Env --> Provider[Resend, Play and Pub/Sub]
+~~~
 
-No deployment or APK generation was performed. Data rollback requires a separately reviewed recovery plan.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [ENVIRONMENT REQUIREMENTS](./ENVIRONMENT_REQUIREMENTS.md).

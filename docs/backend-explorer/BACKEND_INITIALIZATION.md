@@ -1,34 +1,24 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKGROUND_JOB_ARCHITECTURE](BACKGROUND_JOB_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Backend Initialization
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Startup seeds defaults and starts two Play workers; liveness/readiness and request-finish logs exist. Other job families, index verification and several requested metrics are absent.
 
-# Backend initialization
+## Source path
 
-The entry point connects to MongoDB before listening, then seeds missing cosmetics. A failed connection or seed prevents the HTTP listener from starting.
+server/src/server.ts:11; server/src/app.ts:20,62; server/src/modules/billing/jobs.ts:79
 
-## Startup sequence
+## Current execution path
 
-```mermaid
-sequenceDiagram
-  participant Proc as Node process
-  participant Env as env.ts
-  participant DB as MongoDB
-  participant Seed as seedCosmetics
-  participant App as Express
-  Proc->>Env: load and validate environment
-  Proc->>DB: mongoose.connect
-  DB-->>Proc: connected
-  Proc->>Seed: insert missing default cosmetics
-  Seed->>DB: set-on-insert catalog writes
-  Seed-->>Proc: done
-  Proc->>App: listen on configured port
-  Proc->>Proc: SIGTERM or SIGINT
-  Proc->>App: close listener
-  Proc->>DB: disconnect
-```
+~~~mermaid
+flowchart TD
+Start[server.ts] --> Mongo[Connect MongoDB]
+Mongo --> Seed[Safe defaults]
+Seed --> HTTP[Start listener]
+HTTP --> Billing[Play fulfillment worker]
+HTTP --> Refunds[Voided purchase worker]
+HTTP --> Health[/health/live and /ready]
+HTTP --> Logs[Structured request logs]
+~~~
 
-server/src/config/env.ts loads dotenv using ARROWS_ENV_FILE or the configured relative location, validates required settings, parses scoped admin keys, and requires the production MongoDB database name to be arrows_prod. server/src/server.ts awaits connection and seed completion before app.listen. server/src/modules/cosmetics/catalog.ts preserves existing catalog values by seeding only absent records.
-
-Shutdown closes the listener and disconnects Mongoose; a shutdown timer forces exit if close does not finish. See ENVIRONMENT_CONFIGURATION.md.
+For consolidated implementation status and known gaps, see [PRODUCTION READINESS](./PRODUCTION_READINESS.md).

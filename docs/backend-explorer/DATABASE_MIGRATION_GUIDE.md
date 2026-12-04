@@ -1,20 +1,22 @@
 # Database Migration Guide
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
 
-Model defaults do not replace migrations. The current wallet debt migration is dry-run by default and restricts production writes to the arrows_prod database with explicit confirmation. Back up, run read-only audits, rehearse on a replica and inspect counts before applying.
+## Source path
 
-## Source references
+server/src/database/models/; server/src/scripts/check-indexes.ts:1; server/src/scripts/migrate-wallet-debt.ts:1
 
-- `server/src/scripts/migrate-wallet-debt.ts`
-- `server/src/scripts/audit-wallets.ts`
-- `server/src/config/env.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Feature[Feature route] --> Session[Mongo ClientSession]
+Session -->|where required| Writes[Wallet, ledger, claim or audit writes]
+Writes --> Commit[Commit atomically]
+Indexes[Declared schema indexes] --> Check[check-indexes.ts read-only compare]
+Check -. No DB URI supplied .-> NotRun[Not executed]
+~~~
 
-There is no complete versioned migration framework for all historic collections.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

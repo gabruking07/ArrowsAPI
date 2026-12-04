@@ -1,21 +1,24 @@
 # Giveaway Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Admin can create/update/draw; players can list/join/claim. Draw and prize claim use transactions. No client path or scheduled notification/draw worker exists.
 
-Admins create/update giveaways; signed-in players join once; admin draws use cryptographic randomness; winners claim once transactionally. Participant records are server-side.
+## Source path
 
-## Source references
+server/src/modules/giveaway-routes.ts:19,28,42,109; database/models/Content.ts:15
 
-- `GET /api/v1/giveaways`
-- `POST /api/v1/giveaways/:giveawayId/join`
-- `POST /api/v1/giveaways/:giveawayId/claim`
-- `server/src/modules/giveaway-routes.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Admin[Create scheduled giveaway] --> Public[GET active list]
+Player[Authenticated player] --> Join[POST join; unique participant]
+End[End date passes] --> Draw[Admin POST draw]
+Draw --> Random[crypto.randomInt winner sample]
+Random --> Closed[Mark closed and audit]
+Winner --> Claim[POST claim transaction]
+Claim --> Prize[Wallet ledger or verified inventory]
+~~~
 
-Real-world prize fulfillment and giveaway rules require an external process and jurisdiction review.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [INCOMPLETE FEATURES](./INCOMPLETE_FEATURES.md).

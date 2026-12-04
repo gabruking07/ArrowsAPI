@@ -1,29 +1,22 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [DATABASE_INDEXES](DATABASE_INDEXES.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Database Architecture
 
----
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Historical snapshot (pre-refactor)
+37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
 
-# Database architecture
+## Source path
 
-MongoDB is accessed through Mongoose models in server/src/database/models. There are 29 model/collection definitions grouped across Player, Economy, Operations, Content, and SystemSetting modules.
+server/src/database/models/; server/src/scripts/check-indexes.ts:1; server/src/scripts/migrate-wallet-debt.ts:1
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 flowchart TD
-  Routes[Express route handlers] --> PlayerModels[Player models]
-  Routes --> EconomyModels[Economy models]
-  Routes --> OpsModels[Operations models]
-  Routes --> ContentModels[Content models]
-  Routes --> Setting[SystemSetting model]
-  PlayerModels --> Mongo[(MongoDB collections)]
-  EconomyModels --> Mongo
-  OpsModels --> Mongo
-  ContentModels --> Mongo
-  Setting --> Mongo
-```
+Feature[Feature route] --> Session[Mongo ClientSession]
+Session -->|where required| Writes[Wallet, ledger, claim or audit writes]
+Writes --> Commit[Commit atomically]
+Indexes[Declared schema indexes] --> Check[check-indexes.ts read-only compare]
+Check -. No DB URI supplied .-> NotRun[Not executed]
+~~~
 
-Related records commonly carry ObjectId-valued playerId fields, but many schemas do not declare Mongoose ref metadata. Relationships in DATABASE_RELATIONSHIPS.md are logical based on route queries and keys, not enforced foreign keys.
-
-Mongoose transactions protect wallet and ledger changes, purchase grants, daily reward claims, sync, migration, redeem, and account deletion. The MongoDB deployment therefore needs transaction support. See DATABASE_OPERATIONS.md and MODEL_AND_SCHEMA_CATALOG.md.
-
-Source: [model directory](../../server/src/database/models), [server initialization](../../server/src/server.ts), and [route implementation](../../server/src/modules).
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

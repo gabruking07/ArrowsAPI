@@ -1,23 +1,27 @@
 # Security Test Report
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-**Latest local run:** Security tests passed (2/2), and the broader unit suite passed (28/28). The route drift, auth signature, wallet, refund, gameplay, Play account identifier, and AdMob SSV tests are included. Node 26 on this Windows runner required a temporary `os.userInfo()` shim for tsx startup; it was removed after each run.
+Request ids, Helmet, CORS, JSON cap, HTTPS enforcement, rate limits, player bearer and admin HMAC are present. Legacy admin scopes, client progress trust and API contract breadth remain findings.
 
-## Current behavior
+## Source path
 
-Automated coverage includes auth/service signatures, route drift, gameplay evidence, wallet arithmetic, refund recovery, and AdMob SSV signatures. API validation and rate limits are implemented.
+server/src/app.ts:20,42,49; server/src/middleware/player.ts:20; server/src/middleware/admin-service.ts:38
 
-## Source references
+## Current execution path
 
-- `server/src/security.test.ts`
-- `server/src/api-route-drift.test.ts`
-- `server/src/modules/gameplay/verification.test.ts`
-- `server/src/modules/economy/wallet-ledger.test.ts`
+~~~mermaid
+flowchart TD
+Request[HTTP request] --> Middleware[Request id, Helmet, CORS, body/rate limits]
+Middleware --> Auth{Auth mode}
+Auth -->|player| Player[Hashed bearer session]
+Auth -->|admin| Admin[HMAC permission and nonce]
+Auth -->|public| Public[Public route validation]
+Player --> Handler[Feature handler]
+Admin --> Handler
+Public --> Handler
+Handler --> Error{Success or error?}
+Error -->|yes| Envelope[JSON status and error response]
+~~~
 
-## Limitations and release notes
-
-Unit tests cannot verify deployed IAM, secrets, TLS, firewalls, provider consoles, or provide a penetration test.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [SECURITY VERIFICATION REPORT](./SECURITY_VERIFICATION_REPORT.md).

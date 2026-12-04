@@ -1,26 +1,22 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [EXTERNAL_PROVIDER_SETUP](EXTERNAL_PROVIDER_SETUP.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Android Native Integrations
 
----
+**Current status:** BLOCKED.
 
-## Historical snapshot (pre-refactor)
+Capacitor Android registers secure credential and frame-rate plugins and uses native purchases/AdMob. Android build could not run because the configured SDK directory is missing.
 
-# Android native integrations
+## Source path
 
-The Android project is a Capacitor shell around the compiled web client. MainActivity registers the local SecureCredential and FrameRate plugins.
+capacitor.config.ts:4; android/app/src/main/java/com/arrows/puzzle/MainActivity.java:1; SecureCredentialPlugin.java:21
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 flowchart LR
-  Main[MainActivity] --> Bridge[Capacitor Bridge]
-  Bridge --> Credential[SecureCredentialPlugin]
-  Credential --> KeyStore[Android Keystore AES key]
-  Credential --> Prefs[Encrypted SharedPreferences payload]
-  Bridge --> Frame[FrameRatePlugin]
-  Bridge --> Purchases[NativePurchases plugin]
-  Bridge --> AdMob[AdMob Capacitor plugin]
-  Web[React WebView] --> Bridge
-  Web -->|HTTPS fetch| API[Arrows API]
-```
+React[App.tsx] --> Capacitor[Capacitor]
+Capacitor --> Secure[SecureCredential plugin]
+Capacitor --> Purchases[Native Purchases]
+Capacitor --> Ads[AdMob]
+Plugins --> API[Arrows backend]
+~~~
 
-SecureCredential accepts constrained key names and bounded values. It encrypts values with AES/GCM/NoPadding using a key held in Android Keystore, storing the packed IV and ciphertext in SharedPreferences. cloud.ts stores the player credential and verified remove-ads marker through this plugin on native platforms. NativePurchases handles purchase UI and tokens; the backend verifies them. AdMob/UMP handles consent and ad presentation locally.
-
-References: android/app/src/main/java/com/arrows/puzzle/MainActivity.java, SecureCredentialPlugin.java, capacitor.config.ts, src/game/cloud.ts, src/game/purchases.ts, and src/game/admob.ts.
+For consolidated implementation status and known gaps, see [ANDROID INTEGRATION REPORT](./ANDROID_INTEGRATION_REPORT.md).

@@ -1,21 +1,27 @@
 # Purchase Refund Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Current behavior
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-Voided purchases are matched by keyed token hash. The system reverses recoverable purchased coins, records any shortfall as debt, marks the purchase refunded, and deactivates its entitlement. Refund handling and future debt recovery are ledgered and idempotent.
+## Source path
 
-## Source references
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-- `server/src/modules/billing/play-refunds.ts`
-- `server/src/database/models/Operations.ts`
-- `server/src/modules/economy/wallet-ledger.ts`
-- `server/src/routes/admin.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-Reversal is capped at outstanding grant and available balance; unrecovered coins remain debt.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

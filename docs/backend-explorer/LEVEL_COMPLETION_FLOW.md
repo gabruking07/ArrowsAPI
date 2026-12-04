@@ -1,29 +1,24 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [GAMEPLAY_VERIFICATION_FLOW](GAMEPLAY_VERIFICATION_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Level Completion Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Server regenerates campaign/daily puzzle and validates legal arrow exit order before transactionally granting one-time rewards. Client-reported unlockedLevel remains an eligibility weakness; no batch route exists.
 
-# Level completion flow
+## Source path
 
-The client detects completion and applies game rewards locally. A later cloud sync stores a progress summary without verifying the board or move sequence.
+server/src/modules/gameplay/routes.ts:17,48,116,174; verification.ts:4; server/src/modules/players/routes.ts:319,388
 
-```mermaid
-sequenceDiagram
-  participant Game as Client game
-  participant App as App.tsx
-  participant Local as Local progress
-  participant Cloud as cloud.ts
-  participant API as Player sync route
-  Game->>App: completion condition reached
-  App->>Local: update stars, best moves, unlocks, counters, coins
-  Local-->>App: updated saved progress
-  App->>Cloud: initializeCloudPlayer when linked
-  Cloud->>API: POST /api/v1/player/sync
-  API->>API: merge snapshot and record event
-  API-->>Cloud: merged progress and authoritative wallet
-```
+## Current execution path
 
-Daily completion stores a date key and varies the local coin award for repeated completion. Campaign, challenge, and custom modes update different local counters. The narrower /player/me/report endpoint also marks data client_reported_unverified. Neither route validates the puzzle itself.
+~~~mermaid
+flowchart TD
+Client[Offline puzzle clear] --> Evidence[eventId + mode/date/level + exitOrder]
+Evidence --> Server[Regenerate shared puzzle]
+Server --> Legal{Every arrow exits legally?}
+Legal -->|no| Reject[422 and risk signal]
+Legal -->|yes| Commit[Idempotent completion transaction]
+Commit --> Reward[Ledger + progress + achievement evaluation]
+Progress -. Client snapshot can inflate unlock .-> Eligible[Next completion eligibility]
+~~~
 
-See GAME_PROGRESS_FLOW.md.
+For consolidated implementation status and known gaps, see [REMAINING ISSUES](./REMAINING_ISSUES.md).

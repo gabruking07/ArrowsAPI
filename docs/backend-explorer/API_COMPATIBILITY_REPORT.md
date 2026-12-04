@@ -1,20 +1,28 @@
-# API Compatibility Report
+# Api Compatibility Report
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
 
-Existing compatible player/config response shapes are retained where needed; /api/v1/game/configuration remains an alias. OpenAPI is served from /api/v1/openapi.json and route drift tests compare registered coverage.
+## Source path
 
-## Source references
+server/src/openapi.ts:2,20,36; server/src/api-route-drift.test.ts:21; server/src/app.ts:75
 
-- `server/src/openapi.ts`
-- `server/src/api-route-drift.test.ts`
-- `server/src/app.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant Client
+participant App as Express app
+participant Router as Feature router
+participant Model as Mongoose model
+Client->>App: HTTP request
+App->>App: middleware and route mount
+App->>Router: parsed request
+Router->>Router: Zod and business logic
+Router->>Model: query or transaction
+Model-->>Router: result
+Router-->>Client: JSON response
+~~~
 
-KenoraTech client compatibility cannot be fully confirmed without its code and deployed client.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [API CONTRACT VERIFICATION](./API_CONTRACT_VERIFICATION.md).

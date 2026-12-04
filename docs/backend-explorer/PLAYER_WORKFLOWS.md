@@ -1,28 +1,27 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SESSION_MANAGEMENT](SESSION_MANAGEMENT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Player Workflows
 
----
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Historical snapshot (pre-refactor)
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-# Player workflows
+## Source path
 
-Player routes cover email identity, account snapshots, client progress reports, legacy migration, synchronization, daily rewards, and account deletion.
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-```mermaid
-stateDiagram-v2
-  [*] --> Anonymous
-  Anonymous --> OTP: request code
-  OTP --> LinkedActive: verify code
-  LinkedActive --> LinkedActive: link identity or sync
-  LinkedActive --> Suspended: admin status update
-  Suspended --> LinkedActive: admin status update
-  LinkedActive --> Deleted: confirmed delete
-```
+## Current execution path
 
-GET /player/me returns the profile, authoritative wallet, progress, inventory, active entitlements, and migration summary. POST /player/me/report accepts limited progress marked client_reported_unverified. POST /player/migrate imports legacy progress and cosmetic claims; claimed legacy coins remain review data and paid entitlements are not trusted. POST /player/sync merges a snapshot and records an idempotent event. POST /player/daily-reward/claim awards a configured reward once per UTC date. POST /player/me/delete requires confirm true and removes subordinate data in a transaction.
+~~~mermaid
+sequenceDiagram
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-See AUTHENTICATION_FLOW.md, GAME_PROGRESS_FLOW.md, and SYNCHRONIZATION_FLOW.md.
-
-Source: [player routes](../../server/src/modules/players/routes.ts) and [Player models](../../server/src/database/models/Player.ts).
-
-Sign-out is client-side credential removal; no sign-out API route is mounted. The player deletion endpoint is a separate destructive account workflow.
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

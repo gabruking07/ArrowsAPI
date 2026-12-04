@@ -1,21 +1,23 @@
 # Achievement Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Definitions/player endpoints exist; verified completion counts are evaluated transactionally and qualifying rewards auto-grant. No player claim endpoint or client display path was found.
 
-Insert-only seeded definitions are evaluated from verified gameplay completions. Achievements are stored as server_verified; configured coin prizes use the wallet ledger. Public routes list definitions and the signed-in player’s achievements.
+## Source path
 
-## Source references
+server/src/modules/achievement-service.ts:7; achievement-routes.ts:21,26,32; gameplay/routes.ts:105
 
-- `GET /api/v1/achievements`
-- `GET /api/v1/achievements/me`
-- `server/src/modules/achievement-service.ts`
-- `server/src/modules/achievement-routes.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+VerifiedCompletion[Gameplay transaction] --> Evaluate[evaluateServerAchievements]
+Evaluate --> Definition[Active supported rule]
+Definition --> Threshold{Count meets threshold?}
+Threshold -->|yes| Grant[Store achievement and idempotent reward]
+Player[Client] --> List[GET achievements endpoints]
+Player -. No claim route or UI path .-> Missing[Unconnected player experience]
+~~~
 
-A complete player-facing achievements UI is outside this backend/API change.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [INCOMPLETE FEATURES](./INCOMPLETE_FEATURES.md).

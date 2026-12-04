@@ -1,35 +1,22 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [API_COMPATIBILITY_REPORT](API_COMPATIBILITY_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Android Backend Communication
 
----
+**Current status:** BLOCKED.
 
-## Historical snapshot (pre-refactor)
+Capacitor Android registers secure credential and frame-rate plugins and uses native purchases/AdMob. Android build could not run because the configured SDK directory is missing.
 
-# Android to backend communication
+## Source path
 
-Android hosts the same web client in a Capacitor WebView. The client uses fetch in src/game/cloud.ts; native code provides credential storage, purchases, and ads rather than a second API transport.
+capacitor.config.ts:4; android/app/src/main/java/com/arrows/puzzle/MainActivity.java:1; SecureCredentialPlugin.java:21
 
-## Request path
+## Current execution path
 
-```mermaid
-sequenceDiagram
-  participant UI as React app
-  participant Cloud as src/game/cloud.ts
-  participant Store as SecureCredential plugin
-  participant API as Express API
-  participant Auth as Player middleware
-  participant DB as MongoDB
-  UI->>Cloud: sign-in, sync, shop, or billing action
-  Cloud->>Store: read bearer on native Android
-  Store-->>Cloud: credential or empty
-  Cloud->>API: JSON request to configured API base
-  API->>Auth: resolve bearer for protected route
-  Auth->>DB: hashed credential lookup
-  API-->>Cloud: JSON response and x-request-id
-  Cloud-->>UI: parsed result or handled error
-```
+~~~mermaid
+flowchart LR
+React[App.tsx] --> Capacitor[Capacitor]
+Capacitor --> Secure[SecureCredential plugin]
+Capacitor --> Purchases[Native Purchases]
+Capacitor --> Ads[AdMob]
+Plugins --> API[Arrows backend]
+~~~
 
-SecureCredentialPlugin stores encrypted values in Android SharedPreferences using an AES-GCM key held by Android Keystore. MainActivity registers the plugin. Native credentials are migrated from localStorage when an older stored value is found. Web uses localStorage directly.
-
-Protected requests carry Authorization: Bearer. Public email OTP calls omit it. VITE_ARROWS_API_URL supplies the API base; if absent, cloud requests are disabled. The client applies request abort timeouts and retries queued progress on reconnect, resume, or later saves. Production API calls require HTTPS; app.ts CORS includes Capacitor origins.
-
-Source: [cloud.ts](../../src/game/cloud.ts), [Capacitor configuration](../../capacitor.config.ts), [MainActivity.java](../../android/app/src/main/java/com/arrows/puzzle/MainActivity.java), and [SecureCredentialPlugin.java](../../android/app/src/main/java/com/arrows/puzzle/SecureCredentialPlugin.java).
+For consolidated implementation status and known gaps, see [ANDROID INTEGRATION REPORT](./ANDROID_INTEGRATION_REPORT.md).

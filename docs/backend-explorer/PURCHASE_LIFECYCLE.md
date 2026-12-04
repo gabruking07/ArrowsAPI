@@ -1,22 +1,27 @@
-# Google Play Purchase Lifecycle
+# Purchase Lifecycle
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Current behavior
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-Android linked-account purchase launches include a deterministic SHA-256 obfuscated account ID. The API verifies the token, product/state/quantity and returned account ID, writes grant/entitlement transactionally, and queues consume or acknowledge work. Duplicates are idempotent and cannot be claimed by another player.
+## Source path
 
-## Source references
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-- `POST /api/v1/billing/verify`
-- `GET /api/v1/billing/restore`
-- `server/src/modules/billing`
-- `src/game/purchases.ts`
-- `src/game/cloud.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-Google Play products, service-account access, test track, and Play Console settings require external configuration.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

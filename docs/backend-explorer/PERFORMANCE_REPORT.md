@@ -1,18 +1,21 @@
 # Performance Report
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+Only build output was measured. Vite succeeded and warned about a 542.19 kB entry chunk; no latency, CPU, memory or capacity benchmark was run.
 
-Controls include body size bounds, rate limits, indexes on hot/idempotency paths, bounded analytics batches and brief provider-independent transactions. Existing client performance tests cover local game behavior.
+## Source path
 
-## Source references
+BUILD_VERIFICATION_REPORT.md; package.json:8
 
-- `No production load test, DB benchmark, API latency distribution, or provider quota exercise was performed. Run isolated staging load/soak tests before setting throughput claims.`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart LR
+Frontend[Source] --> Vite[Vite production bundle]
+Vite --> Chunk[542.19 kB entry chunk]
+Chunk --> Warning[500 kB warning]
+Warning --> Next[Measure before performance claim]
+~~~
 
-server/src/app.ts; server/src/database/models; tests/game-performance.test.mjs
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [BUILD VERIFICATION REPORT](./BUILD_VERIFICATION_REPORT.md).

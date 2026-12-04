@@ -1,29 +1,25 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_FOLDER_STRUCTURE](BACKEND_FOLDER_STRUCTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# File Dependency Graph
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+A modular monolith has feature routers, grouped models, middleware and external integrations. Dedicated controller/repository/data-access layers are not consistently separated.
 
-# File dependency graph
+## Source path
 
-This graph shows the main import and runtime relationships across the API and Android client. It omits UI-only modules unrelated to cloud behavior.
+server/src/app.ts:13; server/src/modules/; server/src/database/models/
 
-```mermaid
-flowchart LR
-  Server[server/src/server.ts] --> App[server/src/app.ts]
-  App --> Routes[server/src/modules and server/src/routes]
-  Routes --> Middleware[server/src/middleware]
-  Routes --> Models[server/src/database/models]
-  Routes --> Helpers[server/src/modules helper files]
-  Client[src/App.tsx] --> Cloud[src/game/cloud.ts]
-  Client --> Storage[src/game/storage.mjs]
-  Client --> Purchases[src/game/purchases.ts]
-  Client --> Ads[src/game/admob.ts]
-  Cloud --> Capacitor[Capacitor runtime]
-  Capacitor --> MainActivity[Android MainActivity]
-  MainActivity --> Secure[SecureCredentialPlugin.java]
-  Routes --> Mongo[(MongoDB)]
-  Helpers --> Google[Google Play and Resend]
-```
+## Current execution path
 
-The backend and client are separate deployable runtimes. Android packages the client and native plugins; it does not embed the Node API. See SYSTEM_ARCHITECTURE.md and ANDROID_BACKEND_COMMUNICATION.md.
+~~~mermaid
+flowchart TD
+server.ts --> app.ts
+app.ts --> middleware
+app.ts --> feature modules
+feature modules --> model groups
+billing --> Google Play
+players --> Resend
+rewards --> AdMob
+models --> MongoDB
+~~~
+
+For consolidated implementation status and known gaps, see [BACKEND FOLDER STRUCTURE](./BACKEND_FOLDER_STRUCTURE.md).

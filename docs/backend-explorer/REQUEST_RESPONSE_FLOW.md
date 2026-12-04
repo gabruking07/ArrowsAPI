@@ -1,29 +1,28 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [API_COMPATIBILITY_REPORT](API_COMPATIBILITY_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Request Response Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
 
-# Request and response flow
+## Source path
 
-The API accepts JSON and returns JSON envelopes. Player-protected requests carry a bearer credential; admin requests carry signed X-Kt headers. Public reads and OTP sign-in requests omit player authentication.
+server/src/openapi.ts:2,20,36; server/src/api-route-drift.test.ts:21; server/src/app.ts:75
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 sequenceDiagram
-  participant Client
-  participant Express
-  participant Middleware
-  participant Handler
-  participant DB as MongoDB or integration
-  Client->>Express: method, path, JSON body, headers
-  Express->>Middleware: request ID, security, CORS, parser, HTTPS, limits
-  Middleware->>Handler: route and auth checks pass
-  Handler->>DB: read/write or external verification
-  DB-->>Handler: result or error
-  Handler-->>Express: JSON data or error envelope
-  Express-->>Client: status, JSON, x-request-id
-```
+participant Client
+participant App as Express app
+participant Router as Feature router
+participant Model as Mongoose model
+Client->>App: HTTP request
+App->>App: middleware and route mount
+App->>Router: parsed request
+Router->>Router: Zod and business logic
+Router->>Model: query or transaction
+Model-->>Router: result
+Router-->>Client: JSON response
+~~~
 
-JSON bodies are limited and strict. Successful routes generally wrap content in data; error routes return error code and message, sometimes with requestId. Response fields vary by operation. The cloud client parses response JSON and converts non-success responses into user-facing errors. A caller can provide a valid x-request-id; otherwise the server creates one.
-
-See BACKEND_PIPELINE.md and ERROR_HANDLING.md.
+For consolidated implementation status and known gaps, see [API CONTRACT VERIFICATION](./API_CONTRACT_VERIFICATION.md).

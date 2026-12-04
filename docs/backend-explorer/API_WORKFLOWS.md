@@ -1,37 +1,28 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_REFACTORING_REPORT](BACKEND_REFACTORING_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Api Workflows
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
 
-# API workflows
+## Source path
 
-This page groups live routes by operation. The server uses JSON success/error envelopes. Business rules and body schemas are detailed in each workflow page and the linked source.
+server/src/openapi.ts:2,20,36; server/src/api-route-drift.test.ts:21; server/src/app.ts:75
 
-## Account and sync
+## Current execution path
 
-```mermaid
-flowchart LR
-  OTP[Email OTP] --> Session[Player session]
-  Session --> Me[GET player/me]
-  Me --> Migration[POST player/migrate]
-  Migration --> Sync[POST player/sync]
-  Sync --> Snapshot[Progress, inventory, entitlements, wallet]
-  Config[GET game/configuration] --> Cache[Client reference cache]
-```
+~~~mermaid
+sequenceDiagram
+participant Client
+participant App as Express app
+participant Router as Feature router
+participant Model as Mongoose model
+Client->>App: HTTP request
+App->>App: middleware and route mount
+App->>Router: parsed request
+Router->>Router: Zod and business logic
+Router->>Model: query or transaction
+Model-->>Router: result
+Router-->>Client: JSON response
+~~~
 
-Sign-in verifies a code and returns a bearer credential plus account snapshot. Cloud initialization loads the account, submits a first legacy claim if needed, then syncs an idempotent event. Configuration and cosmetics are public and cached locally.
-
-## Economy and entitlements
-
-- GET /api/v1/wallet returns the server balance.
-- POST /api/v1/shop/purchase deducts coins and grants a cosmetic transactionally.
-- POST /api/v1/player/daily-reward/claim claims the configured UTC-day reward.
-- POST /api/v1/redeem applies a configured code reward once per player.
-- POST /api/v1/billing/verify checks a purchase with Google Play and grants coins or remove_ads. GET /api/v1/billing/restore lists active entitlements.
-
-## Admin operations
-
-All /api/v1/admin routes pass signed service-admin authentication. They cover overview, player lookup/status, inventory and migration review, purchases, wallet ledger adjustments, catalog, redeem codes, configuration, and billing settings.
-
-The broader public GET /configuration handler in modules/configuration/routes.ts is unmounted. The reachable public handler is defined directly in app.ts and its safe defaults contain only maintenanceMode, shopAvailable, and redeemCodesAvailable. The mounted admin GET/PATCH configuration handlers use the broader validated configuration object. See ADMIN_API_FLOW.md and ERROR_HANDLING.md.
+For consolidated implementation status and known gaps, see [API CONTRACT VERIFICATION](./API_CONTRACT_VERIFICATION.md).

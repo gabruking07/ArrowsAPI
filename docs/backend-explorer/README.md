@@ -1,32 +1,153 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_REFACTORING_REPORT](BACKEND_REFACTORING_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Arrows backend explorer and verification audit
 
----
+## Current architecture
 
-## Historical snapshot (pre-refactor)
+Arrows is a React + TypeScript + Vite game with a Capacitor Android shell, shared deterministic puzzle logic, and an Express + Mongoose modular monolith. The cloud client module owns game-facing HTTP calls; backend route modules validate requests and orchestrate Mongoose operations. Google Play, AdMob and Resend are server integrations. The external KenoraTech portal is outside this repository scope.
 
-# Arrows backend explorer
+### System map
 
-This folder documents the repository as implemented in source: the Express API, MongoDB models, Android bridge, and client requests to the backend. Diagrams use Mermaid.
+~~~mermaid
+flowchart LR
+Game[React App + shared puzzle generator] --> Cloud[src/game/cloud.ts]
+Cloud -->|HTTPS| API[Express middleware and 83 routes]
+API --> Auth[Player sessions or admin HMAC]
+API --> Modules[Player, gameplay, economy, billing, config, content]
+Modules --> DB[(MongoDB: 37 models)]
+Billing --> Play[Google Play Developer API]
+Rewards --> AdMob[AdMob SSV callback]
+Players --> Resend[Resend OTP email]
+API --> Admin[40 admin operations]
+~~~
 
-## Runtime facts
+## Audit summary
 
-The API starts in server/src/server.ts, connects MongoDB, seeds missing cosmetics, then listens. server/src/app.ts assembles middleware and mounts routes. There are 44 reachable route entries: 3 health routes, 1 direct public configuration route, 1 OpenAPI stub, and 39 mounted router routes. The public configuration router is imported but not mounted. The OpenAPI response contains empty path objects and is incomplete; use source route registrations and API_ENDPOINTS.md as runtime truth.
+- Master prompt bullets traced: 650.
+- Status counts:
+- IMPLEMENTED AND VERIFIED: 56
+- IMPLEMENTED BUT NOT FULLY TESTED: 270
+- IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED: 44
+- PARTIALLY IMPLEMENTED: 270
+- NOT IMPLEMENTED: 8
+- BROKEN: 0
+- BLOCKED: 2
+- NOT APPLICABLE: 0
+- API operations: 83; admin operations: 40.
+- Mongoose models: 37.
+- Existing Markdown files updated: 74; new required files: 19; total: 93.
+- Tests across command invocations: 30 passed, 0 failed, 1 skipped; DB integration skipped.
+- Frontend and backend builds passed; Android build not run because Android SDK is missing.
 
-## Behavior boundaries and unavailable flows
+## Critical and external issues
 
-- Puzzle generation and completion run in the client. The API stores reported progress and makes authoritative wallet, purchase, daily reward, inventory, redeem, and paid-entitlement decisions.
-- There is no separate controller layer; route modules contain inline handlers.
-- Models exist for giveaways, giveaway participants, achievements, and analytics events, but no mounted giveaway, achievement, or analytics ingestion workflow was found.
-- No backend route validates ad views or grants rewarded-ad coins. The client applies those rewards locally.
-- Remove-ads ownership is a Google Play entitlement used by the client to disable ads, not a separate backend service.
-- MongoDB transaction support is required by multi-document workflows.
-- Daily challenge dates are generated in client code. The backend stores reported completion-date keys and does not enumerate historical challenges. The current client cutoff is 2026-12-01 in src/game/puzzleGenerator.ts.
+- Client snapshot can increase unlockedLevel, which gameplay eligibility trusts.
+- Legacy ADMIN_SERVICE_SECRET bypasses explicit per-key permission scopes.
+- Achievements and giveaways lack frontend integration; no achievement claim route.
+- Current admin contract has 21 operations versus 40 backend admin operations.
+- Required non-Play background jobs and broad DB-backed tests are absent.
+- Resend/Play/RTDN/AdMob activation must be confirmed in deployment; see EXTERNAL_CONFIGURATION_BLOCKERS.md.
 
-## Page map
+## Recommended next steps
 
-- Architecture: [system](SYSTEM_ARCHITECTURE.md), [backend](BACKEND_ARCHITECTURE.md), [initialization](BACKEND_INITIALIZATION.md), [pipeline](BACKEND_PIPELINE.md), [Android communication](ANDROID_BACKEND_COMMUNICATION.md), [native integrations](ANDROID_NATIVE_INTEGRATIONS.md), and [environment](ENVIRONMENT_CONFIGURATION.md).
-- API: [endpoints](API_ENDPOINTS.md), [workflows](API_WORKFLOWS.md), [middleware](MIDDLEWARE_FLOW.md), [controller shape](CONTROLLER_FLOW.md), [service helpers](SERVICE_LAYER_FLOW.md), [authentication](AUTHENTICATION_FLOW.md), [authorization](AUTHORIZATION_FLOW.md), [email](EMAIL_SERVICE_FLOW.md), [request/response](REQUEST_RESPONSE_FLOW.md), [errors](ERROR_HANDLING.md), and [admin](ADMIN_API_FLOW.md).
-- Player and game: [player](PLAYER_WORKFLOWS.md), [game](GAME_WORKFLOWS.md), [level completion](LEVEL_COMPLETION_FLOW.md), [progress](GAME_PROGRESS_FLOW.md), [synchronization](SYNCHRONIZATION_FLOW.md), [coins/rewards](COINS_AND_REWARDS_FLOW.md), [cosmetic purchase](COSMETIC_PURCHASE_FLOW.md), [inventory](INVENTORY_FLOW.md), [redeem codes](REDEEM_CODE_FLOW.md), [in-app purchase](IN_APP_PURCHASE_FLOW.md), and [ad removal](AD_REMOVAL_FLOW.md).
-- Persistence and dependencies: [database architecture](DATABASE_ARCHITECTURE.md), [relationships](DATABASE_RELATIONSHIPS.md), [operations](DATABASE_OPERATIONS.md), [model catalog](MODEL_AND_SCHEMA_CATALOG.md), [external integrations](EXTERNAL_INTEGRATIONS.md), [function graph](FUNCTION_DEPENDENCY_GRAPH.md), [file graph](FILE_DEPENDENCY_GRAPH.md), and [complete data flow](COMPLETE_DATA_FLOW.md).
+1. Review REMAINING_ISSUES.md and choose a source remediation scope.
+2. Run backend DB tests against a dedicated transaction-capable test database.
+3. Coordinate ADMIN_INTEGRATION_HANDOFF.md with the portal owner.
+4. Build Android after SDK configuration; do not distribute an older APK as the verified build.
+5. Verify live provider settings on staging before enabling paid or reward flows.
 
-Environment variable names may be documented; secret values are excluded. Only Markdown documentation in this directory is part of this task.
+## Documentation index
+
+- [ACHIEVEMENT_FLOW](./ACHIEVEMENT_FLOW.md)
+- [AD_REMOVAL_FLOW](./AD_REMOVAL_FLOW.md)
+- [ADMIN_API_FLOW](./ADMIN_API_FLOW.md)
+- [ADMIN_INTEGRATION_HANDOFF](./ADMIN_INTEGRATION_HANDOFF.md)
+- [ADMOB_SSV_FLOW](./ADMOB_SSV_FLOW.md)
+- [ANALYTICS_FLOW](./ANALYTICS_FLOW.md)
+- [ANDROID_BACKEND_COMMUNICATION](./ANDROID_BACKEND_COMMUNICATION.md)
+- [ANDROID_INTEGRATION_REPORT](./ANDROID_INTEGRATION_REPORT.md)
+- [ANDROID_NATIVE_INTEGRATIONS](./ANDROID_NATIVE_INTEGRATIONS.md)
+- [ANTI_CHEAT_ARCHITECTURE](./ANTI_CHEAT_ARCHITECTURE.md)
+- [API_COMPATIBILITY_REPORT](./API_COMPATIBILITY_REPORT.md)
+- [API_CONTRACT_VERIFICATION](./API_CONTRACT_VERIFICATION.md)
+- [API_ENDPOINT_CATALOG](./API_ENDPOINT_CATALOG.md)
+- [API_ENDPOINTS](./API_ENDPOINTS.md)
+- [API_WORKFLOWS](./API_WORKFLOWS.md)
+- [AUTHENTICATION_FLOW](./AUTHENTICATION_FLOW.md)
+- [AUTHORIZATION_FLOW](./AUTHORIZATION_FLOW.md)
+- [BACKEND_ARCHITECTURE](./BACKEND_ARCHITECTURE.md)
+- [BACKEND_FOLDER_STRUCTURE](./BACKEND_FOLDER_STRUCTURE.md)
+- [BACKEND_INITIALIZATION](./BACKEND_INITIALIZATION.md)
+- [BACKEND_OBSERVABILITY](./BACKEND_OBSERVABILITY.md)
+- [BACKEND_PIPELINE](./BACKEND_PIPELINE.md)
+- [BACKEND_REFACTORING_REPORT](./BACKEND_REFACTORING_REPORT.md)
+- [BACKGROUND_JOB_ARCHITECTURE](./BACKGROUND_JOB_ARCHITECTURE.md)
+- [BUILD_VERIFICATION_REPORT](./BUILD_VERIFICATION_REPORT.md)
+- [COIN_PACKAGE_FLOW](./COIN_PACKAGE_FLOW.md)
+- [COINS_AND_REWARDS_FLOW](./COINS_AND_REWARDS_FLOW.md)
+- [COMPLETE_BACKEND_PIPELINE](./COMPLETE_BACKEND_PIPELINE.md)
+- [COMPLETE_DATA_FLOW](./COMPLETE_DATA_FLOW.md)
+- [CONTROLLER_FLOW](./CONTROLLER_FLOW.md)
+- [COSMETIC_PURCHASE_FLOW](./COSMETIC_PURCHASE_FLOW.md)
+- [DAILY_REWARD_FLOW](./DAILY_REWARD_FLOW.md)
+- [DATA_RETENTION_POLICY](./DATA_RETENTION_POLICY.md)
+- [DATABASE_ARCHITECTURE](./DATABASE_ARCHITECTURE.md)
+- [DATABASE_INDEXES](./DATABASE_INDEXES.md)
+- [DATABASE_INTEGRITY_REPORT](./DATABASE_INTEGRITY_REPORT.md)
+- [DATABASE_MIGRATION_GUIDE](./DATABASE_MIGRATION_GUIDE.md)
+- [DATABASE_OPERATIONS](./DATABASE_OPERATIONS.md)
+- [DATABASE_RELATIONSHIPS](./DATABASE_RELATIONSHIPS.md)
+- [DATABASE_SCHEMA_CATALOG](./DATABASE_SCHEMA_CATALOG.md)
+- [DEPLOYMENT_GUIDE](./DEPLOYMENT_GUIDE.md)
+- [EMAIL_SERVICE_FLOW](./EMAIL_SERVICE_FLOW.md)
+- [ENVIRONMENT_CONFIGURATION](./ENVIRONMENT_CONFIGURATION.md)
+- [ENVIRONMENT_REQUIREMENTS](./ENVIRONMENT_REQUIREMENTS.md)
+- [ENVIRONMENT_SETUP_GUIDE](./ENVIRONMENT_SETUP_GUIDE.md)
+- [ERROR_HANDLING](./ERROR_HANDLING.md)
+- [EXTERNAL_CONFIGURATION_BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md)
+- [EXTERNAL_INTEGRATIONS](./EXTERNAL_INTEGRATIONS.md)
+- [EXTERNAL_PROVIDER_SETUP](./EXTERNAL_PROVIDER_SETUP.md)
+- [FILE_DEPENDENCY_GRAPH](./FILE_DEPENDENCY_GRAPH.md)
+- [FINAL_VERIFICATION_CHECKLIST](./FINAL_VERIFICATION_CHECKLIST.md)
+- [FRONTEND_INTEGRATION_REPORT](./FRONTEND_INTEGRATION_REPORT.md)
+- [FUNCTION_DEPENDENCY_GRAPH](./FUNCTION_DEPENDENCY_GRAPH.md)
+- [GAME_PROGRESS_FLOW](./GAME_PROGRESS_FLOW.md)
+- [GAME_WORKFLOWS](./GAME_WORKFLOWS.md)
+- [GAMEPLAY_VERIFICATION_FLOW](./GAMEPLAY_VERIFICATION_FLOW.md)
+- [GIVEAWAY_FLOW](./GIVEAWAY_FLOW.md)
+- [GOOGLE_PLAY_RTDN_FLOW](./GOOGLE_PLAY_RTDN_FLOW.md)
+- [IMPLEMENTATION_STATUS](./IMPLEMENTATION_STATUS.md)
+- [IN_APP_PURCHASE_FLOW](./IN_APP_PURCHASE_FLOW.md)
+- [INCOMPLETE_FEATURES](./INCOMPLETE_FEATURES.md)
+- [INTEGRATION_TEST_REPORT](./INTEGRATION_TEST_REPORT.md)
+- [INVENTORY_FLOW](./INVENTORY_FLOW.md)
+- [LEGACY_MIGRATION_FLOW](./LEGACY_MIGRATION_FLOW.md)
+- [LEVEL_COMPLETION_FLOW](./LEVEL_COMPLETION_FLOW.md)
+- [MIDDLEWARE_FLOW](./MIDDLEWARE_FLOW.md)
+- [MODEL_AND_SCHEMA_CATALOG](./MODEL_AND_SCHEMA_CATALOG.md)
+- [OFFLINE_REWARD_FLOW](./OFFLINE_REWARD_FLOW.md)
+- [ORIGINAL_ISSUES_RESOLUTION](./ORIGINAL_ISSUES_RESOLUTION.md)
+- [PERFORMANCE_REPORT](./PERFORMANCE_REPORT.md)
+- [PLAYER_WORKFLOWS](./PLAYER_WORKFLOWS.md)
+- [POST_IMPLEMENTATION_AUDIT](./POST_IMPLEMENTATION_AUDIT.md)
+- [PRODUCTION_READINESS](./PRODUCTION_READINESS.md)
+- [PURCHASE_LIFECYCLE](./PURCHASE_LIFECYCLE.md)
+- [PURCHASE_RECONCILIATION](./PURCHASE_RECONCILIATION.md)
+- [PURCHASE_REFUND_FLOW](./PURCHASE_REFUND_FLOW.md)
+- [README](./README.md)
+- [REDEEM_CODE_FLOW](./REDEEM_CODE_FLOW.md)
+- [REMAINING_ISSUES](./REMAINING_ISSUES.md)
+- [REQUEST_RESPONSE_FLOW](./REQUEST_RESPONSE_FLOW.md)
+- [REQUIREMENTS_TRACEABILITY_MATRIX](./REQUIREMENTS_TRACEABILITY_MATRIX.md)
+- [SECURITY_ARCHITECTURE](./SECURITY_ARCHITECTURE.md)
+- [SECURITY_TEST_REPORT](./SECURITY_TEST_REPORT.md)
+- [SECURITY_VERIFICATION_REPORT](./SECURITY_VERIFICATION_REPORT.md)
+- [SERVICE_LAYER_FLOW](./SERVICE_LAYER_FLOW.md)
+- [SESSION_MANAGEMENT](./SESSION_MANAGEMENT.md)
+- [SYNCHRONIZATION_FLOW](./SYNCHRONIZATION_FLOW.md)
+- [SYSTEM_ARCHITECTURE](./SYSTEM_ARCHITECTURE.md)
+- [TEST_EXECUTION_REPORT](./TEST_EXECUTION_REPORT.md)
+- [UNREACHABLE_ROUTES_REPORT](./UNREACHABLE_ROUTES_REPORT.md)
+- [UNUSED_CODE_REPORT](./UNUSED_CODE_REPORT.md)
+- [WALLET_ARCHITECTURE](./WALLET_ARCHITECTURE.md)
+- [WALLET_RECONCILIATION](./WALLET_RECONCILIATION.md)
+
+The previous 74 explorer pages were rewritten as current-source workflow pages or consolidated audit reports; no source implementation was changed.

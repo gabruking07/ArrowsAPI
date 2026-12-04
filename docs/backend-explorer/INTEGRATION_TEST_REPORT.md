@@ -1,21 +1,21 @@
 # Integration Test Report
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** BLOCKED.
 
-**Latest local run:** Integration test runner started successfully with the temporary Node 26 Windows shim and safely skipped its MongoDB test because `ARROWS_TEST_MONGODB_URI` was unset. No live provider or portal integrations were exercised. Client build, server build, and contract check passed.
+The Mongo-backed integration test is gated by ARROWS_TEST_MONGODB_URI and was skipped. No live database calls were made.
 
-## Current behavior
+## Source path
 
-Player API integration tests use a dedicated Mongo URI and random database name; the suite is skipped unless ARROWS_TEST_MONGODB_URI is explicitly set. Provider live tests were not run.
+server/src/player-api.integration.test.ts:9; TEST_EXECUTION_REPORT.md
 
-## Source references
+## Current execution path
 
-- `server/src/player-api.integration.test.ts`
-- `server/package.json`
+~~~mermaid
+flowchart TD
+Test[Integration test command] --> Env{ARROWS_TEST_MONGODB_URI set?}
+Env -->|no| Skip[Skipped without DB connection]
+Env -->|yes| Isolated[Use random arrows_test database]
+Isolated --> Drop[Drop only that test database]
+~~~
 
-## Limitations and release notes
-
-Verify Play, AdMob, Pub/Sub, email, and portal using dedicated sandbox configuration; never use production for tests.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [TEST EXECUTION REPORT](./TEST_EXECUTION_REPORT.md).

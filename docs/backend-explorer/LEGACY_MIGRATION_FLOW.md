@@ -1,21 +1,24 @@
 # Legacy Migration Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+Progress is merged as client-reported-unverified; legacy coins stay pending admin review and inventory starts pending review. Coin approval grants once through the ledger; rejection is final.
 
-One-time linked-account migration records an untrusted legacy snapshot. Coins await review; cosmetics are marked legacy-pending-review; progress is reported rather than treated as verified. Admin review applies accepted coin changes through the wallet ledger.
+## Source path
 
-## Source references
+server/src/modules/players/routes.ts:336,360; server/src/routes/admin.ts:133,149,175
 
-- `POST /api/v1/player/migrate`
-- `POST /api/v1/player/me/report`
-- `server/src/modules/players/routes.ts`
-- `server/src/routes/admin.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Client[POST migration snapshot] --> Record[Idempotent MigrationRecord]
+Record --> Coins[Coin claim review_required]
+Record --> Items[legacy_pending_review inventory]
+Admin[Approve/reject with reason] --> Decision{Final review state?}
+Decision -->|approve coin| Ledger[Single wallet ledger grant]
+Decision -->|reject| Rejected[Final rejected state]
+Items --> Review[Approve or reject inventory]
+~~~
 
-Client storage is untrusted evidence and must not be imported as verified wallet balance.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [INCOMPLETE FEATURES](./INCOMPLETE_FEATURES.md).

@@ -1,26 +1,25 @@
 # Backend Refactoring Report
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-The server build shares the deterministic puzzle generator with the client. That legacy file keeps a file-local TypeScript checking suppression for its indexed-access patterns; the backend compiler retains strict checking for its own modules.
+A modular monolith has feature routers, grouped models, middleware and external integrations. Dedicated controller/repository/data-access layers are not consistently separated.
 
-**Verification:** Client/server builds, unit/security tests, and contract check passed. Mongo integration safely skipped without a dedicated test database. Android web assets synced; Gradle packaging stopped because the configured SDK location is absent. The older APK in the workspace predates these edits and was not reused. No production deployment was performed.
+## Source path
 
-## Current behavior
+server/src/app.ts:13; server/src/modules/; server/src/database/models/
 
-Implemented server-owned wallet and ledger writes, verified gameplay completions, Play purchase verification and fulfillment, AdMob SSV, session controls, configuration versioning, rewards, analytics, giveaways, admin operations, and operational scripts. Account progress sync remains for compatibility; coin balance is authoritative on the server.
+## Current execution path
 
-## Source references
+~~~mermaid
+flowchart TD
+server.ts --> app.ts
+app.ts --> middleware
+app.ts --> feature modules
+feature modules --> model groups
+billing --> Google Play
+players --> Resend
+rewards --> AdMob
+models --> MongoDB
+~~~
 
-- `server/src/app.ts`
-- `server/src/modules`
-- `server/src/database/models`
-- `src/game/cloud.ts`
-- `src/game/purchases.ts`
-
-## Limitations and release notes
-
-Repository work is not a deployment. Live providers and external portal integration require their own setup and verification.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [BACKEND FOLDER STRUCTURE](./BACKEND_FOLDER_STRUCTURE.md).

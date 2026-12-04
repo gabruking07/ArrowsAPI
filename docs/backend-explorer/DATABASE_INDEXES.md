@@ -1,20 +1,22 @@
 # Database Indexes
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Current behavior
+37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
 
-Models declare unique indexes for identity, wallet, ledger idempotency, purchase tokens, reward claims, achievements, and event IDs. The index checker is read-only; resolve existing duplicates before creating production unique indexes.
+## Source path
 
-## Source references
+server/src/database/models/; server/src/scripts/check-indexes.ts:1; server/src/scripts/migrate-wallet-debt.ts:1
 
-- `npm --prefix server run db:check-indexes`
-- `server/src/database/models`
-- `server/src/scripts/check-indexes.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Feature[Feature route] --> Session[Mongo ClientSession]
+Session -->|where required| Writes[Wallet, ledger, claim or audit writes]
+Writes --> Commit[Commit atomically]
+Indexes[Declared schema indexes] --> Check[check-indexes.ts read-only compare]
+Check -. No DB URI supplied .-> NotRun[Not executed]
+~~~
 
-Schema declarations do not prove production indexes are present.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

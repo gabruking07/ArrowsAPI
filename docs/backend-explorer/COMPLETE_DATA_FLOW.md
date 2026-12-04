@@ -1,33 +1,50 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_REFACTORING_REPORT](BACKEND_REFACTORING_REPORT.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Complete game and backend data flow
 
----
+## Client and API boundary
 
-## Historical snapshot (pre-refactor)
+src/game/cloud.ts centralizes cloud fetches. The Android UI reaches it through Capacitor; native purchases and AdMob stay in src/game/purchases.ts and admob.ts. Puzzle generation remains local/shared; completion submits exit order, not per-arrow network events.
 
-# Complete data flow
+~~~mermaid
+flowchart LR
+UI[React App.tsx] --> Cloud[src/game/cloud.ts]
+Cloud -->|HTTPS JSON, bearer| API[Express app.ts]
+Cloud -->|daily config/catalog| Public[Public config and catalog routes]
+Cloud -->|OTP/sync/wallet/gameplay| Player[Player and gameplay modules]
+Purchases[src/game/purchases.ts] --> PlayPlugin[Native Purchases plugin]
+PlayPlugin -->|purchase token| Cloud
+Cloud -->|productId + token| Billing[Google Play verify route]
+AdMob[src/game/admob.ts] -->|reward session user/custom data| SDK[AdMob SDK]
+SDK -->|signed SSV HTTPS callback| SSV[AdMob SSV route]
+API -->|Mongoose transaction| DB[(MongoDB)]
+Billing --> Google[Google Play Developer API]
+Auth --> Resend[Resend email provider]
+API -->|response and authoritative wallet| Cloud
+Cloud --> UI
+~~~
 
-This diagram joins the main client, API, persistence, and third-party paths. It distinguishes locally generated gameplay from server-verified economy operations.
+## Core data ownership
 
-```mermaid
-flowchart TD
-  Player[Player] --> Client[React game client]
-  Client --> Local[(WebView localStorage)]
-  Client -->|email OTP| API[Express API]
-  API --> Resend[Resend]
-  Client -->|player bearer: snapshot, wallet, redeem, shop| API
-  API --> DB[(MongoDB)]
-  Client -->|native purchase| Play[Google Play Billing]
-  Play -->|purchase token| API
-  API -->|verify/acknowledge/consume| PlayAPI[Google Play Publisher API]
-  API -->|purchase, wallet, ledger, entitlement| DB
-  Client -->|local puzzle clear or ad reward| Local
-  Local -->|client-reported progress snapshot| API
-  API -->|merged progress and server wallet| Client
-  Client --> Native[Capacitor plugins]
-  Native --> Ads[Google Mobile Ads SDK]
-  Native --> SecureStore[Android encrypted credential storage]
-```
+- Wallet balance/debt and coin mutations: Wallet plus CoinTransaction via applyWalletDelta; client snapshots do not set Wallet.
+- Progress: merged PlayerProgress snapshot is explicitly client-reported-unverified except server completion facts; current unlocked-level merge remains a risk.
+- Paid ownership: Purchase and Entitlement are created only after Google Play verification; RTDN and voided-purchase reconciliation can revoke.
+- Legacy coins/cosmetics: migration record and inventory review status stay pending until an admin decision.
+- Ad reward: AdRewardSession is pending until signed SSV callback; wallet + RewardClaim + session status commit together.
 
-Player identities, sessions, progress, inventory, economy, configurations, and integration settings persist in MongoDB. Raw game boards and move sequences are not submitted for server validation. Wallet transactions from supported backend workflows are recorded with the wallet mutation. Admin calls use signed service headers and produce audit records on implemented mutations.
-
-Workflow detail: PLAYER_WORKFLOWS.md, SYNCHRONIZATION_FLOW.md, COINS_AND_REWARDS_FLOW.md, and IN_APP_PURCHASE_FLOW.md.
+~~~mermaid
+sequenceDiagram
+participant App as React/Capacitor
+participant Cloud as cloud.ts
+participant API as Express
+participant DB as MongoDB
+participant Provider as Play/AdMob/Resend
+App->>Cloud: action or cached puzzle completion evidence
+Cloud->>API: JSON request with bearer or public payload
+API->>API: middleware, auth, Zod and business rules
+API->>DB: query or transaction
+API->>Provider: verify/notify/send when applicable
+Provider-->>API: status/callback
+API->>DB: durable state and ledger
+DB-->>API: committed result
+API-->>Cloud: data or standard error
+Cloud-->>App: state update; wallet uses server response
+~~~

@@ -1,32 +1,27 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [SECURITY_ARCHITECTURE](SECURITY_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Middleware Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Request ids, Helmet, CORS, JSON cap, HTTPS enforcement, rate limits, player bearer and admin HMAC are present. Legacy admin scopes, client progress trust and API contract breadth remain findings.
 
-# Middleware flow
+## Source path
 
-Shared middleware is configured in server/src/app.ts. Player and admin checks run at router or route level.
+server/src/app.ts:20,42,49; server/src/middleware/player.ts:20; server/src/middleware/admin-service.ts:38
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 flowchart TD
-  Req[HTTP request] --> Shared[Request ID, Helmet, CORS, JSON, HTTPS, rate limit]
-  Shared --> Router{Mounted route}
-  Router --> Player{Player protected?}
-  Player -->|Yes| Bearer[requirePlayer]
-  Bearer --> Hash[HMAC credential lookup]
-  Hash --> Active{Active linked player and session?}
-  Active -->|No| RejectPlayer[401 authentication error]
-  Active -->|Yes| Handler[Inline handler]
-  Router --> Admin{Admin path?}
-  Admin --> Signature[requireAdminService]
-  Signature --> Nonce[Timestamp, scope, signature, nonce checks]
-  Nonce -->|Invalid| RejectAdmin[Auth or replay error]
-  Nonce -->|Valid| Handler
-  Router -->|Public| Handler
-  Handler --> Error[Central error handler]
-```
+Request[HTTP request] --> Middleware[Request id, Helmet, CORS, body/rate limits]
+Middleware --> Auth{Auth mode}
+Auth -->|player| Player[Hashed bearer session]
+Auth -->|admin| Admin[HMAC permission and nonce]
+Auth -->|public| Public[Public route validation]
+Player --> Handler[Feature handler]
+Admin --> Handler
+Public --> Handler
+Handler --> Error{Success or error?}
+Error -->|yes| Envelope[JSON status and error response]
+~~~
 
-Player middleware hashes the bearer credential with HMAC-SHA256 and the configured pepper, checks a non-revoked unexpired session, supports a legacy player hash, and requires active linked account state. It attaches internal and public player IDs and updates last-active fields asynchronously.
-
-Admin middleware determines permission from method/resource, validates X-Kt headers and signature, enforces the accepted timestamp window, then stores a unique ServiceNonce to prevent replay. See AUTHORIZATION_FLOW.md. Shared request handling is in BACKEND_PIPELINE.md.
+For consolidated implementation status and known gaps, see [SECURITY VERIFICATION REPORT](./SECURITY_VERIFICATION_REPORT.md).

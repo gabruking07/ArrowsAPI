@@ -1,22 +1,23 @@
-# AdMob Server-Side Verification Flow
+# Admob Ssv Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Rewarded coin sessions are server-created, passed to AdMob SSV, and credited through the ledger after signature checks. Remove Ads uses verified entitlement restore; async foreground race remains.
 
-An authenticated player requests a short-lived reward session. The app passes the session ID as custom data; the API verifies Google’s signed callback, session, player, ad unit and server-set amount, then credits the wallet once.
+## Source path
 
-## Source references
+server/src/modules/rewards/admob-ssv.ts:41,63,97; src/game/cloud.ts:91; src/App.tsx:1013; src/game/admob.ts:399
 
-- `POST /api/v1/ad-rewards/session`
-- `GET /api/v1/ad-rewards/session/:sessionId`
-- `GET /api/v1/ad-rewards/ssv`
-- `server/src/modules/rewards`
-- `src/game/admob.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Player[Linked player] --> Session[Create server reward session]
+Session --> SDK[AdMob ad with user/custom data]
+SDK --> Callback[Signed SSV callback]
+Callback --> Verify[Verify signature and session]
+Verify --> Txn[Wallet ledger + RewardClaim transaction]
+Txn --> State[Read credited status]
+~~~
 
-Set rewardedAdCoins and rewardedAdUnitId and verify the live AdMob callback configuration.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [SECURITY VERIFICATION REPORT](./SECURITY_VERIFICATION_REPORT.md).

@@ -1,23 +1,28 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [BACKEND_FOLDER_STRUCTURE](BACKEND_FOLDER_STRUCTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Controller Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
 
-# Controller flow
+## Source path
 
-There is no separate controller directory or controller class layer. Route modules register Express handlers directly; a handler commonly validates, applies rules, accesses models, and builds the response.
+server/src/openapi.ts:2,20,36; server/src/api-route-drift.test.ts:21; server/src/app.ts:75
 
-```mermaid
-flowchart LR
-  App[app.ts route mount] --> Router[Express router]
-  Router --> Middleware[Player or admin middleware]
-  Middleware --> Handler[Inline route handler]
-  Handler --> Schema[Zod request schema]
-  Handler --> Helper[Focused helper when present]
-  Handler --> Model[Mongoose model]
-  Model --> DB[(MongoDB)]
-  Handler --> Response[JSON response]
-```
+## Current execution path
 
-Examples include player handlers in modules/players/routes.ts, wallet handlers in modules/economy/routes.ts, and admin review handlers in routes/admin.ts. players/progress.ts, billing/google-play.ts, billing/settings.ts, and cosmetics/catalog.ts are helpers, not controllers. This describes the existing code shape; it does not imply a controller layer exists. See BACKEND_ARCHITECTURE.md.
+~~~mermaid
+sequenceDiagram
+participant Client
+participant App as Express app
+participant Router as Feature router
+participant Model as Mongoose model
+Client->>App: HTTP request
+App->>App: middleware and route mount
+App->>Router: parsed request
+Router->>Router: Zod and business logic
+Router->>Model: query or transaction
+Model-->>Router: result
+Router-->>Client: JSON response
+~~~
+
+For consolidated implementation status and known gaps, see [API CONTRACT VERIFICATION](./API_CONTRACT_VERIFICATION.md).

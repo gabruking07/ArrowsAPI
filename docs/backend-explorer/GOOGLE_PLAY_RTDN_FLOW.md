@@ -1,20 +1,27 @@
-# Google Play RTDN Flow
+# Google Play Rtdn Flow
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
-## Current behavior
+Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 
-The RTDN endpoint validates Pub/Sub push OIDC audience and expected service account, records notification idempotency, and independently queries the Publisher API before changing entitlements. Provider push authentication is separate from player session authentication.
+## Source path
 
-## Source references
+server/src/modules/billing/routes.ts:14; jobs.ts:7,79; play-refunds.ts:19,93; rtdn.ts:27
 
-- `POST /api/v1/webhooks/google-play/rtdn`
-- `server/src/modules/billing/rtdn.ts`
-- `server/src/config/env.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+sequenceDiagram
+participant App as Native purchase plugin
+participant API as billing verify
+participant Play as Google Play API
+participant DB as MongoDB
+App->>API: productId and purchase token
+API->>Play: verify token/product/state
+Play-->>API: verified purchase
+API->>DB: purchase and wallet/entitlement
+DB-->>App: verified result
+API->>Play: worker acknowledge or consume
+~~~
 
-Configure a topic/subscription, push identity, GOOGLE_PUBSUB_PUSH_AUDIENCE and GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL in Google Cloud.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [EXTERNAL CONFIGURATION BLOCKERS](./EXTERNAL_CONFIGURATION_BLOCKERS.md).

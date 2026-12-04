@@ -1,21 +1,24 @@
 # Background Job Architecture
 
-**Updated:** 2026-12-04  
-**Status:** Implemented in repository; production verification may require external setup.
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Current behavior
+Startup seeds defaults and starts two Play workers; liveness/readiness and request-finish logs exist. Other job families, index verification and several requested metrics are absent.
 
-MongoDB-backed Play fulfillment jobs use leases and retries; a separate leased poller paginates voided purchases and persists continuation state. Workers start after DB connection and stop with a bounded wait during shutdown.
+## Source path
 
-## Source references
+server/src/server.ts:11; server/src/app.ts:20,62; server/src/modules/billing/jobs.ts:79
 
-- `server/src/modules/billing/jobs.ts`
-- `server/src/modules/billing/play-refunds.ts`
-- `server/src/server.ts`
-- `server/src/database/models/Operations.ts`
+## Current execution path
 
-## Limitations and release notes
+~~~mermaid
+flowchart TD
+Start[server.ts] --> Mongo[Connect MongoDB]
+Mongo --> Seed[Safe defaults]
+Seed --> HTTP[Start listener]
+HTTP --> Billing[Play fulfillment worker]
+HTTP --> Refunds[Voided purchase worker]
+HTTP --> Health[/health/live and /ready]
+HTTP --> Logs[Structured request logs]
+~~~
 
-These are DB workers rather than an external broker; observe retries and leases.
-
-Related: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Production Readiness](PRODUCTION_READINESS.md) · [Final Verification Checklist](FINAL_VERIFICATION_CHECKLIST.md).
+For consolidated implementation status and known gaps, see [PRODUCTION READINESS](./PRODUCTION_READINESS.md).

@@ -1,27 +1,24 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [ANTI_CHEAT_ARCHITECTURE](ANTI_CHEAT_ARCHITECTURE.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Game Workflows
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Server regenerates campaign/daily puzzle and validates legal arrow exit order before transactionally granting one-time rewards. Client-reported unlockedLevel remains an eligibility weakness; no batch route exists.
 
-# Game workflows
+## Source path
 
-Puzzle play and board generation are client-side. The API does not receive moves or independently decide whether a puzzle was solved.
+server/src/modules/gameplay/routes.ts:17,48,116,174; verification.ts:4; server/src/modules/players/routes.ts:319,388
 
-```mermaid
-flowchart LR
-  Puzzle[Local puzzle/game state] --> Clear[Client detects level clear]
-  Clear --> Save[Update local stars, counters, coins, dates]
-  Save --> LocalStorage[Browser localStorage repository]
-  Save -->|linked and sync enabled| Cloud[cloud.ts snapshot]
-  Cloud --> API[POST /api/v1/player/sync]
-  API --> Merge[Merge and persist reported progress]
-  Merge --> Result[Progress and authoritative wallet]
-  Result --> Cloud
-```
+## Current execution path
 
-The client holds campaign, daily, timed challenge, and custom-level state. Selected progress and settings are included in cloud snapshots. Server merge is persistence, not gameplay validation. Daily challenge date selection is in src/game/puzzleGenerator.ts; DAILY_CHALLENGE_START_DATE is 2026-12-01. The API stores reported completion-date keys but does not enumerate historical challenge dates. This daily puzzle availability window is separate from the login streak reward claimed at /api/v1/player/daily-reward/claim.
+~~~mermaid
+flowchart TD
+Client[Offline puzzle clear] --> Evidence[eventId + mode/date/level + exitOrder]
+Evidence --> Server[Regenerate shared puzzle]
+Server --> Legal{Every arrow exits legally?}
+Legal -->|no| Reject[422 and risk signal]
+Legal -->|yes| Commit[Idempotent completion transaction]
+Commit --> Reward[Ledger + progress + achievement evaluation]
+Progress -. Client snapshot can inflate unlock .-> Eligible[Next completion eligibility]
+~~~
 
-See LEVEL_COMPLETION_FLOW.md and SYNCHRONIZATION_FLOW.md.
-
-Source: [puzzle generator and daily date cutoff](../../src/game/puzzleGenerator.ts), [client game state](../../src/App.tsx), and [local storage adapter](../../src/game/storage.mjs).
+For consolidated implementation status and known gaps, see [REMAINING ISSUES](./REMAINING_ISSUES.md).

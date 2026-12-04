@@ -1,21 +1,22 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [DATABASE_INDEXES](DATABASE_INDEXES.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Model And Schema Catalog
 
----
+**Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-## Historical snapshot (pre-refactor)
+37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
 
-# Model and schema catalog
+## Source path
 
-The repository defines 29 Mongoose model/collection pairs across five files. This catalog groups their purpose without reproducing every field validator.
+server/src/database/models/; server/src/scripts/check-indexes.ts:1; server/src/scripts/migrate-wallet-debt.ts:1
 
-| Model file | Collections and purpose |
-| --- | --- |
-| Player.ts | players (account profile/status); player_sessions (hashed bearer sessions); player_identities (legacy identity mapping); player_email_identities (email mapping); player_email_otp_challenges (OTP lifecycle); player_progress (merged progress) |
-| Economy.ts | coin_wallets (authoritative balance); coin_transactions (ledger); player_inventory; coin_packages; achievements; player_achievements; daily_rewards; reward_claims |
-| Operations.ts | purchases; entitlements; audit_logs; service_nonces |
-| Content.ts | cosmetics; redeem_codes; redemptions; giveaways; giveaway_participants; game_configurations; configuration_versions; analytics_events; migration_records; synchronization_events |
-| SystemSetting.ts | system_settings (dynamic integration settings) |
+## Current execution path
 
-CoinPackage, Achievement definitions, giveaways/participants, and AnalyticsEvent have no active mounted workflow or writer in the current source. DailyReward is read by the claim route but no startup seed was located. Other models support authentication, player progress, wallet, cosmetics, redeem codes, admin, billing, migration, and synchronization.
+~~~mermaid
+flowchart TD
+Feature[Feature route] --> Session[Mongo ClientSession]
+Session -->|where required| Writes[Wallet, ledger, claim or audit writes]
+Writes --> Commit[Commit atomically]
+Indexes[Declared schema indexes] --> Check[check-indexes.ts read-only compare]
+Check -. No DB URI supplied .-> NotRun[Not executed]
+~~~
 
-See DATABASE_RELATIONSHIPS.md and DATABASE_OPERATIONS.md.
+For consolidated implementation status and known gaps, see [DATABASE INTEGRITY REPORT](./DATABASE_INTEGRITY_REPORT.md).

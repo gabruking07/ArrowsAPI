@@ -1,33 +1,29 @@
-> **Updated 2026-12-04:** This original note predates the backend refactor. Its historical source inventory is retained below; use [OFFLINE_REWARD_FLOW](OFFLINE_REWARD_FLOW.md) and [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) for current behavior.
+# Synchronization Flow
 
----
+**Current status:** PARTIALLY IMPLEMENTED.
 
-## Historical snapshot (pre-refactor)
+Client persists progress and per-player pending events, retries with capped exponential delay, and receives server wallet state. Retry lacks jitter; queued completions flush one by one.
 
-# Synchronization flow
+## Source path
 
-cloud.ts serializes snapshot submissions, makes a one-time legacy migration, and assigns a stable event ID to queued sync work. Online recovery, app resume, or later progress changes trigger retries.
+src/game/cloud.ts:41,194,308,501,554; server/src/modules/players/routes.ts:388; progress.ts:20
 
-```mermaid
+## Current execution path
+
+~~~mermaid
 sequenceDiagram
-  participant App
-  participant Cloud as cloud.ts queue
-  participant API
-  participant DB as MongoDB
-  App->>Cloud: initializeCloudPlayer(snapshot)
-  Cloud->>API: GET /player/me
-  API->>DB: load current account
-  API-->>Cloud: public player ID
-  Cloud->>API: POST /player/migrate when no local marker
-  API->>DB: hash claim and create migration record
-  Cloud->>API: POST /player/sync with eventId
-  API->>DB: merge and record event transactionally
-  API-->>Cloud: progress, inventory, entitlements, wallet
-  Cloud-->>App: CloudSyncResult
-```
+participant App as Capacitor/React
+participant Store as Local storage
+participant Cloud as cloud.ts
+participant API as player sync
+App->>Store: save progress and pending events
+Cloud->>API: submit event/snapshot
+API->>API: deduplicate and merge progress
+API-->>Cloud: progress plus server wallet
+Cloud-->>App: apply response
+alt network unavailable
+Cloud->>Store: retain pending event and retry
+end
+~~~
 
-The migration marker is scoped to the player ID. Server migration records make identical claims idempotent and reject conflicting replay. Sync event IDs are unique per player; the client retains the queued event after failure and reuses it for the same snapshot. Wallet balance is not accepted from the sync body; the response carries the server wallet.
-
-See DATABASE_OPERATIONS.md and GAME_PROGRESS_FLOW.md.
-
-Source: [cloud client queue and initializeCloudPlayer](../../src/game/cloud.ts), [player sync and migration routes](../../server/src/modules/players/routes.ts), and [progress merge helper](../../server/src/modules/players/progress.ts).
+For consolidated implementation status and known gaps, see [FRONTEND INTEGRATION REPORT](./FRONTEND_INTEGRATION_REPORT.md).

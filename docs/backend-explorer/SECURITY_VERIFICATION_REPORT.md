@@ -14,9 +14,9 @@
 
 | Finding | Risk | Evidence |
 |---|---|---|
-| Legacy ADMIN_SERVICE_SECRET allows legacy key to pass any mapped expected permission because it has no scoped permission list. | Admin least-privilege weakness if legacy secret is active. | server/src/middleware/admin-service.ts:48-51 |
-| Progress snapshot accepts client unlockedLevel and merges by maximum; gameplay unlock gate trusts that field. | Reward eligibility can be bypassed for later levels after fabricated snapshot, although each submitted arrow exit sequence is still validated. | server/src/modules/players/routes.ts:319,388; progress.ts:20; gameplay/routes.ts:123 |
-| Analytics eventType is regex-bounded but not allowlisted. | Event-cardinality and reporting abuse risk. | server/src/modules/analytics-routes.ts:8,37 |
+| Legacy ADMIN_SERVICE_SECRET is supported for compatibility. | It grants only the explicit permission names listed in ADMIN_SERVICE_LEGACY_PERMISSIONS; scoped ADMIN_SERVICE_KEYS remain preferred. | server/src/config/env.ts; server/src/middleware/admin-service.ts |
+| Progress snapshot accepts client unlockedLevel and merges by maximum. | The value is marked unverified and does not authorize campaign rewards; verified gameplay progression uses VerifiedProgress. Client display/sync fields still originate from the client. | server/src/modules/players/routes.ts; server/src/modules/gameplay/routes.ts |
+| Analytics events are restricted to the supported completion event and account consent is required. | Current event type and properties are allowlisted; database retention and privacy deletion behavior still need integration tests. | server/src/modules/analytics-routes.ts |
 | Browser credentials and Remove Ads cache use localStorage. | Browser-origin XSS/storage compromise can read/tamper with local cache; server still verifies purchases and wallet. | src/game/cloud.ts:91,179 |
 | CORS callback reports generic Error for a disallowed origin; final error handler returns 500. | Incorrect error classification; browser still receives no allowlisted CORS response. | server/src/app.ts:44,90 |
 | Broad automated security cases were not run. | Cross-account, OTP replay, webhook authentication, rate-limit and oversized payload coverage remains unverified. | TEST_EXECUTION_REPORT.md |

@@ -1,24 +1,27 @@
 # Build verification report
 
-| Check | Result | Evidence/notes |
+Snapshot: 2026-12-04.
+
+| Check | Result | Evidence |
 |---|---|---|
-| npm run lint | PASS | TypeScript noEmit completed. |
-| npm run build | PASS | Vite 8.4.0 transformed 1,753 modules. Entry bundle 542.19 kB minified, 151.60 kB gzip; Vite emitted >500 kB warning. |
-| npm run build:server | PASS | tsc -p server/tsconfig.json completed after permission retry. |
-| npm run contract:test | PASS | 21 operations, 7 contract artifacts. |
-| Android assembleDebug | BLOCKED / not run | ANDROID_HOME points to a missing directory; APK build not supported in current local environment. |
+| Root TypeScript check | PASS | npm.cmd run lint, tsc --noEmit |
+| Server TypeScript check | PASS | tsc --noEmit from server |
+| Frontend build | PASS with warning | npm.cmd run build:client -- --outDir .codex-verify-client; 1,754 modules; main JS 563.15 kB minified and 156.93 kB gzip |
+| Default frontend output | BLOCKED | Vite could not clear ignored dist/assets; EPERM |
+| Backend TypeScript emit | PASS to alternate output | tsc -p server/tsconfig.json --outDir .codex-verify-server |
+| Default backend output | BLOCKED | npm.cmd run build:server could not write server/dist; EPERM |
+| Admin contract | PASS | 43 operations, 7 artifacts |
+| Android assembleDebug | NOT RUN | SDK path absent; adb and sdkmanager unavailable |
+| APK artifact | NOT GENERATED | No current APK was created |
 
-Initial default-sandbox build attempts could not clear/write generated dist directories (EPERM). Retrying the requested frontend/backend builds with approved workspace build-output access succeeded. Generated outputs are build artifacts, not source edits.
-
-Android was not attempted through Capacitor sync because the SDK is absent; sync would also rewrite generated Android integration files. Existing APK files, if any, are not evidence of this source state and were not refreshed.
+The Java 17 installation and Gradle wrapper exist, but Android SDK/platform/build tools are missing. Do not distribute any pre-existing APK as the output of this source state. The temporary web and server outputs were verification artifacts.
 
 ~~~mermaid
 flowchart TD
-Lint[TypeScript noEmit] --> Pass[PASS]
-Frontend[Vite production build] --> Pass
-Server[Backend TypeScript build] --> Pass
-Contract[Admin contract check] --> Pass
-SDK{ANDROID_HOME exists?}
-SDK -->|no| Android[APK build not run]
-Frontend --> Warning[Large entry chunk warning]
+Lint[TypeScript checks pass] --> Web[Alternate frontend build passes]
+Lint --> Server[Alternate backend emit passes]
+Web --> Warn[Main chunk exceeds 500 kB]
+Server --> Default[Default ignored dist output has EPERM]
+Web --> Android{Android SDK present?}
+Android -->|No| NoApk[No APK generated]
 ~~~

@@ -7,7 +7,7 @@ server/src/
   app.ts                 Express middleware, health, mounts, errors
   server.ts              Mongo connect, insert-only seed calls, workers, shutdown
   config/env.ts          Zod environment validation
-  database/models/       Five grouped schema files; 37 Mongoose models
+  database/models/       Five grouped schema files; 41 Mongoose models
   middleware/            Player bearer and admin HMAC auth
   modules/
     players/             OTP, sessions, progress sync, daily reward
@@ -22,7 +22,7 @@ server/src/
     analytics-routes.ts  Event batch ingestion
     giveaway-routes.ts   Giveaway routes
   routes/admin.ts        Admin overview, players, migration and operations
-  scripts/               Index check, one migration, wallet audit/key/catalog tools
+  scripts/               Index check, two guarded migrations, wallet audit and catalog tools
   openapi.ts              Route manifest and partial OpenAPI
 ~~~
 

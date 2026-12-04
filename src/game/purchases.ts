@@ -109,7 +109,7 @@ export type RemoveAdsPurchaseOutcome =
   | { status: 'error' };
 
 export type CoinPackPurchaseOutcome =
-  | { status: 'purchased'; coins: number; balance: number; transactionKey: string }
+  | { status: 'purchased'; coins: number; balance: number; revision?: number; transactionKey: string }
   | { status: 'pending' }
   | { status: 'canceled' }
   | { status: 'not_native' }
@@ -486,6 +486,7 @@ class PurchasesService {
           status: 'purchased',
           coins: verified.duplicate ? 0 : verified.coinsGranted,
           balance: verified.balance,
+          revision: verified.revision,
           transactionKey: getTransactionUniqueKey(transaction),
         };
       }

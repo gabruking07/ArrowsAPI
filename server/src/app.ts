@@ -4,7 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
-import { env, corsOrigins } from './config/env.js';
+import { env } from './config/env.js';
 import { adminRouter } from './routes/admin.js';
 import { playerRouter } from './modules/players/routes.js';
 import { economyRouter } from './modules/economy/routes.js';
@@ -20,6 +20,7 @@ import { achievementRouter } from './modules/achievement-routes.js';
 import { analyticsRouter } from './modules/analytics-routes.js';
 import { giveawayRouter } from './modules/giveaway-routes.js';
 import { OPENAPI_DOCUMENT } from './openapi.js';
+import { isTrustedBrowserOrigin } from './middleware/player.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -40,7 +41,12 @@ app.use((req, res, next) => {
   next();
 });
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(cors({ origin: (origin, callback) => !origin || corsOrigins.includes(origin) || ['capacitor://localhost','https://localhost','http://localhost:3000'].includes(origin) ? callback(null, true) : callback(new Error('Origin not allowed')), methods: ['GET','POST','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Kt-Key-Id','X-Kt-Timestamp','X-Kt-Nonce','X-Kt-Admin','X-Kt-Permission','X-Kt-App','X-Kt-Signature'], maxAge: 600 }));
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && !isTrustedBrowserOrigin(origin)) return res.status(403).json({ error: { code: 'CORS_ORIGIN_DENIED', message: 'Request origin is not allowed.' } });
+  next();
+});
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || isTrustedBrowserOrigin(origin)), credentials: true, methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Arrows-Client','X-Kt-Key-Id','X-Kt-Timestamp','X-Kt-Nonce','X-Kt-Admin','X-Kt-Permission','X-Kt-App','X-Kt-Signature'], maxAge: 600 }));
 app.use(express.json({ limit: '128kb', strict: true }));
 app.use('/api/v1', (req, res, next) => {
   if (env.NODE_ENV === 'production' && !req.secure) return res.status(426).json({ error: { code: 'HTTPS_REQUIRED', message: 'Use the HTTPS API endpoint.' } });

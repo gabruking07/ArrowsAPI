@@ -57,6 +57,10 @@ EmailOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 EmailOtpChallengeSchema.index({ email: 1, createdAt: -1 });
 export const EmailOtpChallenge = mongoose.model('EmailOtpChallenge', EmailOtpChallengeSchema);
 
+const EmailOtpCooldownSchema = new Schema({ key: { type: String, required: true, unique: true }, expiresAt: { type: Date, required: true } }, { versionKey: false, collection: 'player_email_otp_cooldowns' });
+EmailOtpCooldownSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const EmailOtpCooldown = mongoose.model('EmailOtpCooldown', EmailOtpCooldownSchema);
+
 const ProgressSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   unlockedLevel: { type: Number, min: 1, max: 100_000, default: 1 },

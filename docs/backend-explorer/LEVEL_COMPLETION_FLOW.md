@@ -2,7 +2,7 @@
 
 **Current status:** PARTIALLY IMPLEMENTED.
 
-Server regenerates campaign/daily puzzle and validates legal arrow exit order before transactionally granting one-time rewards. Client-reported unlockedLevel remains an eligibility weakness; no batch route exists.
+Server regenerates eligible puzzles and validates legal arrow exit order before transactionally granting one-time rewards. The server-owned VerifiedProgress gate controls campaign eligibility; client-reported unlockedLevel cannot authorize a reward. Generated completions can be submitted in batches of up to 20.
 
 ## Source path
 
@@ -18,7 +18,7 @@ Server --> Legal{Every arrow exits legally?}
 Legal -->|no| Reject[422 and risk signal]
 Legal -->|yes| Commit[Idempotent completion transaction]
 Commit --> Reward[Ledger + progress + achievement evaluation]
-Progress -. Client snapshot can inflate unlock .-> Eligible[Next completion eligibility]
+Snapshot[Client progress snapshot] -. unverified display/sync data .-> UI[Client progress view]
 ~~~
 
 For consolidated implementation status and known gaps, see [REMAINING ISSUES](./REMAINING_ISSUES.md).

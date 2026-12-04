@@ -90,6 +90,7 @@ class AdMobService {
   private initPromise: Promise<boolean> | null = null;
   private initialized = false;
   private adsDisabled = false;
+  private entitlementRestorePending = false;
   private bannerVisible = false;
   private bannerHeightPx = 0;
   private interstitialReady = false;
@@ -139,6 +140,10 @@ class AdMobService {
       this.interstitialReady = false;
       void this.hideBanner();
     }
+  }
+
+  public setEntitlementRestorePending(pending: boolean): void {
+    this.entitlementRestorePending = pending;
   }
 
   public getBannerHeight(): number {
@@ -287,6 +292,7 @@ class AdMobService {
     if (
       !this.isNative() ||
       this.adsDisabled ||
+      this.entitlementRestorePending ||
       !this.initialized ||
       !APP_OPEN_AD_ID
     ) {
@@ -301,13 +307,13 @@ class AdMobService {
   }
 
   public async maybeShowAppOpen(): Promise<void> {
-    if (!this.isNative() || this.adsDisabled || !APP_OPEN_AD_ID) return;
+    if (!this.isNative() || this.adsDisabled || this.entitlementRestorePending || !APP_OPEN_AD_ID) return;
     const now = Date.now();
     // Respect at least a 60s cooldown between App Open impressions
     if (now - this.lastAppOpenShownAt < 60_000) return;
 
     const ready = await this.initialize(false);
-    if (!ready || this.adsDisabled) return;
+    if (!ready || this.adsDisabled || this.entitlementRestorePending) return;
 
     try {
       const status = await AdMob.isAppOpenLoaded({ adId: APP_OPEN_AD_ID });
@@ -325,13 +331,13 @@ class AdMobService {
   }
 
   public async showBottomBanner(): Promise<void> {
-    if (this.adsDisabled) {
+    if (this.adsDisabled || this.entitlementRestorePending) {
       await this.hideBanner();
       return;
     }
     if (!this.isNative() || !BANNER_AD_ID || this.bannerVisible) return;
     const ready = await this.initialize(false);
-    if (!ready || this.adsDisabled) return;
+    if (!ready || this.adsDisabled || this.entitlementRestorePending) return;
 
     try {
       const options: BannerAdOptions = {
@@ -381,14 +387,14 @@ class AdMobService {
   }
 
   public async maybeShowInterstitialOnLevelAdvance(): Promise<void> {
-    if (this.adsDisabled) return;
+    if (this.adsDisabled || this.entitlementRestorePending) return;
     this.campaignAdvanceCount += 1;
     if (!this.isNative() || !INTERSTITIAL_AD_ID) return;
     // Show an interstitial every 3 campaign level advances to keep pacing comfortable
     if (this.campaignAdvanceCount % 3 !== 0) return;
 
     const ready = await this.initialize(false);
-    if (!ready || this.adsDisabled) return;
+    if (!ready || this.adsDisabled || this.entitlementRestorePending) return;
 
     if (!this.interstitialReady) {
       void this.prepareInterstitial();

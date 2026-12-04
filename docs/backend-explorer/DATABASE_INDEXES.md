@@ -2,7 +2,7 @@
 
 **Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
-37 models declare collections/indexes and transaction support. Index comparison and guarded debt migration exist but were not run; no general migration runner is present.
+The current source exports 41 Mongoose models. Index comparison is read-only; db:migrate-backend-v2 defaults to dry-run and has test-database apply guards. Neither command was run against a database here.
 
 ## Source path
 

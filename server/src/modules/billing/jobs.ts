@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { PlayBillingJob, Purchase } from '../../database/models/Operations.js';
 import { decryptConfigurationSecret, encryptConfigurationSecret } from '../../security/configuration-crypto.js';
@@ -19,21 +19,22 @@ export async function enqueuePlayBillingJob(input: {
     tokenHash: input.tokenHash, encryptedPurchaseToken: encryptConfigurationSecret(input.purchaseToken),
     status: 'pending', attempts: 0, nextAttemptAt: new Date(),
   } }, { upsert: true, ...options });
-  await PlayBillingJob.updateOne({ jobKey, status: 'failed' }, { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lockedAt: null, lastErrorCode: '' } }, options);
+  // Terminal jobs require the audited admin retry operation; ordinary enqueue is not a retry.
 }
 
 let workerTimer: ReturnType<typeof setInterval> | undefined;
 let workerRunning = false;
 
-async function processOneBillingJob() {
+export async function processOneBillingJob() {
   const now = new Date();
   const staleLock = new Date(now.getTime() - 5 * 60_000);
+  const lockOwner = randomUUID();
   const job = await PlayBillingJob.findOneAndUpdate({
     $or: [
       { status: 'pending', nextAttemptAt: { $lte: now } },
       { status: 'running', lockedAt: { $lte: staleLock } },
     ],
-  }, { $set: { status: 'running', lockedAt: now, lastErrorCode: '' }, $inc: { attempts: 1 } }, { new: true, sort: { nextAttemptAt: 1, createdAt: 1 } }).select('+encryptedPurchaseToken +tokenHash');
+  }, { $set: { status: 'running', lockedAt: now, lockOwner, lastErrorCode: '' }, $inc: { attempts: 1 } }, { new: true, sort: { nextAttemptAt: 1, createdAt: 1 } }).select('+encryptedPurchaseToken +tokenHash');
   if (!job) return false;
 
   try {
@@ -44,7 +45,8 @@ async function processOneBillingJob() {
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
-        await PlayBillingJob.updateOne({ _id: job._id, status: 'running' }, { $set: { status: 'complete', completedAt: new Date(), lockedAt: null, encryptedPurchaseToken: '' } }, { session });
+        const completed = await PlayBillingJob.updateOne({ _id: job._id, status: 'running', lockOwner }, { $set: { status: 'complete', completedAt: new Date(), lockedAt: null, lockOwner: '', encryptedPurchaseToken: '' } }, { session });
+        if (!completed.modifiedCount) return;
         await Purchase.updateOne({ _id: job.purchaseId, state: { $in: ['consume_pending', 'acknowledge_pending'] } }, { $set: { state: 'verified' } }, { session });
       });
     } finally { await session.endSession(); }
@@ -55,8 +57,8 @@ async function processOneBillingJob() {
     const terminal = attempts >= 30;
     const exponential = Math.min(3_600_000, 2_000 * 2 ** Math.min(attempts, 10));
     const nextAttemptAt = new Date(Date.now() + exponential + randomInt(0, 2_001));
-    await PlayBillingJob.updateOne({ _id: job._id, status: 'running' }, { $set: {
-      status: terminal ? 'failed' : 'pending', nextAttemptAt, lockedAt: null,
+    await PlayBillingJob.updateOne({ _id: job._id, status: 'running', lockOwner }, { $set: {
+      status: terminal ? 'failed' : 'pending', nextAttemptAt, lockedAt: null, lockOwner: '',
       lastErrorCode: String(issue.code ?? 'PROVIDER_ERROR').slice(0, 80),
     } });
     console.error(JSON.stringify({ level: 'error', event: 'play.fulfillment.retry', purchaseId: String(job.purchaseId), type: job.type, attempts, terminal, code: issue.code ?? 'PROVIDER_ERROR' }));

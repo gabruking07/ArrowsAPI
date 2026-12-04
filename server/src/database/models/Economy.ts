@@ -1,6 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 
-const WalletSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true }, balance: { type: Number, required: true, min: 0, default: 0 }, debtBalance: { type: Number, required: true, min: 0, default: 0 }, updatedAt: { type: Date, default: Date.now } }, { versionKey: false, collection: 'coin_wallets' });
+const WalletSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true }, balance: { type: Number, required: true, min: 0, default: 0 }, debtBalance: { type: Number, required: true, min: 0, default: 0 }, revision: { type: Number, required: true, min: 0, default: 0 }, updatedAt: { type: Date, default: Date.now } }, { versionKey: false, collection: 'coin_wallets' });
 export const Wallet = mongoose.model('Wallet', WalletSchema);
 
 const TransactionSchema = new Schema({
@@ -27,13 +27,13 @@ InventorySchema.index({ playerId: 1, cosmeticId: 1 }, { unique: true });
 InventorySchema.index({ playerId: 1, acquiredAt: -1 });
 export const Inventory = mongoose.model('Inventory', InventorySchema);
 
-const CoinPackageSchema = new Schema({ productId: { type: String, required: true, unique: true }, coins: { type: Number, required: true, min: 1 }, enabled: { type: Boolean, default: true }, displayOrder: { type: Number, default: 0 } }, { timestamps: true, strict: 'throw', collection: 'coin_packages' });
+const CoinPackageSchema = new Schema({ productId: { type: String, required: true, unique: true }, coins: { type: Number, required: true, min: 1, max: 1_000_000_000 }, bonusCoins: { type: Number, default: 0, min: 0, max: 1_000_000_000 }, description: { type: String, default: '', maxlength: 500 }, version: { type: Number, default: 1, min: 1 }, enabled: { type: Boolean, default: true }, displayOrder: { type: Number, default: 0 }, updatedBy: { type: String, default: '' } }, { timestamps: true, strict: 'throw', collection: 'coin_packages' });
 export const CoinPackage = mongoose.model('CoinPackage', CoinPackageSchema);
 
 const AchievementSchema = new Schema({ achievementId: { type: String, required: true, unique: true }, name: { type: String, required: true }, description: { type: String, default: '' }, rule: { type: Schema.Types.Mixed, default: {} }, active: { type: Boolean, default: true } }, { timestamps: true, strict: 'throw', collection: 'achievements' });
 export const Achievement = mongoose.model('Achievement', AchievementSchema);
 
-const PlayerAchievementSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true }, achievementId: { type: String, required: true }, achievedAt: { type: Date, default: Date.now }, trust: { type: String, enum: ['client_reported_unverified', 'server_verified'], default: 'client_reported_unverified' } }, { versionKey: false, collection: 'player_achievements' });
+const PlayerAchievementSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true }, achievementId: { type: String, required: true }, achievedAt: { type: Date, default: Date.now }, trust: { type: String, enum: ['client_reported_unverified', 'server_verified'], default: 'client_reported_unverified' }, rewardCoinsSnapshot: { type: Number, min: 0, default: 0 }, claimStatus: { type: String, enum: ['no_reward', 'available', 'claimed', 'legacy_granted'], default: 'no_reward' }, rewardClaimedAt: Date }, { versionKey: false, collection: 'player_achievements' });
 PlayerAchievementSchema.index({ playerId: 1, achievementId: 1 }, { unique: true });
 export const PlayerAchievement = mongoose.model('PlayerAchievement', PlayerAchievementSchema);
 

@@ -1,32 +1,39 @@
 # Final verification checklist
 
-## Verified in this audit
+Snapshot: 2026-12-04. Source implementation is not the same as provider, database or device verification.
 
-- [x] Prior 26-section prompt was available and 650 requirement bullets were traced.
-- [x] 83 backend method/path entries match static router registrations and OpenAPI manifest.
-- [x] 37 Mongoose models and declared collection relationships/indexes are catalogued.
-- [x] TypeScript lint, frontend build, backend build and admin contract check passed.
-- [x] Unit tests and separate security tests passed: 30 pass invocations, 0 failures.
-- [x] Lasting repository edits are confined to Markdown under docs/backend-explorer.
+## Passed
 
-## Not verified or incomplete
+- [x] Root TypeScript check: npm.cmd run lint.
+- [x] Server TypeScript check: tsc --noEmit from server.
+- [x] Root unit tests: 11 passed, 0 failed.
+- [x] Server unit tests: 19 passed, 0 failed.
+- [x] Separate server security suite: 2 passed, 0 failed.
+- [x] Admin contract check: 43 operations, 7 artifacts.
+- [x] Frontend bundle: 1,754 modules; alternate output path succeeded.
+- [x] Backend emit build: alternate workspace output path succeeded.
+- [x] Static inventories: 93 API operations, 43 admin operations, 41 model exports.
 
-- [ ] MongoDB integration tests: skipped because ARROWS_TEST_MONGODB_URI was not set.
-- [ ] Android APK: blocked because ANDROID_HOME points to a missing SDK directory.
-- [ ] Live Resend, Google Play Billing/RTDN, and AdMob configuration and callbacks.
-- [ ] Verified progression unlock; client snapshot currently raises unlockedLevel.
-- [ ] Explicit achievement claim/client display; giveaway client path; analytics event allowlist.
-- [ ] Remaining durable jobs and full admin portal contract/UI alignment.
-- [ ] Full request/response OpenAPI schemas and broad security/test matrix.
+## Blocked or not verified
+
+- [ ] MongoDB integration test: one test skipped because ARROWS_TEST_MONGODB_URI is unset. Transaction and concurrency behavior is not verified against MongoDB.
+- [ ] Android APK: ANDROID_HOME and ANDROID_SDK_ROOT refer to a directory that does not exist; adb and sdkmanager were not found.
+- [ ] Live Resend OTP delivery, Google Play purchase/RTDN/refund lifecycle, and AdMob signed callback.
+- [ ] External KenoraTech portal update and end-to-end contract compatibility.
+- [ ] Full admin response schemas and broad security/integration matrix.
+- [ ] Production migration plan and unique-index conflict scan.
+
+Default output directories dist and server/dist failed with EPERM; alternate output paths were used. No APK exists from this pass.
 
 ~~~mermaid
 flowchart TD
-SourceAudit[Source audit complete] --> Docs[Explorer docs updated]
-Docs --> Checks[lint, web/server builds, contract, unit/security]
-Checks --> DB{Isolated Mongo configured?}
-DB -->|no| DBGap[Integration skipped]
-Checks --> SDK{Android SDK installed?}
-SDK -->|no| AndroidGap[APK not built]
-DBGap --> Final[Report findings and blockers]
-AndroidGap --> Final
+Source[Source corrections] --> Types[Root and server type checks pass]
+Types --> Unit[30 distinct unit tests pass]
+Unit --> DB{MongoDB test URI available?}
+DB -->|No| DBGap[Integration test skipped]
+Unit --> Web[Alternate web and server builds pass]
+Web --> SDK{Android SDK installed?}
+SDK -->|No| ApkGap[APK not generated]
+DBGap --> Release[Hold production release]
+ApkGap --> Release
 ~~~

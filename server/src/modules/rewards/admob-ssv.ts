@@ -49,6 +49,14 @@ admobSsvRouter.post('/session', requirePlayer, async (req, res) => {
   res.status(201).json({ data: { sessionId, customData: sessionId, userId: req.player!.publicId, amount, adUnitId, expiresAt } });
 });
 
+admobSsvRouter.get('/sessions/pending', requirePlayer, async (req, res) => {
+  const now = new Date();
+  const sessions = await AdRewardSession.find({ playerId: req.player!.id, status: { $in: ['pending', 'credited'] }, expiresAt: { $gt: new Date(now.getTime() - 24 * 60 * 60_000) } }).select('sessionId status expiresAt').sort({ createdAt: -1 }).limit(20).lean();
+  const recovery = sessions.map(({ sessionId, status, expiresAt }) => ({ sessionId, status, expiresAt }));
+  const wallet = await Wallet.findOne({ playerId: req.player!.id }).select('balance revision').lean();
+  return res.json({ data: { sessions: recovery, balance: wallet?.balance ?? 0, revision: wallet?.revision ?? 0 } });
+});
+
 admobSsvRouter.get('/session/:sessionId', requirePlayer, async (req, res) => {
   const sessionId = String(req.params.sessionId ?? '');
   if (!/^[A-Za-z0-9_-]{32}$/.test(sessionId)) return res.status(404).json({ error: { code: 'AD_REWARD_SESSION_NOT_FOUND', message: 'Ad reward session was not found.' } });
@@ -56,8 +64,8 @@ admobSsvRouter.get('/session/:sessionId', requirePlayer, async (req, res) => {
   if (!adSession) return res.status(404).json({ error: { code: 'AD_REWARD_SESSION_NOT_FOUND', message: 'Ad reward session was not found.' } });
   const status = adSession.status === 'pending' && adSession.expiresAt.getTime() <= Date.now() ? 'expired' : adSession.status;
   if (status === 'expired' && adSession.status === 'pending') await AdRewardSession.updateOne({ _id: adSession._id, status: 'pending' }, { $set: { status: 'expired' } });
-  const wallet = await Wallet.findOne({ playerId: req.player!.id }).select('balance').lean();
-  res.json({ data: { status, amount: status === 'credited' ? adSession.amount : 0, balance: wallet?.balance ?? 0, expiresAt: adSession.expiresAt, creditedAt: adSession.creditedAt ?? null } });
+  const wallet = await Wallet.findOne({ playerId: req.player!.id }).select('balance revision').lean();
+  res.json({ data: { status, amount: status === 'credited' ? adSession.amount : 0, balance: wallet?.balance ?? 0, revision: wallet?.revision ?? 0, expiresAt: adSession.expiresAt, creditedAt: adSession.creditedAt ?? null } });
 });
 
 admobSsvRouter.get('/ssv', async (req, res) => {

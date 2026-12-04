@@ -7,6 +7,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const contractDir = join(repoRoot, 'shared', 'contracts', 'admin', 'v1');
 const manifestPath = join(contractDir, 'manifest.json');
 const checkOnly = process.argv.includes('--check');
+const patchOnly = process.argv.includes('--patch');
 
 async function listFiles(directory) {
   const output = [];
@@ -55,7 +56,7 @@ const manifest = {
   applicationId: 'arrows',
   androidPackage: 'com.arrows.puzzle',
   apiVersion: 'v1',
-  contractVersion: '1.0.0',
+  contractVersion: '1.1.0',
   signingProtocol: 'kt-admin-hmac-v1',
   bundleDirectory: 'shared/contracts/admin/v1',
   files: artifacts,
@@ -67,6 +68,12 @@ if (checkOnly) {
   const current = await readFile(manifestPath, 'utf8').catch(() => '');
   if (current !== serialized) throw new Error('Contract manifest is stale. Run npm run contract:export.');
   console.log(`Contract valid: ${manifest.sha256} (${operations.length} operations, ${Object.keys(artifacts).length} artifacts).`);
+} else if (patchOnly) {
+  const current = await readFile(manifestPath, 'utf8').catch(() => '');
+  const path = relative(repoRoot, manifestPath).split(sep).join('/');
+  const oldLines = current.trimEnd().split(/\r?\n/).map((line) => `-${line}`).join('\n');
+  const newLines = serialized.trimEnd().split(/\r?\n/).map((line) => `+${line}`).join('\n');
+  console.log(`*** Begin Patch\n*** Update File: ${path}\n@@\n${oldLines}\n${newLines}\n*** End Patch`);
 } else {
   await writeFile(manifestPath, serialized, 'utf8');
   console.log(`Contract exported to ${relative(repoRoot, contractDir)} (${manifest.sha256}).`);

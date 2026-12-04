@@ -2,25 +2,25 @@
   "applicationId": "arrows",
   "androidPackage": "com.arrows.puzzle",
   "apiVersion": "v1",
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "signingProtocol": "kt-admin-hmac-v1",
   "bundleDirectory": "shared/contracts/admin/v1",
   "files": {
     "capabilities.json": {
-      "sha256": "666795d04c4b729604daa1139182c3bf5632b73802fb37334d10895f8e0a9119",
-      "size": 3019
+      "sha256": "adb46ceadfc7cb3fc4d0c8173d53965248b8157e2193d6c2665df9eab79ab695",
+      "size": 4442
     },
     "openapi.json": {
-      "sha256": "cfb465075f0644382ad27d6352a3ae7faa0a6981b656667615f6de815b56ea6e",
-      "size": 16833
+      "sha256": "9abd5c3a7df912822e41ace1fecc01265f9e5ef55273c0482ad4e57eeae5a590",
+      "size": 51788
     },
     "permissions.json": {
-      "sha256": "67710431775302e60de15f08a4949b8f5312f583f3c353251217ac52a85f461e",
-      "size": 1626
+      "sha256": "20382ba8f0200baba9cdb9bac98515ede3fcf19a1ef71b8e152307deefaf30ec",
+      "size": 2932
     },
     "schemas/requests.json": {
-      "sha256": "cbc20c4e8a1ed7baec76f3ccd30d4b71effaa16c97bf03db02092e1ed74f28ee",
-      "size": 6583
+      "sha256": "812a761cf482b11005567a529ba296a79d283ecfb76eecec6cfd27e688fa95e1",
+      "size": 22393
     },
     "schemas/responses.json": {
       "sha256": "b8f38808f368600f3cb1d22e485c8c2c8ae789ce54511d62963e1e7fbac9db6c",
@@ -31,9 +31,9 @@
       "size": 1165
     },
     "types.ts": {
-      "sha256": "9e10f0f33bcba89852d80a6dfb8220f1440e0f7a732cd34f29e79b5cfa9ef0a7",
-      "size": 3383
+      "sha256": "9971de42cff2d907d7b08606c29200c43ab2b1f29ab1363c04546fe10141e895",
+      "size": 7022
     }
   },
-  "sha256": "8ac4ad47b6eae311c865afb3c6e59e1b70a7ce49687139074358bba28f8a5fd8"
+  "sha256": "06fea334945c72d6ba2faca76681eaa65aefa10c8ac78c945cb4d4e1577771ed"
 }

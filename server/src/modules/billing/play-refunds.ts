@@ -110,7 +110,7 @@ export async function reconcileVoidedPurchasesOnce() {
       throw error;
     }
     if (!state) return;
-    const startTime = state.windowStartTimeMillis || Math.max(0, state.cursorTimeMillis - 60_000);
+    const startTime = Math.max(Date.now() - 30 * 86_400_000 + 60_000, state.windowStartTimeMillis || state.cursorTimeMillis - 60_000);
     const endTime = state.windowEndTimeMillis || Date.now();
     if (!state.windowStartTimeMillis || !state.windowEndTimeMillis) {
       await PlayReconciliationState.updateOne({ key: 'voided-purchases', lockOwner }, { $set: { windowStartTimeMillis: startTime, windowEndTimeMillis: endTime, pageToken: '' } });
@@ -120,7 +120,8 @@ export async function reconcileVoidedPurchasesOnce() {
     for (let page = 0; page < 20; page += 1) {
       const response = await getVoidedPurchasesPage({ startTime, endTime, ...(pageToken ? { pageToken } : {}) });
       for (const entry of response.voidedPurchases ?? []) {
-        if (entry.productType !== 1 || !entry.purchaseToken || entry.purchaseToken.length > 4096) continue;
+        // Requests are restricted to in-app products; returned entries omit productType.
+        if (!entry.purchaseToken || entry.purchaseToken.length > 4096) continue;
         const tokenHash = hashPlayPurchaseToken(entry.purchaseToken);
         await applyPlayPurchaseRefund({ tokenHash, eventKey: `google-voided:${tokenHash}`, orderId: entry.orderId, voidedTimeMillis: entry.voidedTimeMillis, voidedReason: entry.voidedReason });
       }

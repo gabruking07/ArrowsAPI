@@ -1,23 +1,29 @@
 # API contract verification
 
-| Check | Result | Evidence |
-|---|---|---|
-| Backend method/path entries | 83 | API_ENDPOINT_CATALOG.md and server/src/openapi.ts:2 |
-| Registered route versus manifest | PASS | server/src/api-route-drift.test.ts compares normalized registrations to OpenAPI; executed in unit suite. |
-| Detailed OpenAPI request bodies | 7 of 83 | server/src/openapi.ts:20-27. Covers email OTP request/verify, gameplay/custom completion, billing verify, wallet spend, analytics batch. |
-| Response schemas | Generic ApiResponse shared across methods | server/src/openapi.ts:36,52; nested data is additionalProperties. |
-| Error response completeness | Partial | Manifest lists common 400/401/409/500 responses; handlers also return 403/404/422/426/429/503. |
-| External admin shared bundle | 21 operations, 7 artifacts | npm run contract:test passed; bundle does not cover all 40 backend admin routes. |
-| Live API schema/payload tests | Not run | Mongo-backed integration case skipped; no provider calls. |
+Snapshot: 2026-12-04.
 
-Route drift passing proves registration and documented path equality, not request/response contract fidelity. Many route schemas are inline Zod objects and are not exported into OpenAPI. API status codes and response payloads vary by endpoint.
+## Counts
+
+- Arrows OpenAPI inventory: 93 method/path operations in server/src/openapi.ts.
+- Admin operations: 43.
+- Shared admin contract operations: 43, version 1.1.0.
+- Shared contract artifacts: 7.
+- Mongoose model exports: 41.
+
+The checker command npm.cmd run contract:test passes with manifest checksum 06fea334945c72d6ba2faca76681eaa65aefa10c8ac78c945cb4d4e1577771ed.
+
+## Coverage limits
+
+Route registration drift is checked by server/src/api-route-drift.test.ts. The admin contract carries the operation and permission catalog plus request schemas. The backend OpenAPI describes 12 detailed request bodies but still uses a generic response envelope for most routes and does not describe every Zod request/error shape. Passing the contract checksum proves bundle consistency, not runtime payload compatibility or external portal compatibility.
+
+The external KenoraTech portal repository was not inspected or modified. Portal migration and end-to-end request signing/response compatibility remain external work. See ADMIN_INTEGRATION_HANDOFF.md.
 
 ~~~mermaid
-flowchart TD
-Source[Express route declarations] --> Drift[Static route drift test]
-Manifest[API_ROUTES + OpenAPI] --> Drift
-Drift -->|83 pairs pass| Paths[Path/method coverage confirmed]
-Zod[Inline Zod schemas] -->|only 7 mirrored bodies| OpenAPI
-OpenAPI --> Generic[Generic response for all operations]
-Generic --> Gap[Request/response drift still possible]
+flowchart LR
+Routers[Express router registrations] --> OpenAPI[93-operation API_ROUTES inventory]
+OpenAPI --> Drift[Route drift test]
+Admin[43 admin routes] --> Bundle[Contract v1.1.0]
+Bundle --> Manifest[7 artifact manifest]
+Manifest --> Check[contract:test passes]
+Check --> Limit[Payload/runtime and portal compatibility still require execution]
 ~~~

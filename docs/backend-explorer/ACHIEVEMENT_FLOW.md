@@ -2,7 +2,7 @@
 
 **Current status:** PARTIALLY IMPLEMENTED.
 
-Definitions/player endpoints exist; verified completion counts are evaluated transactionally and qualifying rewards auto-grant. No player claim endpoint or client display path was found.
+Achievement progress is evaluated from server-verified completions. Player list and claim endpoints are connected to the game UI; claimable rewards are credited through the wallet ledger with authoritative balance and revision. Admin routes manage definitions.
 
 ## Source path
 
@@ -15,9 +15,12 @@ flowchart TD
 VerifiedCompletion[Gameplay transaction] --> Evaluate[evaluateServerAchievements]
 Evaluate --> Definition[Active supported rule]
 Definition --> Threshold{Count meets threshold?}
-Threshold -->|yes| Grant[Store achievement and idempotent reward]
-Player[Client] --> List[GET achievements endpoints]
-Player -. No claim route or UI path .-> Missing[Unconnected player experience]
+Threshold -->|yes| Unlock[Store server achievement state]
+Player[Game UI] --> List[GET achievements/me]
+List --> Claimable[Show eligible claim]
+Claimable --> Claim[POST achievement claim]
+Claim --> Ledger[Idempotent wallet ledger credit]
+Ledger --> Balance[Return balance and revision]
 ~~~
 
 For consolidated implementation status and known gaps, see [INCOMPLETE FEATURES](./INCOMPLETE_FEATURES.md).

@@ -1,12 +1,13 @@
 # Database integrity report
 
-- Collection/model preservation is source-visible: 37 models are grouped under five model files; no destructive schema drop appears in reviewed source.
-- Wallet mutation uses optimistic balance/debt compare-and-set plus CoinTransaction creation in the caller session; uniqueness on idempotencyKey prevents duplicates.
-- Multi-document transactions are used for gameplay completion, daily claims, migration review, redemption, purchase verification, refund, configuration publication, wallet spend/purchase and giveaway draw/claim.
-- Index declarations cover uniqueness, query patterns, replay control and TTL for sessions, OTP, service nonces, analytics retention and ad sessions.
-- scripts/check-indexes.ts compares declared indexes with a connected database without writes; it was not run because no isolated database was supplied.
-- The only migration script is a guarded dry-run/apply for debtBalance initialization. DatabaseMigration is a record model, not a general migration runner.
-- No production DB was contacted and no migration was run.
+- Current model inventory contains 41 mongoose.model exports across five model source files.
+- Wallet mutation uses balance/debt/revision checks and idempotent CoinTransaction creation in the caller transaction.
+- Multi-document transactions cover selected gameplay, rewards, migration review, redemption, billing, configuration and giveaway paths.
+- Index declarations cover unique identifiers, query patterns and TTL records for sessions, OTP, nonces and retention.
+- db:check-indexes compares declared indexes against a connected database; it was not run here.
+- db:migrate-backend-v2 defaults to dry-run and includes test-database apply restrictions, a migration record and a lock. It has not been run against any database.
+- db:audit-wallets is read-only and reports wallet/ledger mismatches without repair.
+- No production database was contacted and no migration or index operation was run.
 
 Index declarations: DATABASE_INDEXES.md. Migration limits: DATABASE_MIGRATION_GUIDE.md. Test limits: TEST_EXECUTION_REPORT.md.
 

@@ -1,16 +1,16 @@
 # Frontend integration report
 
-The existing React app and visual game remain in src/App.tsx; cloud API and persistence boundaries are in src/game/cloud.ts. This audit did not change frontend code.
+The React app and visual game remain in src/App.tsx; cloud API and persistence boundaries are in src/game/cloud.ts. Current frontend paths include the giveaway screen, achievement claims and confirmed account deletion.
 
 | Area | Current integration | Gap |
 |---|---|---|
-| Auth/session | OTP request/verify, credential storage, logout, linked identity and session requests exist in cloud.ts. | No automated UI flow verification; browser bearer storage remains localStorage. |
+| Auth/session | OTP request/verify, browser session-cookie exchange, logout, linked identity and session management exist in cloud.ts. | No automated UI flow verification; browser session and native secure storage need device testing. |
 | Wallet | Server snapshots and API responses are authoritative; spend uses idempotency key; rewards apply after backend response. | No real linked-player DB persistence test ran. |
-| Offline progress | Saved progress, per-player pending sync/gameplay/analytics queues and exponential retry exist. | No jitter; gameplay flush is sequential; pending queues are not removed on logout, though keyed per player. |
-| Gameplay | Client sends completion evidence after local solve; no per-arrow API request. | No batch completion API; challenge progression can be uploaded as client-reported state. |
+| Offline progress | Saved progress, per-account pending sync/gameplay/analytics queues and bounded jittered retry exist. | End-to-end account switching and database retry behavior need tests. |
+| Gameplay | Client sends completion evidence after local solve and flushes generated events in batches of up to 20. | No MongoDB-backed integration test ran; custom completion is submitted separately. |
 | Billing/ads | Native purchase verification, pending purchases, Remove Ads restore, server ad reward session and status polling. | Live Play/AdMob not tested; app-open ad can race entitlement restore. |
-| Achievements/giveaways | Backend endpoints exist. | No corresponding client paths found in cloud.ts/App.tsx. |
-| Analytics | Cloud module queues at most 200 pending events and submits batches of up to 50. | No consent flow or event-name allowlist found. |
+| Achievements/giveaways | Client can load and claim achievements; browse/join/claim giveaways. | Device and database lifecycle behavior needs verification. |
+| Analytics | Cloud module queues bounded pending events, sends batches and observes account consent; server validates event types. | Provider/reporting integration and account lifecycle require integration tests. |
 
 ~~~mermaid
 sequenceDiagram

@@ -1,26 +1,29 @@
-# Incomplete features and disconnected paths
+# Incomplete features and verification gaps
 
-| Feature | Implemented path | Missing or partial part | Status |
-|---|---|---|---|
-| Achievement player experience | Admin definitions; server evaluates verified completion counts and auto-grants coin rewards; GET list/player endpoints. | No player claim endpoint; frontend cloud module/App has no request/display integration found. | PARTIALLY IMPLEMENTED |
-| Giveaway player experience | GET list, POST join and claim; admin CRUD/draw; transaction for prize claim. | No frontend API/UI path; no durable scheduler to transition/draw or notify. | PARTIALLY IMPLEMENTED |
-| Analytics governance | Authenticated batch endpoint; event idempotency; scalar property limits and 90-day TTL. | No event type allowlist or consent state found. | PARTIALLY IMPLEMENTED |
-| Gameplay batch synchronization | Local pending queue sends individual completion endpoints. | No /gameplay/complete/batch route; no partial batch response contract. | NOT IMPLEMENTED |
-| Achievement claim route | Auto reward path exists in achievement service. | No POST /achievements/claim or client claim operation. | NOT IMPLEMENTED |
-| Full durable job set | Google Play consume/ack worker and voided purchase polling. | No ad callback recovery worker, wallet audit scheduler, giveaway processing worker, expired session worker or retention worker. | PARTIALLY IMPLEMENTED |
-| General database migration framework | DatabaseMigration model and one guarded wallet debt migration. | No ordered migration registry/runner or rollback strategy. | PARTIALLY IMPLEMENTED |
-| API schemas | 83 OpenAPI method/path entries; route drift test. | Only 7 detailed request schemas and a generic response schema. | PARTIALLY IMPLEMENTED |
-| External admin portal | HMAC backend routes, permission map and shared versioned contract. | Portal repository is outside scope; contract has 21 operations vs 40 backend admin routes. | BLOCKED FOR PORTAL INTEGRATION |
-| Android APK build | Capacitor app and registered secure storage/frame rate plugins. | Local Android SDK missing; current build not verified. | BLOCKED |
+This list distinguishes missing source integration from source that exists but lacks DB/provider/device evidence.
 
-No placeholder/TODO/FIXME marker was found in application source by the current text scan. That does not prove every route is used by the UI.
+| Feature | Current source state | Outstanding work |
+|---|---|---|
+| Achievement lifecycle | Verified achievement reads/claims use server gameplay records; Home and claim screen are connected. | Database transaction, duplicate claim and concurrent claim tests. |
+| Giveaways | Public list, account entry/history, join/claim UI and server lifecycle worker are connected. | Replica-set transaction, capacity race, multi-instance draw and device checks. |
+| Analytics | Versioned event allowlist, consent persistence and Settings toggle are connected. | DB uniqueness/consent revocation and retention verification. |
+| Account deletion | Profile has a confirmation flow calling the protected delete endpoint; local account queues are cleared after server success. | DB-backed deletion and retained financial/audit record review. |
+| Offline completions | Player-scoped queue, batches of up to 20 and bounded jittered retries are implemented. | Process restart, account switch, permanent rejection and offline/device tests. |
+| Google Play | Server verification, durable fulfillment and refund reconciliation code exists. | Live licensed test purchase, restore, acknowledgment/consumption, RTDN and refund checks. |
+| AdMob SSV | Signed callback and pending reward reconciliation exist. | Configured callback/unit and test device end-to-end credit verification. |
+| Mongo integration | Guarded isolated integration test exists. | ARROWS_TEST_MONGODB_URI is not configured; the test was skipped. |
+| Android | Capacitor shell and native plugins are in the tree. | SDK missing; no debug APK or device run. |
+| External admin portal | Contract v1.1.0 contains 43 admin operations. | External repository and UI are not modified or verified. |
+| Full backend layering | Feature routers and some services exist. | Uniform controller/service/repository boundaries have not been completed. |
+| OpenAPI payload detail | 93 operations are listed. | Per-route response/error schemas and full request coverage remain incomplete. |
 
 ~~~mermaid
 flowchart LR
-API[Backend feature routes] -->|achievement list only| A[Achievements]
-API -->|giveaway list join claim| G[Giveaway]
-UI[App and cloud.ts] -->|no request path found| A
-UI -. no request path found .-> G
-Queue[Pending completion queue] -->|one at a time| Complete[/gameplay/complete]
-Queue -. no batch endpoint .-> Missing[Batch sync gap]
+Source[Feature code exists] --> Unit[Unit tests pass]
+Unit --> DB[Database integration skipped]
+Unit --> Provider[Live provider checks pending]
+Unit --> Android[Android SDK absent]
+DB --> Incomplete[Release verification remains]
+Provider --> Incomplete
+Android --> Incomplete
 ~~~

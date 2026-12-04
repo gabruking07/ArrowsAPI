@@ -17,14 +17,17 @@ export async function billingConfigured() {
   } catch { return false; }
 }
 
+let cachedAuth: { fingerprint: string; auth: GoogleAuth } | undefined;
 async function publisherRequest(path: string, method = 'GET') {
   const { packageName, credentials } = await getGooglePlayConfiguration();
   if (!packageName || !credentials?.client_email || !credentials.private_key) throw Object.assign(new Error('Google Play verification is not configured.'), { status: 503, code: 'BILLING_UNCONFIGURED' });
-  const auth = new GoogleAuth({ credentials, scopes: ['https://www.googleapis.com/auth/androidpublisher'] });
+  const fingerprint = createHash('sha256').update(JSON.stringify(credentials)).digest('hex');
+  if (cachedAuth?.fingerprint !== fingerprint) cachedAuth = { fingerprint, auth: new GoogleAuth({ credentials, scopes: ['https://www.googleapis.com/auth/androidpublisher'] }) };
+  const auth = cachedAuth.auth;
   const client = await auth.getClient();
   const token = await client.getAccessToken();
   if (!token.token) throw new Error('Unable to obtain Google Play API access token.');
-  const response = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}/${path}`, { method, headers: { authorization: `Bearer ${token.token}`, 'content-type': 'application/json' } });
+  const response = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}/${path}`, { method, signal: AbortSignal.timeout(10_000), headers: { authorization: `Bearer ${token.token}`, 'content-type': 'application/json' } });
   if (!response.ok) {
     const status = response.status === 404 || response.status === 400 ? 400 : 503;
     throw Object.assign(new Error(response.status === 400 ? 'Google Play did not verify this purchase.' : 'Google Play verification is temporarily unavailable.'), { status, code: status === 400 ? 'PURCHASE_INVALID' : 'PLAY_API_UNAVAILABLE' });
@@ -43,13 +46,14 @@ export async function getProductPurchaseStatus(productId: string, purchaseToken:
 
 export type VoidedPurchaseEntry = { purchaseToken?: string; orderId?: string; voidedTimeMillis?: string; voidedReason?: number; productType?: number };
 export async function getVoidedPurchasesPage(input: { startTime: number; endTime: number; pageToken?: string }) {
-  const params = new URLSearchParams({ startTime: String(input.startTime), endTime: String(input.endTime), maxResults: '1000' });
-  if (input.pageToken) params.set('token', input.pageToken);
+  const params = new URLSearchParams({ startTime: String(input.startTime), endTime: String(input.endTime), 'pageSelection.maxResults': '1000', type: '0' });
+  if (input.pageToken) params.set('pageSelection.token', input.pageToken);
   return publisherRequest(`purchases/voidedpurchases?${params.toString()}`) as Promise<{ voidedPurchases?: VoidedPurchaseEntry[]; tokenPagination?: { nextPageToken?: string } }>;
 }
 
 export function validateProductPurchaseResponse(productId: string, verified: { productId?: string; quantity?: number; purchaseState?: number; consumptionState?: number; acknowledgementState?: number; orderId?: string; purchaseTimeMillis?: string; obfuscatedExternalAccountId?: string }) {
   if (verified.productId && verified.productId !== productId) throw Object.assign(new Error('Google Play product ID does not match.'), { status: 400, code: 'PRODUCT_MISMATCH' });
+  if (verified.purchaseState === 2) throw Object.assign(new Error('Purchase is still pending in Google Play.'), { status: 409, code: 'PURCHASE_PENDING' });
   if (verified.purchaseState !== 0) throw Object.assign(new Error('Purchase is not in the purchased state.'), { status: 400, code: 'PURCHASE_NOT_COMPLETE' });
   if ((verified.quantity ?? 1) !== 1) throw Object.assign(new Error('Multi-quantity purchases are not supported.'), { status: 400, code: 'PURCHASE_QUANTITY_UNSUPPORTED' });
   return verified;

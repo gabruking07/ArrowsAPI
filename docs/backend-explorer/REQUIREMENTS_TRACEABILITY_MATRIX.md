@@ -6,7 +6,19 @@ Source paths and function-level evidence are grouped by the relevant requirement
 
 Source prompt: local attachment titled ARROWS — COMPLETE BACKEND REFACTORING, SECURITY, ECONOMY AND PRODUCTION READINESS. The prompt was available; requirements were not inferred.
 
-Status totals: IMPLEMENTED AND VERIFIED — 56; IMPLEMENTED BUT NOT FULLY TESTED — 270; IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED — 44; PARTIALLY IMPLEMENTED — 270; NOT IMPLEMENTED — 8; BROKEN — 0; BLOCKED — 2; NOT APPLICABLE — 0. Total requirement bullets: 650.
+## Correction status (2026-12-04)
+
+The 650 requirement rows below are retained from the earlier audit, but their aggregate status totals are historical and must not be treated as a current verified distribution. Several unrelated rows reuse generic source and test evidence. A complete row-by-row reclassification has not been performed, so the prior category totals are not reproduced as current results. Use FINAL_CORRECTION_REPORT.md and FINAL_IMPLEMENTATION_STATUS.md for the current implementation and verification summary.
+
+| Corrected area | Current source evidence | Current verification limit |
+|---|---|---|
+| Gameplay completion and campaign progression | VerifiedProgress gate, deterministic puzzle verification, bounded batch endpoint | MongoDB transaction/concurrency test skipped without ARROWS_TEST_MONGODB_URI |
+| Wallet and sync | Revision/idempotency ledger operations, per-account event queues and jittered retry | No live database or cross-device integration test |
+| Admin authentication and contract | Explicit scoped permissions including legacy allowlist; 43 backend and contract operations | External portal not inspected; payload/response compatibility remains incomplete |
+| Achievements, giveaways and analytics consent | Server claim/participation APIs and connected client paths; consent and event allowlist | Database lifecycle and device behavior not end-to-end tested |
+| Release artifacts | Web and backend builds pass to alternate workspace directories | Android SDK is absent; no APK was generated |
+
+Historical status totals: IMPLEMENTED AND VERIFIED — 56; IMPLEMENTED BUT NOT FULLY TESTED — 270; IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED — 44; PARTIALLY IMPLEMENTED — 270; NOT IMPLEMENTED — 8; BROKEN — 0; BLOCKED — 2; NOT APPLICABLE — 0. Total requirement bullets: 650. These figures are not current measured status totals.
 
 | Requirement ID | Original requirement | Implementation status | Source evidence | Test evidence | Remaining issue |
 |---|---|---|---|---|---|

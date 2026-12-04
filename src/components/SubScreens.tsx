@@ -35,6 +35,7 @@ import {
   Star,
   Sun,
   Target,
+  Trash2,
   Trophy,
   User,
   Volume2,
@@ -54,6 +55,7 @@ import {
   parseDateKey,
 } from '../game/puzzleGenerator';
 import { getTranslations } from '../game/i18n';
+import { claimCloudGiveaway, getCloudAchievements, getCloudGiveawayEntries, getCloudGiveaways, joinCloudGiveaway, type CloudAchievement, type CloudGiveaway, type CloudGiveawayEntry } from '../game/cloud';
 import type { CloudAuthStatus, CloudIdentityInfo } from '../game/cloud';
 import { sound } from '../game/sound';
 import {
@@ -336,6 +338,7 @@ interface HomeScreenProps {
   onOpenEditor: () => void;
   onOpenStats: () => void;
   onOpenAchievements: () => void;
+  onOpenGiveaways: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onClaimDailyLogin: () => void;
@@ -361,6 +364,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenEditor,
   onOpenStats,
   onOpenAchievements,
+  onOpenGiveaways,
   onOpenProfile,
   onOpenSettings,
   onClaimDailyLogin,
@@ -706,6 +710,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
                 {t.achievements}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(onOpenGiveaways)}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+            >
+              <Gift className="w-5 h-5 text-fuchsia-600 dark:text-fuchsia-400 shrink-0" />
+              <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">{t.giveaways}</span>
             </button>
 
             {!progress.adsRemoved && (
@@ -1735,15 +1748,117 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
 /*                            ACHIEVEMENTS SCREEN                             */
 /* -------------------------------------------------------------------------- */
 
+interface GiveawaysScreenProps {
+  language: AppLanguage;
+  playerId: string | null;
+  onSignIn: () => void;
+  onClaim: (balance: number, revision: number) => void;
+  onBack: () => void;
+}
+
+export const GiveawaysScreen: React.FC<GiveawaysScreenProps> = ({ language, playerId, onSignIn, onClaim, onBack }) => {
+  const t = getTranslations(language);
+  const [items, setItems] = useState<CloudGiveaway[]>([]);
+  const [entries, setEntries] = useState<CloudGiveawayEntry[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+
+  const refresh = async () => {
+    const [giveaways, playerEntries] = await Promise.all([getCloudGiveaways(), playerId ? getCloudGiveawayEntries() : Promise.resolve([])]);
+    setItems(giveaways);
+    setEntries(playerEntries);
+  };
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getCloudGiveaways(), playerId ? getCloudGiveawayEntries() : Promise.resolve([])]).then(([giveaways, playerEntries]) => {
+      if (active) { setItems(giveaways); setEntries(playerEntries); }
+    });
+    return () => { active = false; };
+  }, [playerId]);
+
+  const joinedIds = new Set(entries.map((entry) => entry.giveaway?.giveawayId).filter((id): id is string => Boolean(id)));
+  const pastEntries = entries.filter((entry) => entry.giveaway && (entry.selected || entry.claimedAt || entry.giveaway.status === 'closed' || entry.giveaway.status === 'cancelled'));
+  const visible = items.length + pastEntries.length;
+
+  const handleJoin = async (giveawayId: string) => {
+    if (!playerId) { onSignIn(); return; }
+    setBusyId(giveawayId); setMessage('');
+    if (await joinCloudGiveaway(giveawayId)) await refresh();
+    else setMessage(t.giveawayError);
+    setBusyId(null);
+  };
+  const handleClaim = async (giveawayId: string) => {
+    setBusyId(giveawayId); setMessage('');
+    const result = await claimCloudGiveaway(giveawayId);
+    if (result) { onClaim(result.balance, result.revision); await refresh(); }
+    else setMessage(t.giveawayError);
+    setBusyId(null);
+  };
+
+  return (
+    <PhoneShell>
+      <SubHeader title={t.giveaways} onBack={onBack} />
+      <p className="px-5 pb-3 text-center text-xs text-slate-500 dark:text-slate-400 shrink-0">{t.giveawaySubtitle}</p>
+      <div className="flex-1 overflow-y-auto px-5 pb-6 flex flex-col gap-3">
+        {!visible && <div className="rounded-2xl border border-violet-100 dark:border-slate-800 bg-white/80 dark:bg-slate-900 p-5 text-center text-sm text-slate-500 dark:text-slate-400">{t.giveawayEmpty}</div>}
+        {items.map((item) => {
+          const joined = joinedIds.has(item.giveawayId);
+          return (
+            <section key={item.giveawayId} className="rounded-2xl border border-violet-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center shrink-0"><Gift className="w-5 h-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">{item.title}</h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t.reward}: {item.rewardType === 'coins' ? t.coinsAmount(item.rewardAmount) : item.cosmeticId}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{item.entryCount.toLocaleString(t.localeCode)} / {item.maxEntries.toLocaleString(t.localeCode)} {t.giveawayEntries} · {new Date(item.endsAt).toLocaleDateString(t.localeCode)}</p>
+                </div>
+              </div>
+              <button type="button" disabled={busyId === item.giveawayId || joined} onClick={() => void handleJoin(item.giveawayId)} className="mt-3 w-full h-10 rounded-xl bg-violet-600 text-white text-sm font-semibold disabled:opacity-55">
+                {busyId === item.giveawayId ? t.wait : joined ? t.giveawayJoined : playerId ? t.giveawayJoin : t.giveawaySignIn}
+              </button>
+            </section>
+          );
+        })}
+        {pastEntries.map((entry) => entry.giveaway && (
+          <section key={`${entry.giveaway.giveawayId}:history`} className="rounded-2xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/20 p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/80 dark:bg-slate-900 text-emerald-600 flex items-center justify-center shrink-0"><Trophy className="w-5 h-5" /></div>
+              <div className="min-w-0 flex-1"><h3 className="font-display font-bold text-sm">{entry.giveaway.title}</h3>
+                <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{entry.claimedAt ? t.giveawayClaimed : entry.selected ? t.giveawaySelected : entry.giveaway.status === 'cancelled' ? t.giveawayEnded : t.giveawayNotSelected}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{entry.giveaway.rewardType === 'coins' ? t.coinsAmount(entry.giveaway.rewardAmount) : entry.giveaway.cosmeticId}</p>
+              </div>
+            </div>
+            {entry.canClaim && <button type="button" disabled={busyId === entry.giveaway.giveawayId} onClick={() => void handleClaim(entry.giveaway!.giveawayId)} className="mt-3 w-full h-10 rounded-xl bg-emerald-600 text-white text-sm font-semibold disabled:opacity-55">{busyId === entry.giveaway.giveawayId ? t.wait : t.giveawayClaim}</button>}
+          </section>
+        ))}
+        {message && <p role="status" className="text-center text-xs text-rose-600">{message}</p>}
+      </div>
+    </PhoneShell>
+  );
+};
+
 interface AchievementsScreenProps {
   progress: SavedProgress;
+  playerId: string | null;
+  onClaim: (achievementId: string) => Promise<boolean>;
   onBack: () => void;
 }
 
 export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
   progress,
+  playerId,
+  onClaim,
   onBack,
 }) => {
+  const [serverAchievements, setServerAchievements] = useState<CloudAchievement[]>([]);
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [claimMessage, setClaimMessage] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (!playerId) { setServerAchievements([]); return () => { active = false; }; }
+    void getCloudAchievements().then((items) => { if (active) setServerAchievements(items); });
+    return () => { active = false; };
+  }, [playerId]);
   const t = getTranslations(progress.language);
   const totalStars = getTotalStars(progress);
   const completedLevels = getCompletedLevelCount(progress);
@@ -1839,9 +1954,12 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
 
       <div className="flex-1 overflow-y-auto px-5 pb-6 flex flex-col gap-2.5">
         {achievements.map((a) => {
-          const done = a.current >= a.target;
+          const serverRecord = serverAchievements.find((item) => item.achievementId === a.id);
+          const current = serverRecord?.progress.current ?? a.current;
+          const target = serverRecord?.progress.target || a.target;
+          const done = serverRecord ? serverRecord.unlocked : current >= target;
           const Icon = a.icon;
-          const ratio = a.current / a.target;
+          const ratio = target > 0 ? current / target : 0;
           return (
             <div
               key={a.id}
@@ -1863,7 +1981,7 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
                     </span>
                   ) : (
                     <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
-                      {a.current} / {a.target}
+                      {current} / {target}
                     </span>
                   )}
                 </div>
@@ -1878,10 +1996,31 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
                     />
                   </div>
                 )}
+                {serverRecord?.claimable && (
+                  <button
+                    type="button"
+                    disabled={claiming === a.id}
+                    onClick={async () => {
+                      setClaiming(a.id);
+                      setClaimMessage('');
+                      try {
+                        const claimed = await onClaim(a.id);
+                        if (claimed) setServerAchievements((items) => items.map((item) => item.achievementId === a.id ? { ...item, claimable: false, claimStatus: 'claimed' } : item));
+                        else setClaimMessage('Reward could not be claimed. Try again when online.');
+                      } catch {
+                        setClaimMessage('Reward could not be claimed. Try again when online.');
+                      } finally { setClaiming(null); }
+                    }}
+                    className="mt-2 px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold disabled:opacity-60"
+                  >
+                    {claiming === a.id ? t.wait : t.claimPlus(serverRecord.rewardCoins)}
+                  </button>
+                )}
               </div>
             </div>
           );
         })}
+        {claimMessage && <p role="status" className="text-xs text-center text-rose-600">{claimMessage}</p>}
       </div>
     </PhoneShell>
   );
@@ -1895,6 +2034,7 @@ interface ProfileScreenProps {
   progress: SavedProgress;
   onUpdateName: (name: string) => void;
   onLogoutCloudAccount: () => Promise<void>;
+  onDeleteCloudAccount: () => Promise<void>;
   cloudIdentityLinked: boolean;
   loginRequired: boolean;
   onLoadAuthStatus: () => Promise<CloudAuthStatus>;
@@ -1908,6 +2048,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   progress,
   onUpdateName,
   onLogoutCloudAccount,
+  onDeleteCloudAccount,
   cloudIdentityLinked,
   loginRequired,
   onLoadAuthStatus,
@@ -1920,6 +2061,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(progress.playerName);
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [syncingProgress, setSyncingProgress] = useState(false);
   const [syncElapsedSeconds, setSyncElapsedSeconds] = useState(0);
   const [cloudMessage, setCloudMessage] = useState('');
@@ -2250,6 +2392,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <LogOut className="w-3.5 h-3.5" />
                   Log out
                 </button>
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={() => setDeleteConfirm(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {cloudText.delete}
+                </button>
               </>
             ) : (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-2">
@@ -2267,6 +2418,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         </div>
       </div>
+      {deleteConfirm && (
+        <div role="dialog" aria-modal="true" aria-labelledby="delete-cloud-title" className="absolute inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center p-5">
+          <div className="w-full max-w-[340px] rounded-2xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 p-5 shadow-2xl">
+            <h3 id="delete-cloud-title" className="font-display text-base font-bold text-slate-900 dark:text-white">{cloudText.deleteTitle}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{cloudText.deleteBody}</p>
+            {cloudMessage && <p role="status" className="mt-2 text-xs text-rose-600">{cloudMessage}</p>}
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={cloudBusy} onClick={() => setDeleteConfirm(false)} className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-sm font-semibold disabled:opacity-60">{cloudText.cancel}</button>
+              <button type="button" disabled={cloudBusy} onClick={() => {
+                setCloudBusy(true); setCloudMessage('');
+                void onDeleteCloudAccount().then(() => {
+                  setDeleteConfirm(false); setLinkedProviders([]); setEmail(''); setEmailCode(''); setEmailCodeSent(false); setEmailAuthMode(null);
+                  setAuthMessage(cloudText.deleted);
+                }).catch(() => setCloudMessage(cloudText.failed)).finally(() => setCloudBusy(false));
+              }} className="flex-1 rounded-xl bg-rose-600 px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{cloudBusy ? t.wait : cloudText.confirmDelete}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </PhoneShell>
   );
 };
@@ -2283,6 +2453,8 @@ interface SettingsScreenProps {
   theme: AppTheme;
   language: AppLanguage;
   adsRemoved: boolean;
+  analyticsConsent: boolean;
+  analyticsAvailable: boolean;
   iapBusy: boolean;
   entryAnim?: 'from-parent' | 'from-sub';
   privacyOpen?: boolean;
@@ -2296,6 +2468,7 @@ interface SettingsScreenProps {
   onOpenLanguage: () => void;
   onOpenAbout: () => void;
   onRestorePurchases: () => void;
+  onToggleAnalyticsConsent: () => void;
   onOpenAdPrivacyOptions: () => void;
   onShareApp: () => void;
   onBack: () => void;
@@ -2332,6 +2505,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   theme,
   language,
   adsRemoved,
+  analyticsConsent,
+  analyticsAvailable,
   iapBusy,
   entryAnim = 'from-parent',
   privacyOpen,
@@ -2345,6 +2520,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenLanguage,
   onOpenAbout,
   onRestorePurchases,
+  onToggleAnalyticsConsent,
   onOpenAdPrivacyOptions,
   onShareApp,
   onBack,
@@ -2566,6 +2742,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400" />
         </button>
+
+        {analyticsAvailable && <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">{t.analyticsConsentTitle}</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{t.analyticsConsentHint}</span>
+          </div>
+          <SwitchToggle checked={analyticsConsent} label={t.analyticsConsentTitle} onToggle={onToggleAnalyticsConsent} />
+        </div>}
 
         {!adsRemoved && (
           <button

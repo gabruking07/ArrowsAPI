@@ -10,12 +10,12 @@ import { applyWalletDelta } from './wallet-ledger.js';
 
 export const economyRouter = Router();
 economyRouter.get('/wallet', requirePlayer, async (req, res) => {
-  const wallet = await Wallet.findOne({ playerId: req.player!.id }).select('balance debtBalance updatedAt').lean();
-  res.json({ data: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, authority: 'server', legacyBalanceImported: false, updatedAt: wallet?.updatedAt ?? null } });
+  const wallet = await Wallet.findOne({ playerId: req.player!.id }).select('balance debtBalance revision updatedAt').lean();
+  res.json({ data: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, revision: wallet?.revision ?? 0, authority: 'server', legacyBalanceImported: false, updatedAt: wallet?.updatedAt ?? null } });
 });
 
 economyRouter.get('/coin-packages', async (_req, res) => {
-  const items = await CoinPackage.find({ enabled: true }).select('productId coins displayOrder').sort({ displayOrder: 1, coins: 1 }).lean();
+  const items = await CoinPackage.find({ enabled: true }).select('productId coins bonusCoins description version displayOrder').sort({ displayOrder: 1, coins: 1 }).lean();
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.json({ data: { items } });
 });
@@ -28,19 +28,20 @@ economyRouter.post('/shop/purchase', requirePlayer, async (req, res) => {
   if (!cosmetic) return res.status(404).json({ error: { code: 'ITEM_UNAVAILABLE', message: 'This cosmetic is not available.' } });
   const session = await mongoose.startSession();
   try {
-    let result: { balance: number } | undefined;
+    let result: { balance: number; revision: number } | undefined;
     await session.withTransaction(async () => {
       const prior = await CoinTransaction.findOne({ idempotencyKey: input.data.idempotencyKey }).session(session);
       if (prior) {
         if (String(prior.playerId) !== req.player!.id || prior.source !== `cosmetic:${cosmetic.cosmeticId}`) throw Object.assign(new Error('Idempotency key already used.'), { status: 409, code: 'IDEMPOTENCY_CONFLICT' });
-        result = { balance: (await Wallet.findOne({ playerId: req.player!.id }).session(session).select('balance').lean())?.balance ?? prior.updatedBalance };
+        const wallet = await Wallet.findOne({ playerId: req.player!.id }).session(session).select('balance revision').lean();
+        result = { balance: wallet?.balance ?? prior.updatedBalance, revision: wallet?.revision ?? 0 };
         return;
       }
       const alreadyOwned = await Inventory.exists({ playerId: req.player!.id, cosmeticId: cosmetic.cosmeticId }).session(session);
       if (alreadyOwned) throw Object.assign(new Error('Cosmetic is already owned.'), { status: 409, code: 'ALREADY_OWNED' });
       const walletChange = await applyWalletDelta({ playerId: req.player!.id, amount: -cosmetic.coinPrice, type: 'spend', source: `cosmetic:${cosmetic.cosmeticId}`, referenceId: cosmetic.cosmeticId, idempotencyKey: input.data.idempotencyKey, session });
       await Inventory.create([{ playerId: req.player!.id, cosmeticId: cosmetic.cosmeticId, source: 'coin_purchase' }], { session });
-      result = { balance: walletChange.balance };
+      result = { balance: walletChange.balance, revision: walletChange.revision };
     });
     res.json({ data: { purchased: true, ...result } });
   } catch (error) {
@@ -63,16 +64,18 @@ economyRouter.post('/wallet/spend', requirePlayer, async (req, res) => {
   const session = await mongoose.startSession();
   try {
     let balance = 0;
+    let revision = 0;
     let duplicate = false;
     await session.withTransaction(async () => {
       const walletChange = await applyWalletDelta({ playerId: req.player!.id, amount: -cost, type: 'spend', source: `spend:${operation}`, referenceId: operation, idempotencyKey: `spend:${req.player!.id}:${parsed.data.idempotencyKey}`, session });
       balance = walletChange.balance;
+      revision = walletChange.revision;
       duplicate = walletChange.duplicate;
       if (quantity > 0 && !duplicate) {
         await (await import('../../database/models/Player.js')).PlayerProgress.updateOne({ playerId: req.player!.id }, { $setOnInsert: { playerId: req.player!.id }, $inc: { hints: quantity }, $set: { syncedAt: new Date() } }, { upsert: true, session });
       }
     });
-    res.json({ data: { balance, amount: cost, quantity, duplicate, authority: 'server' } });
+    res.json({ data: { balance, revision, amount: cost, quantity, duplicate, authority: 'server' } });
   } catch (error) {
     const issue = error as Error & { status?: number; code?: number | string };
     const status = issue.status ?? (issue.code === 11000 ? 409 : 503);
@@ -94,13 +97,14 @@ adminEconomyRouter.get('/coin-packages', async (_req, res) => {
 });
 
 adminEconomyRouter.patch('/coin-packages/:productId', async (req, res) => {
-  const parsed = z.object({ coins: z.number().int().min(1).max(1_000_000_000).optional(), enabled: z.boolean().optional(), displayOrder: z.number().int().min(0).max(100_000).optional(), reason: z.string().trim().min(8).max(500) }).strict().refine((value) => value.coins !== undefined || value.enabled !== undefined || value.displayOrder !== undefined).safeParse(req.body);
+  const parsed = z.object({ coins: z.number().int().min(1).max(1_000_000_000).optional(), bonusCoins: z.number().int().min(0).max(1_000_000_000).optional(), description: z.string().max(500).optional(), enabled: z.boolean().optional(), displayOrder: z.number().int().min(0).max(100_000).optional(), reason: z.string().trim().min(8).max(500) }).strict().refine((value) => value.coins !== undefined || value.bonusCoins !== undefined || value.description !== undefined || value.enabled !== undefined || value.displayOrder !== undefined).refine((value) => (value.coins ?? 0) + (value.bonusCoins ?? 0) <= 1_000_000_000, { path: ['bonusCoins'], message: 'Combined coin package value exceeds the allowed limit.' }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a package value and an eight character reason.' } });
   const { reason, ...changes } = parsed.data;
   const before = await CoinPackage.findOne({ productId: req.params.productId }).lean();
   if (!before) return res.status(404).json({ error: { code: 'COIN_PACKAGE_NOT_FOUND', message: 'Coin package was not found.' } });
-  const updated = await CoinPackage.findOneAndUpdate({ productId: req.params.productId }, { $set: changes }, { new: true, runValidators: true }).lean();
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'coin_package.update', target: req.params.productId, reason, before: { coins: before.coins, enabled: before.enabled, displayOrder: before.displayOrder }, after: { coins: updated?.coins, enabled: updated?.enabled, displayOrder: updated?.displayOrder }, requestId: req.get('x-request-id') || '' });
+  if ((changes.coins ?? before.coins) + (changes.bonusCoins ?? before.bonusCoins ?? 0) > 1_000_000_000) return res.status(400).json({ error: { code: 'COIN_PACKAGE_LIMIT', message: 'Combined coin package value exceeds the allowed limit.' } });
+  const updated = await CoinPackage.findOneAndUpdate({ productId: req.params.productId }, { $set: { ...changes, updatedBy: req.serviceAdmin!.id }, $inc: { version: 1 } }, { new: true, runValidators: true }).lean();
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'coin_package.update', target: req.params.productId, reason, before: { coins: before.coins, bonusCoins: before.bonusCoins, description: before.description, enabled: before.enabled, displayOrder: before.displayOrder, version: before.version }, after: { coins: updated?.coins, bonusCoins: updated?.bonusCoins, description: updated?.description, enabled: updated?.enabled, displayOrder: updated?.displayOrder, version: updated?.version }, requestId: req.get('x-request-id') || '' });
   res.json({ data: updated });
 });
 

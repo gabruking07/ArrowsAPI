@@ -2,186 +2,1990 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Arrows Admin API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "summary": "Canonical Arrows API contract for the KenoraTech Admin backend.",
-    "description": "This contract describes only routes currently implemented by the Arrows API. Capabilities not listed as supported in capabilities.json are not available through this contract."
+    "description": "Arrows Admin API contract v1.1.0. Includes health diagnostics, audited coin packages and achievements, configuration drafts and rollback, gameplay risk review, consented analytics, and giveaway operations."
   },
   "servers": [
-    { "url": "https://api.arrows.kenoratech.com/api/v1/admin", "description": "Production target; deployment must be configured separately." },
-    { "url": "https://{arrowsApiHost}/api/v1/admin", "description": "Configurable deployment target.", "variables": { "arrowsApiHost": { "default": "api.arrows.kenoratech.com" } } }
+    {
+      "url": "https://api.arrows.kenoratech.com/api/v1/admin",
+      "description": "Production target; deployment must be configured separately."
+    },
+    {
+      "url": "https://{arrowsApiHost}/api/v1/admin",
+      "description": "Configurable deployment target.",
+      "variables": {
+        "arrowsApiHost": {
+          "default": "api.arrows.kenoratech.com"
+        }
+      }
+    }
   ],
-  "security": [{ "KtKeyId": [], "KtTimestamp": [], "KtNonce": [], "KtAdmin": [], "KtPermission": [], "KtApp": [], "KtSignature": [] }],
+  "security": [
+    {
+      "KtKeyId": [],
+      "KtTimestamp": [],
+      "KtNonce": [],
+      "KtAdmin": [],
+      "KtPermission": [],
+      "KtApp": [],
+      "KtSignature": []
+    }
+  ],
   "tags": [
-    { "name": "Overview" }, { "name": "Players" }, { "name": "Wallet" }, { "name": "Purchases" },
-    { "name": "Cosmetics" }, { "name": "Redeem codes" }, { "name": "Configuration" }
+    {
+      "name": "Overview"
+    },
+    {
+      "name": "Players"
+    },
+    {
+      "name": "Wallet"
+    },
+    {
+      "name": "Purchases"
+    },
+    {
+      "name": "Cosmetics"
+    },
+    {
+      "name": "Redeem codes"
+    },
+    {
+      "name": "Configuration"
+    },
+    {
+      "name": "Health",
+      "description": "Protected health and background job diagnostics."
+    },
+    {
+      "name": "Gameplay",
+      "description": "Gameplay risk review."
+    },
+    {
+      "name": "Achievements",
+      "description": "Achievement administration."
+    },
+    {
+      "name": "Analytics",
+      "description": "Minimized, consented analytics summaries."
+    },
+    {
+      "name": "Giveaways",
+      "description": "Giveaway lifecycle and participant operations."
+    }
   ],
   "paths": {
     "/overview": {
       "get": {
-        "operationId": "getOverview", "tags": ["Overview"], "summary": "Read operational counts and integration availability.",
-        "x-kt-permission": "arrows.overview.read", "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "getOverview",
+        "tags": [
+          "Overview"
+        ],
+        "summary": "Read operational counts and integration availability.",
+        "x-kt-permission": "arrows.overview.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/players": {
       "get": {
-        "operationId": "listPlayers", "tags": ["Players"], "summary": "Search and page through players.",
-        "x-kt-permission": "arrows.players.read", "parameters": [
-          { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" },
-          { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 64 } },
-          { "name": "status", "in": "query", "schema": { "enum": ["active", "suspended"] } },
-          { "name": "accountType", "in": "query", "schema": { "enum": ["linked"] } }
-        ], "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "listPlayers",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Search and page through players.",
+        "x-kt-permission": "arrows.players.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "suspended"
+              ]
+            }
+          },
+          {
+            "name": "accountType",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "linked"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/players/{playerId}": {
-      "parameters": [{ "$ref": "#/components/parameters/PlayerId" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PlayerId"
+        }
+      ],
       "get": {
-        "operationId": "getPlayer", "tags": ["Players"], "summary": "Read player, progress, wallet, inventory, purchase, redemption, achievement, migration and sync details.",
-        "x-kt-permission": "arrows.players.read", "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }],
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "getPlayer",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Read player, progress, wallet, inventory, purchase, redemption, achievement, migration and sync details.",
+        "x-kt-permission": "arrows.players.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "patch": {
-        "operationId": "setPlayerStatus", "tags": ["Players"], "summary": "Suspend or restore a player.",
-        "x-kt-permission": "arrows.players.suspend", "x-requires-reason": true,
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/PlayerStatusChange" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "setPlayerStatus",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Suspend or restore a player.",
+        "x-kt-permission": "arrows.players.suspend",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/PlayerStatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/players/{playerId}/inventory": {
-      "parameters": [{ "$ref": "#/components/parameters/PlayerId" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PlayerId"
+        }
+      ],
       "post": {
-        "operationId": "grantInventoryCosmetic", "tags": ["Players"], "summary": "Grant a cosmetic to a player.",
-        "x-kt-permission": "arrows.inventory.manage", "x-requires-reason": true,
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/InventoryGrant" } } } },
-        "responses": { "201": { "$ref": "#/components/responses/Json" }, "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "grantInventoryCosmetic",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Grant a cosmetic to a player.",
+        "x-kt-permission": "arrows.inventory.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/InventoryGrant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "201": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/players/{playerId}/inventory/{cosmeticId}": {
-      "parameters": [{ "$ref": "#/components/parameters/PlayerId" }, { "name": "cosmeticId", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 80 } }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PlayerId"
+        },
+        {
+          "name": "cosmeticId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      ],
       "patch": {
-        "operationId": "reviewInventoryClaim", "tags": ["Players"], "summary": "Approve a legacy cosmetic claim.",
-        "x-kt-permission": "arrows.inventory.manage", "x-requires-reason": true,
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/InventoryReview" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "reviewInventoryClaim",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Approve a legacy cosmetic claim.",
+        "x-kt-permission": "arrows.inventory.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/InventoryReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/players/{playerId}/migration": {
-      "parameters": [{ "$ref": "#/components/parameters/PlayerId" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PlayerId"
+        }
+      ],
       "patch": {
-        "operationId": "reviewLegacyCoinClaim", "tags": ["Players"], "summary": "Approve or reject a legacy coin claim without changing the wallet.",
-        "x-kt-permission": "arrows.migrations.manage", "x-requires-reason": true,
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/MigrationReview" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "409": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "reviewLegacyCoinClaim",
+        "tags": [
+          "Players"
+        ],
+        "summary": "Approve or reject a legacy coin claim without changing the wallet.",
+        "x-kt-permission": "arrows.migrations.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/MigrationReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/transactions": {
       "get": {
-        "operationId": "listTransactions", "tags": ["Wallet"], "summary": "Read the paginated coin ledger.",
-        "x-kt-permission": "arrows.coins.read", "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }],
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "listTransactions",
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Read the paginated coin ledger.",
+        "x-kt-permission": "arrows.coins.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "post": {
-        "operationId": "adjustCoins", "tags": ["Wallet"], "summary": "Apply an audited, idempotent coin adjustment.",
-        "x-kt-permission": "arrows.coins.manage", "x-requires-reason": true, "x-idempotency": "body.idempotencyKey",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/CoinAdjustment" } } } },
-        "responses": { "201": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "409": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "adjustCoins",
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Apply an audited, idempotent coin adjustment.",
+        "x-kt-permission": "arrows.coins.manage",
+        "x-requires-reason": true,
+        "x-idempotency": "body.idempotencyKey",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/CoinAdjustment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/purchases": {
       "get": {
-        "operationId": "listPurchases", "tags": ["Purchases"], "summary": "Read paginated verified Play purchases. Raw purchase tokens are never returned.",
-        "x-kt-permission": "arrows.purchases.read", "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }],
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "listPurchases",
+        "tags": [
+          "Purchases"
+        ],
+        "summary": "Read paginated verified Play purchases. Raw purchase tokens are never returned.",
+        "x-kt-permission": "arrows.purchases.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/cosmetics": {
       "get": {
-        "operationId": "listCosmetics", "tags": ["Cosmetics"], "summary": "Read the paginated cosmetic catalog.",
-        "x-kt-permission": "arrows.cosmetics.read", "parameters": [{ "$ref": "#/components/parameters/Page" }, { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } }],
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "listCosmetics",
+        "tags": [
+          "Cosmetics"
+        ],
+        "summary": "Read the paginated cosmetic catalog.",
+        "x-kt-permission": "arrows.cosmetics.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "post": {
-        "operationId": "createCosmetic", "tags": ["Cosmetics"], "summary": "Create a catalog cosmetic.",
-        "x-kt-permission": "arrows.cosmetics.manage", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/CosmeticCreate" } } } },
-        "responses": { "201": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "409": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "createCosmetic",
+        "tags": [
+          "Cosmetics"
+        ],
+        "summary": "Create a catalog cosmetic.",
+        "x-kt-permission": "arrows.cosmetics.manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/CosmeticCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       }
     },
     "/cosmetics/{cosmeticId}": {
-      "parameters": [{ "name": "cosmeticId", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 80 } }],
+      "parameters": [
+        {
+          "name": "cosmeticId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      ],
       "patch": {
-        "operationId": "updateCosmetic", "tags": ["Cosmetics"], "summary": "Update a cosmetic catalog item.",
-        "x-kt-permission": "arrows.cosmetics.manage", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/CosmeticUpdate" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "updateCosmetic",
+        "tags": [
+          "Cosmetics"
+        ],
+        "summary": "Update a cosmetic catalog item.",
+        "x-kt-permission": "arrows.cosmetics.manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/CosmeticUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       }
     },
     "/redeem-codes": {
       "get": {
-        "operationId": "listRedeemCodes", "tags": ["Redeem codes"], "summary": "Read paginated redeem codes.",
-        "x-kt-permission": "arrows.redeem_codes.read", "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }],
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "listRedeemCodes",
+        "tags": [
+          "Redeem codes"
+        ],
+        "summary": "Read paginated redeem codes.",
+        "x-kt-permission": "arrows.redeem_codes.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "post": {
-        "operationId": "createRedeemCode", "tags": ["Redeem codes"], "summary": "Create a redeem code.",
-        "x-kt-permission": "arrows.redeem_codes.create", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/RedeemCodeCreate" } } } },
-        "responses": { "201": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "409": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "createRedeemCode",
+        "tags": [
+          "Redeem codes"
+        ],
+        "summary": "Create a redeem code.",
+        "x-kt-permission": "arrows.redeem_codes.create",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/RedeemCodeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       }
     },
     "/redeem-codes/{codeId}": {
-      "parameters": [{ "name": "codeId", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 100 } }],
+      "parameters": [
+        {
+          "name": "codeId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      ],
       "patch": {
-        "operationId": "setRedeemCodeEnabled", "tags": ["Redeem codes"], "summary": "Enable or disable a redeem code.",
-        "x-kt-permission": "arrows.redeem_codes.create", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/RedeemCodeUpdate" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "setRedeemCodeEnabled",
+        "tags": [
+          "Redeem codes"
+        ],
+        "summary": "Enable or disable a redeem code.",
+        "x-kt-permission": "arrows.redeem_codes.create",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/RedeemCodeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       }
     },
     "/configuration": {
       "get": {
-        "operationId": "getConfiguration", "tags": ["Configuration"], "summary": "Read current remote game configuration and up to 20 recent versions.",
-        "x-kt-permission": "arrows.config.read", "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "getConfiguration",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read current remote game configuration and up to 20 recent versions.",
+        "x-kt-permission": "arrows.config.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "patch": {
-        "operationId": "publishConfiguration", "tags": ["Configuration"], "summary": "Publish a complete validated remote game configuration.",
-        "x-kt-permission": "arrows.config.manage", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/GameConfiguration" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "409": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "publishConfiguration",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Publish a complete validated remote game configuration.",
+        "x-kt-permission": "arrows.config.manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ConfigurationPublish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       }
     },
     "/billing-settings": {
       "get": {
-        "operationId": "getBillingSettings", "tags": ["Configuration"], "summary": "Read billing integration status and package name; secret values are redacted.",
-        "x-kt-permission": "arrows.config.read", "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "getBillingSettings",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read billing integration status and package name; secret values are redacted.",
+        "x-kt-permission": "arrows.config.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       },
       "patch": {
-        "operationId": "updateBillingSettings", "tags": ["Configuration"], "summary": "Update encrypted Google Play billing settings. Secret values are write-only.",
-        "x-kt-permission": "arrows.config.manage", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "./schemas/requests.json#/$defs/BillingSettings" } } } },
-        "responses": { "200": { "$ref": "#/components/responses/Json" }, "400": { "$ref": "#/components/responses/Error" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "updateBillingSettings",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Update encrypted Google Play billing settings. Secret values are write-only.",
+        "x-kt-permission": "arrows.config.manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/BillingSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true
       },
       "delete": {
-        "operationId": "removeBillingSettings", "tags": ["Configuration"], "summary": "Remove dashboard-managed billing credentials.",
-        "x-kt-permission": "arrows.config.manage", "responses": { "200": { "$ref": "#/components/responses/Json" }, "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }, "429": { "$ref": "#/components/responses/Error" } }
+        "operationId": "removeBillingSettings",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Remove dashboard-managed billing credentials.",
+        "x-kt-permission": "arrows.config.manage",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/diagnostics": {
+      "get": {
+        "operationId": "readHealthDiagnostics",
+        "tags": [
+          "Health"
+        ],
+        "summary": "Read protected runtime health and job diagnostics.",
+        "x-kt-permission": "arrows.health.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/purchases/fulfillment": {
+      "get": {
+        "operationId": "listPurchaseFulfillment",
+        "tags": [
+          "Purchases"
+        ],
+        "summary": "List purchase finalization jobs.",
+        "x-kt-permission": "arrows.purchases.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/purchases/refunds": {
+      "get": {
+        "operationId": "listVoidedPurchases",
+        "tags": [
+          "Purchases"
+        ],
+        "summary": "List Google Play voided purchase records.",
+        "x-kt-permission": "arrows.purchases.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/purchases/notifications": {
+      "get": {
+        "operationId": "listPlayNotifications",
+        "tags": [
+          "Purchases"
+        ],
+        "summary": "List processed Google Play notifications.",
+        "x-kt-permission": "arrows.purchases.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/purchases/fulfillment/{id}/retry": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "retryPurchaseFulfillment",
+        "tags": [
+          "Purchases"
+        ],
+        "summary": "Retry a failed purchase finalization job.",
+        "x-kt-permission": "arrows.purchases.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/gameplay/risk": {
+      "get": {
+        "operationId": "listGameplayRiskSignals",
+        "tags": [
+          "Gameplay"
+        ],
+        "summary": "List gameplay risk signals for review.",
+        "x-kt-permission": "arrows.gameplay.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/gameplay/risk/{id}/review": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "reviewGameplayRiskSignal",
+        "tags": [
+          "Gameplay"
+        ],
+        "summary": "Review a gameplay risk signal.",
+        "x-kt-permission": "arrows.gameplay.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/coin-packages": {
+      "get": {
+        "operationId": "listCoinPackages",
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Read the coin package catalog.",
+        "x-kt-permission": "arrows.coins.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/coin-packages/{productId}": {
+      "parameters": [
+        {
+          "name": "productId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateCoinPackage",
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Update an audited coin package value.",
+        "x-kt-permission": "arrows.coins.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/CoinPackageUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/configuration/draft": {
+      "get": {
+        "operationId": "getConfigurationDraft",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read the pending configuration draft.",
+        "x-kt-permission": "arrows.config.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveConfigurationDraft",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Save a validated configuration draft.",
+        "x-kt-permission": "arrows.config.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ConfigurationDraftSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/configuration/draft/publish": {
+      "post": {
+        "operationId": "publishConfigurationDraft",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Publish a configuration draft after checking its base version.",
+        "x-kt-permission": "arrows.config.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/configuration/rollback/{version}": {
+      "parameters": [
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "rollbackConfiguration",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Publish a previous validated configuration version.",
+        "x-kt-permission": "arrows.config.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/achievements": {
+      "get": {
+        "operationId": "listAchievements",
+        "tags": [
+          "Achievements"
+        ],
+        "summary": "Read achievement definitions.",
+        "x-kt-permission": "arrows.achievements.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAchievement",
+        "tags": [
+          "Achievements"
+        ],
+        "summary": "Create an audited achievement definition.",
+        "x-kt-permission": "arrows.achievements.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/AchievementDefinition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/achievements/{achievementId}": {
+      "parameters": [
+        {
+          "name": "achievementId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateAchievement",
+        "tags": [
+          "Achievements"
+        ],
+        "summary": "Update an audited achievement definition.",
+        "x-kt-permission": "arrows.achievements.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/AchievementUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/analytics/summary": {
+      "get": {
+        "operationId": "getAnalyticsSummary",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Read the consented analytics event summary.",
+        "x-kt-permission": "arrows.analytics.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/giveaways": {
+      "get": {
+        "operationId": "listGiveaways",
+        "tags": [
+          "Giveaways"
+        ],
+        "summary": "List giveaways with pagination.",
+        "x-kt-permission": "arrows.giveaways.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createGiveaway",
+        "tags": [
+          "Giveaways"
+        ],
+        "summary": "Create an audited giveaway.",
+        "x-kt-permission": "arrows.giveaways.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/GiveawayCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/giveaways/{giveawayId}": {
+      "parameters": [
+        {
+          "name": "giveawayId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateGiveaway",
+        "tags": [
+          "Giveaways"
+        ],
+        "summary": "Update giveaway rules or title.",
+        "x-kt-permission": "arrows.giveaways.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/GiveawayUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/giveaways/{giveawayId}/draw": {
+      "parameters": [
+        {
+          "name": "giveawayId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "drawGiveaway",
+        "tags": [
+          "Giveaways"
+        ],
+        "summary": "Select giveaway winners using the recorded server draw algorithm.",
+        "x-kt-permission": "arrows.giveaways.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas/requests.json#/$defs/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/giveaways/{giveawayId}/participants": {
+      "parameters": [
+        {
+          "name": "giveawayId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listGiveawayParticipants",
+        "tags": [
+          "Giveaways"
+        ],
+        "summary": "List giveaway participants with pagination.",
+        "x-kt-permission": "arrows.giveaways.read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Json"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "KtKeyId": { "type": "apiKey", "in": "header", "name": "X-Kt-Key-Id" },
-      "KtTimestamp": { "type": "apiKey", "in": "header", "name": "X-Kt-Timestamp" },
-      "KtNonce": { "type": "apiKey", "in": "header", "name": "X-Kt-Nonce" },
-      "KtAdmin": { "type": "apiKey", "in": "header", "name": "X-Kt-Admin" },
-      "KtPermission": { "type": "apiKey", "in": "header", "name": "X-Kt-Permission" },
-      "KtApp": { "type": "apiKey", "in": "header", "name": "X-Kt-App" },
+      "KtKeyId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Key-Id"
+      },
+      "KtTimestamp": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Timestamp"
+      },
+      "KtNonce": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Nonce"
+      },
+      "KtAdmin": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Admin"
+      },
+      "KtPermission": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Permission"
+      },
+      "KtApp": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-App"
+      },
       "KtSignature": {
-        "type": "apiKey", "in": "header", "name": "X-Kt-Signature",
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Kt-Signature",
         "description": "HMAC-SHA256 signature; see docs/integration/ADMIN_INTEGRATION.md. This is not a bearer token."
       }
     },
     "parameters": {
-      "PlayerId": { "name": "playerId", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 100 } },
-      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
-      "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 } }
+      "PlayerId": {
+        "name": "playerId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 25
+        }
+      }
     },
     "responses": {
-      "Json": { "description": "Successful JSON response.", "content": { "application/json": { "schema": { "type": "object" } } } },
-      "Error": { "description": "Request failed.", "content": { "application/json": { "schema": { "$ref": "./schemas/responses.json#/$defs/Error" } } } }
+      "Json": {
+        "description": "Successful JSON response.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Error": {
+        "description": "Request failed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "./schemas/responses.json#/$defs/Error"
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -5,139 +5,1041 @@
     "PlayerStatusChange": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["status", "reason"],
+      "required": [
+        "status",
+        "reason"
+      ],
       "properties": {
-        "status": { "enum": ["active", "suspended"] },
-        "reason": { "type": "string", "minLength": 8, "maxLength": 500 }
+        "status": {
+          "enum": [
+            "active",
+            "suspended"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "InventoryGrant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cosmeticId", "reason"],
+      "required": [
+        "cosmeticId",
+        "reason"
+      ],
       "properties": {
-        "cosmeticId": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}$" },
-        "reason": { "type": "string", "minLength": 8, "maxLength": 500 }
+        "cosmeticId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,80}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "InventoryReview": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["approve", "reason"],
+      "required": [
+        "approve",
+        "reason"
+      ],
       "properties": {
-        "approve": { "type": "boolean" },
-        "reason": { "type": "string", "minLength": 8, "maxLength": 500 }
+        "approve": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "MigrationReview": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["decision", "reason"],
+      "required": [
+        "decision",
+        "reason"
+      ],
       "properties": {
-        "decision": { "enum": ["approve", "reject"] },
-        "reason": { "type": "string", "minLength": 8, "maxLength": 500 }
+        "decision": {
+          "enum": [
+            "approve",
+            "reject"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "CoinAdjustment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["playerId", "amount", "reason", "idempotencyKey"],
+      "required": [
+        "playerId",
+        "amount",
+        "reason",
+        "idempotencyKey"
+      ],
       "properties": {
-        "playerId": { "type": "string", "minLength": 1 },
-        "amount": { "type": "integer", "not": { "const": 0 }, "minimum": -1000000, "maximum": 1000000 },
-        "reason": { "type": "string", "minLength": 8, "maxLength": 500 },
-        "idempotencyKey": { "type": "string", "minLength": 16, "maxLength": 100 }
+        "playerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "amount": {
+          "type": "integer",
+          "not": {
+            "const": 0
+          },
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 100
+        }
       }
     },
     "CosmeticCreate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cosmeticId", "name", "category", "coinPrice"],
+      "required": [
+        "cosmeticId",
+        "name",
+        "category",
+        "coinPrice",
+        "reason"
+      ],
       "properties": {
-        "cosmeticId": { "type": "string", "pattern": "^[a-z0-9_-]{2,80}$" },
-        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "category": { "enum": ["arrow_color", "board_style", "board_theme"] },
-        "assetRef": { "type": "string", "maxLength": 300 },
-        "rarity": { "enum": ["common", "rare", "epic", "legendary", "mythic", "exclusive"] },
-        "coinPrice": { "type": "integer", "minimum": 10000, "maximum": 100000000 },
-        "available": { "type": "boolean" },
-        "releaseAt": { "type": "string", "format": "date-time" },
-        "expiresAt": { "type": "string", "format": "date-time" },
-        "limitedEdition": { "type": "boolean" },
-        "displayOrder": { "type": "integer", "minimum": 0, "maximum": 100000 }
+        "cosmeticId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{2,80}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "category": {
+          "enum": [
+            "arrow_color",
+            "board_style",
+            "board_theme"
+          ]
+        },
+        "assetRef": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "rarity": {
+          "enum": [
+            "common",
+            "rare",
+            "epic",
+            "legendary",
+            "mythic",
+            "exclusive"
+          ]
+        },
+        "coinPrice": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 100000000
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "releaseAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "limitedEdition": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "CosmeticUpdate": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "category": { "enum": ["arrow_color", "board_style", "board_theme"] },
-        "assetRef": { "type": "string", "maxLength": 300 },
-        "rarity": { "enum": ["common", "rare", "epic", "legendary", "mythic", "exclusive"] },
-        "coinPrice": { "type": "integer", "minimum": 10000, "maximum": 100000000 },
-        "available": { "type": "boolean" },
-        "releaseAt": { "type": "string", "format": "date-time" },
-        "expiresAt": { "type": "string", "format": "date-time" },
-        "limitedEdition": { "type": "boolean" },
-        "displayOrder": { "type": "integer", "minimum": 0, "maximum": 100000 }
-      }
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "category": {
+          "enum": [
+            "arrow_color",
+            "board_style",
+            "board_theme"
+          ]
+        },
+        "assetRef": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "rarity": {
+          "enum": [
+            "common",
+            "rare",
+            "epic",
+            "legendary",
+            "mythic",
+            "exclusive"
+          ]
+        },
+        "coinPrice": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 100000000
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "releaseAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "limitedEdition": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "description"
+          ]
+        },
+        {
+          "required": [
+            "category"
+          ]
+        },
+        {
+          "required": [
+            "assetRef"
+          ]
+        },
+        {
+          "required": [
+            "rarity"
+          ]
+        },
+        {
+          "required": [
+            "coinPrice"
+          ]
+        },
+        {
+          "required": [
+            "available"
+          ]
+        },
+        {
+          "required": [
+            "releaseAt"
+          ]
+        },
+        {
+          "required": [
+            "expiresAt"
+          ]
+        },
+        {
+          "required": [
+            "limitedEdition"
+          ]
+        },
+        {
+          "required": [
+            "displayOrder"
+          ]
+        }
+      ]
     },
     "RedeemCodeCreate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["campaign", "rewardType", "rewardAmount", "maxRedemptions"],
+      "required": [
+        "campaign",
+        "rewardType",
+        "rewardAmount",
+        "maxRedemptions",
+        "reason"
+      ],
       "properties": {
-        "code": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]+$" },
-        "campaign": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 500 },
-        "rewardType": { "enum": ["coins", "cosmetic"] },
-        "rewardAmount": { "type": "integer", "minimum": 0, "maximum": 1000000, "default": 0 },
-        "cosmeticId": { "type": "string", "maxLength": 80, "default": "" },
-        "maxRedemptions": { "type": "integer", "minimum": 1, "maximum": 1000000 },
-        "minLevel": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 1 },
-        "startsAt": { "type": "string", "format": "date-time" },
-        "expiresAt": { "type": "string", "format": "date-time" },
-        "enabled": { "type": "boolean", "default": false }
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "rewardType": {
+          "enum": [
+            "coins",
+            "cosmetic"
+          ]
+        },
+        "rewardAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        },
+        "cosmeticId": {
+          "type": "string",
+          "maxLength": 80,
+          "default": ""
+        },
+        "maxRedemptions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "minLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 1
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
     },
     "RedeemCodeUpdate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled"],
-      "properties": { "enabled": { "type": "boolean" } }
+      "required": [
+        "enabled",
+        "reason"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      }
     },
     "GameConfiguration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maintenanceMode", "shopAvailable", "redeemCodesAvailable", "giveawayAvailable", "minimumSupportedVersion", "recommendedVersion", "updateMessage", "requiredUpdate", "interstitialCooldownSeconds", "rewardedAdCoins", "featureFlags"],
+      "required": [
+        "maintenanceMode",
+        "shopAvailable",
+        "redeemCodesAvailable",
+        "giveawayAvailable",
+        "minimumSupportedVersion",
+        "recommendedVersion",
+        "updateMessage",
+        "requiredUpdate",
+        "interstitialCooldownSeconds",
+        "rewardedAdCoins",
+        "featureFlags"
+      ],
       "properties": {
-        "maintenanceMode": { "type": "boolean" },
-        "shopAvailable": { "type": "boolean" },
-        "redeemCodesAvailable": { "type": "boolean" },
-        "giveawayAvailable": { "type": "boolean" },
-        "minimumSupportedVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-        "recommendedVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-        "updateMessage": { "type": "string", "maxLength": 500 },
-        "requiredUpdate": { "type": "boolean" },
-        "interstitialCooldownSeconds": { "type": "integer", "minimum": 0, "maximum": 86400 },
-        "rewardedAdCoins": { "type": "integer", "minimum": 0, "maximum": 10000 },
-        "featureFlags": { "type": "object", "maxProperties": 100, "additionalProperties": { "type": "boolean" } }
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "shopAvailable": {
+          "type": "boolean"
+        },
+        "redeemCodesAvailable": {
+          "type": "boolean"
+        },
+        "giveawayAvailable": {
+          "type": "boolean"
+        },
+        "minimumSupportedVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "recommendedVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "updateMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "requiredUpdate": {
+          "type": "boolean"
+        },
+        "interstitialCooldownSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "rewardedAdCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "featureFlags": {
+          "type": "object",
+          "maxProperties": 100,
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "rewardedAdUnitId": {
+          "type": "string",
+          "maxLength": 200,
+          "default": ""
+        },
+        "campaignLevelCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 15
+        },
+        "dailyChallengeCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 50
+        },
+        "challengeCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 40
+        }
       }
     },
     "BillingSettings": {
       "type": "object",
       "additionalProperties": false,
       "anyOf": [
-        { "required": ["packageName"] },
-        { "required": ["serviceAccountJson"] }
+        {
+          "required": [
+            "packageName"
+          ]
+        },
+        {
+          "required": [
+            "serviceAccountJson"
+          ]
+        }
       ],
       "properties": {
-        "packageName": { "type": "string", "pattern": "^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$", "maxLength": 255 },
-        "serviceAccountJson": { "type": "string", "minLength": 2, "maxLength": 16384 }
+        "packageName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$",
+          "maxLength": 255
+        },
+        "serviceAccountJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16384
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "ConfigurationPublish": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maintenanceMode",
+        "shopAvailable",
+        "redeemCodesAvailable",
+        "giveawayAvailable",
+        "minimumSupportedVersion",
+        "recommendedVersion",
+        "updateMessage",
+        "requiredUpdate",
+        "interstitialCooldownSeconds",
+        "rewardedAdCoins",
+        "featureFlags",
+        "reason"
+      ],
+      "properties": {
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "shopAvailable": {
+          "type": "boolean"
+        },
+        "redeemCodesAvailable": {
+          "type": "boolean"
+        },
+        "giveawayAvailable": {
+          "type": "boolean"
+        },
+        "minimumSupportedVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "recommendedVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "updateMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "requiredUpdate": {
+          "type": "boolean"
+        },
+        "interstitialCooldownSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "rewardedAdCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "featureFlags": {
+          "type": "object",
+          "maxProperties": 100,
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "rewardedAdUnitId": {
+          "type": "string",
+          "maxLength": 200,
+          "default": ""
+        },
+        "campaignLevelCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 15
+        },
+        "dailyChallengeCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 50
+        },
+        "challengeCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 40
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
       }
+    },
+    "ConfigurationDraftSave": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configuration",
+        "reason"
+      ],
+      "properties": {
+        "configuration": {
+          "$ref": "#/$defs/GameConfiguration"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      }
+    },
+    "ReasonRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      }
+    },
+    "CoinPackageUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "coins": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "bonusCoins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "coins"
+          ]
+        },
+        {
+          "required": [
+            "bonusCoins"
+          ]
+        },
+        {
+          "required": [
+            "description"
+          ]
+        },
+        {
+          "required": [
+            "enabled"
+          ]
+        },
+        {
+          "required": [
+            "displayOrder"
+          ]
+        }
+      ]
+    },
+    "AchievementDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "achievementId",
+        "name",
+        "description",
+        "rule",
+        "reason"
+      ],
+      "properties": {
+        "achievementId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,80}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "threshold"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "campaign_levels",
+                "daily_completions",
+                "challenge_completions"
+              ]
+            },
+            "threshold": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "rewardCoins": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        },
+        "active": {
+          "type": "boolean",
+          "default": true
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      }
+    },
+    "AchievementUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "threshold"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "campaign_levels",
+                "daily_completions",
+                "challenge_completions"
+              ]
+            },
+            "threshold": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "rewardCoins": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "description"
+          ]
+        },
+        {
+          "required": [
+            "rule"
+          ]
+        },
+        {
+          "required": [
+            "active"
+          ]
+        }
+      ]
+    },
+    "GiveawayCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "giveawayId",
+        "title",
+        "rewardType",
+        "rewardAmount",
+        "cosmeticId",
+        "startsAt",
+        "endsAt",
+        "maxWinners",
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "giveawayId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,80}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rewardType": {
+          "enum": [
+            "coins",
+            "cosmetic"
+          ]
+        },
+        "rewardAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "cosmeticId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "maxWinners": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxEntries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 10000
+        },
+        "minimumVerifiedLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2001,
+          "default": 1
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "scheduled",
+            "active",
+            "closed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      }
+    },
+    "GiveawayUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rewardAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "cosmeticId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "maxWinners": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxEntries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "minimumVerifiedLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2001
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "scheduled",
+            "active",
+            "cancelled"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "title"
+          ]
+        },
+        {
+          "required": [
+            "rewardAmount"
+          ]
+        },
+        {
+          "required": [
+            "cosmeticId"
+          ]
+        },
+        {
+          "required": [
+            "startsAt"
+          ]
+        },
+        {
+          "required": [
+            "endsAt"
+          ]
+        },
+        {
+          "required": [
+            "maxWinners"
+          ]
+        },
+        {
+          "required": [
+            "maxEntries"
+          ]
+        },
+        {
+          "required": [
+            "minimumVerifiedLevel"
+          ]
+        },
+        {
+          "required": [
+            "status"
+          ]
+        }
+      ]
     }
   }
 }

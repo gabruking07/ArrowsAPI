@@ -1,6 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 
-const PurchaseSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, index: true }, productId: { type: String, required: true }, tokenHash: { type: String, required: true, unique: true, select: false }, verifiedAt: Date, state: { type: String, enum: ['verified', 'consume_pending', 'acknowledge_pending', 'refunded', 'revoked'], default: 'verified' }, coinsGranted: { type: Number, default: 0 }, coinsReversed: { type: Number, default: 0 }, coinRecoveryShortfall: { type: Number, default: 0 }, entitlement: { type: String, default: '' }, orderId: { type: String, default: '' }, currency: { type: String, default: '' }, priceMicros: { type: Number, default: null } }, { timestamps: true, strict: 'throw', collection: 'purchases' });
+const PurchaseSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, index: true }, productId: { type: String, required: true }, tokenHash: { type: String, required: true, unique: true, select: false }, verifiedAt: Date, state: { type: String, enum: ['verified', 'consume_pending', 'acknowledge_pending', 'refunded', 'revoked'], default: 'verified' }, coinsGranted: { type: Number, default: 0 }, packageVersion: { type: Number, default: 0 }, packageBaseCoins: { type: Number, default: 0 }, packageBonusCoins: { type: Number, default: 0 }, coinsReversed: { type: Number, default: 0 }, coinRecoveryShortfall: { type: Number, default: 0 }, entitlement: { type: String, default: '' }, orderId: { type: String, default: '' }, currency: { type: String, default: '' }, priceMicros: { type: Number, default: null } }, { timestamps: true, strict: 'throw', collection: 'purchases' });
 PurchaseSchema.index({ playerId: 1, createdAt: -1 });
 export const Purchase = mongoose.model('Purchase', PurchaseSchema);
 
@@ -21,6 +21,8 @@ const GameplayCompletionSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true },
   eventId: { type: String, required: true },
   puzzleKey: { type: String, required: true },
+  generatorVersion: { type: String, default: 'legacy-unversioned' },
+  puzzleSeed: { type: String, default: '' },
   mode: { type: String, enum: ['campaign', 'daily', 'challenge', 'custom'], required: true },
   payloadHash: { type: String, required: true },
   status: { type: String, enum: ['verified', 'rejected'], required: true },
@@ -32,6 +34,15 @@ GameplayCompletionSchema.index({ playerId: 1, eventId: 1 }, { unique: true });
 GameplayCompletionSchema.index({ playerId: 1, puzzleKey: 1 }, { unique: true, partialFilterExpression: { status: 'verified' } });
 GameplayCompletionSchema.index({ createdAt: -1 });
 export const GameplayCompletion = mongoose.model('GameplayCompletion', GameplayCompletionSchema);
+
+const VerifiedProgressSchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true },
+  campaignUnlockedLevel: { type: Number, min: 1, max: 2_001, default: 1 },
+  verifiedCampaignClears: { type: Number, min: 0, default: 0 },
+  updatedAt: { type: Date, default: Date.now },
+}, { versionKey: false, strict: 'throw', collection: 'verified_player_progress' });
+VerifiedProgressSchema.index({ campaignUnlockedLevel: 1 });
+export const VerifiedProgress = mongoose.model('VerifiedProgress', VerifiedProgressSchema);
 
 const GameplayRiskSignalSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true },
@@ -62,6 +73,7 @@ const AdRewardSessionSchema = new Schema({
 }, { versionKey: false, strict: 'throw', collection: 'ad_reward_sessions', timestamps: true });
 AdRewardSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 86_400 });
 AdRewardSessionSchema.index({ playerId: 1, createdAt: -1 });
+AdRewardSessionSchema.index({ transactionId: 1 }, { unique: true, partialFilterExpression: { transactionId: { $type: 'string' } } });
 export const AdRewardSession = mongoose.model('AdRewardSession', AdRewardSessionSchema);
 
 const PlayBillingJobSchema = new Schema({
@@ -75,6 +87,7 @@ const PlayBillingJobSchema = new Schema({
   attempts: { type: Number, default: 0 },
   nextAttemptAt: { type: Date, default: Date.now, index: true },
   lockedAt: Date,
+  lockOwner: { type: String, default: '' },
   completedAt: Date,
   lastErrorCode: { type: String, default: '' },
 }, { timestamps: true, strict: 'throw', collection: 'play_billing_jobs' });

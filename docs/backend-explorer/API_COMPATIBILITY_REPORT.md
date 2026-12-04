@@ -2,7 +2,7 @@
 
 **Current status:** PARTIALLY IMPLEMENTED.
 
-Static route manifest and drift test cover method/path registration. Handlers are in feature routers; OpenAPI has few request schemas and generic responses.
+The API manifest contains 93 registered method/path operations. Feature routers validate requests and coordinate model or transaction work. OpenAPI currently defines 12 detailed request bodies and a generic response envelope for most operations.
 
 ## Source path
 

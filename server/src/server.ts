@@ -7,6 +7,7 @@ import { startBillingJobWorker } from './modules/billing/jobs.js';
 import { startVoidedPurchaseReconciliation } from './modules/billing/play-refunds.js';
 import { seedCoinPackages } from './modules/billing/catalog.js';
 import { seedAchievementDefinitions } from './modules/achievement-routes.js';
+import { startGiveawayLifecycleWorker } from './modules/giveaway-service.js';
 
 await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 });
 await seedCosmetics();
@@ -16,9 +17,10 @@ await seedAchievementDefinitions();
 const server = app.listen(env.PORT, '0.0.0.0', () => console.info(`Arrows API listening on ${env.PORT}`));
 const stopBillingJobs = startBillingJobWorker();
 const stopVoidedReconciliation = startVoidedPurchaseReconciliation();
+const stopGiveawayLifecycle = startGiveawayLifecycleWorker();
 async function shutdown(signal: string) {
   console.info(`${signal} received; closing Arrows API`);
-  await Promise.all([stopBillingJobs(), stopVoidedReconciliation()]);
+  await Promise.all([stopBillingJobs(), stopVoidedReconciliation(), stopGiveawayLifecycle()]);
   server.close(async () => { await mongoose.disconnect(); process.exit(0); });
   setTimeout(() => process.exit(1), 10_000).unref();
 }

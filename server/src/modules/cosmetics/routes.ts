@@ -17,18 +17,20 @@ adminCosmeticRouter.get('/cosmetics', async (req, res) => {
   res.json({ data: { items, page, limit, total } });
 });
 adminCosmeticRouter.post('/cosmetics', async (req, res) => {
-  const parsed = cosmeticSchema.safeParse(req.body);
+  const parsed = cosmeticSchema.extend({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.issues.map((i) => i.message).join(' ') } });
-  const item = await Cosmetic.create({ ...parsed.data, releaseAt: parsed.data.releaseAt ? new Date(parsed.data.releaseAt) : undefined, expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : undefined });
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'cosmetic.create', target: item.cosmeticId, after: { name: item.name, available: item.available }, requestId: req.get('x-request-id') || '' });
+  const { reason, ...data } = parsed.data;
+  const item = await Cosmetic.create({ ...data, releaseAt: data.releaseAt ? new Date(data.releaseAt) : undefined, expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined });
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'cosmetic.create', target: item.cosmeticId, reason, after: { name: item.name, description: item.description, category: item.category, coinPrice: item.coinPrice, rarity: item.rarity, available: item.available, releaseAt: item.releaseAt, expiresAt: item.expiresAt, limitedEdition: item.limitedEdition, displayOrder: item.displayOrder }, requestId: req.get('x-request-id') || '' });
   res.status(201).json({ data: { item } });
 });
 adminCosmeticRouter.patch('/cosmetics/:id', async (req, res) => {
-  const parsed = cosmeticSchema.partial().omit({ cosmeticId: true }).safeParse(req.body);
+  const parsed = cosmeticSchema.partial().omit({ cosmeticId: true }).extend({ reason: z.string().trim().min(8).max(500) }).strict().refine((value) => Object.keys(value).some((key) => key !== 'reason')).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.issues.map((i) => i.message).join(' ') } });
   const before = await Cosmetic.findOne({ cosmeticId: req.params.id });
   if (!before) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Cosmetic was not found.' } });
-  const item = await Cosmetic.findOneAndUpdate({ cosmeticId: req.params.id }, { $set: { ...parsed.data, ...(parsed.data.releaseAt ? { releaseAt: new Date(parsed.data.releaseAt) } : {}), ...(parsed.data.expiresAt ? { expiresAt: new Date(parsed.data.expiresAt) } : {}) } }, { new: true, runValidators: true });
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'cosmetic.update', target: req.params.id, before: { name: before.name, available: before.available, coinPrice: before.coinPrice }, after: { name: item?.name, available: item?.available, coinPrice: item?.coinPrice }, requestId: req.get('x-request-id') || '' });
+  const { reason, ...changes } = parsed.data;
+  const item = await Cosmetic.findOneAndUpdate({ cosmeticId: req.params.id }, { $set: { ...changes, ...(changes.releaseAt ? { releaseAt: new Date(changes.releaseAt) } : {}), ...(changes.expiresAt ? { expiresAt: new Date(changes.expiresAt) } : {}) } }, { new: true, runValidators: true });
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'cosmetic.update', target: req.params.id, reason, before: { name: before.name, description: before.description, category: before.category, coinPrice: before.coinPrice, rarity: before.rarity, available: before.available, releaseAt: before.releaseAt, expiresAt: before.expiresAt, limitedEdition: before.limitedEdition, displayOrder: before.displayOrder }, after: { name: item?.name, description: item?.description, category: item?.category, coinPrice: item?.coinPrice, rarity: item?.rarity, available: item?.available, releaseAt: item?.releaseAt, expiresAt: item?.expiresAt, limitedEdition: item?.limitedEdition, displayOrder: item?.displayOrder }, requestId: req.get('x-request-id') || '' });
   res.json({ data: { item } });
 });

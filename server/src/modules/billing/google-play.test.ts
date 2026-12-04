@@ -11,6 +11,7 @@ test('Play purchase responses must match the product, purchased state, and suppo
   assert.equal(receipt.orderId, 'test-order');
   assert.throws(() => validateProductPurchaseResponse('coins_1000', { productId: 'remove_ads', purchaseState: 0, quantity: 1 }), { code: 'PRODUCT_MISMATCH' });
   assert.throws(() => validateProductPurchaseResponse('coins_1000', { productId: 'coins_1000', purchaseState: 1, quantity: 1 }), { code: 'PURCHASE_NOT_COMPLETE' });
+  assert.throws(() => validateProductPurchaseResponse('coins_1000', { productId: 'coins_1000', purchaseState: 2, quantity: 1 }), { code: 'PURCHASE_PENDING', status: 409 });
   assert.throws(() => validateProductPurchaseResponse('coins_1000', { productId: 'coins_1000', purchaseState: 0, quantity: 2 }), { code: 'PURCHASE_QUANTITY_UNSUPPORTED' });
 });
 

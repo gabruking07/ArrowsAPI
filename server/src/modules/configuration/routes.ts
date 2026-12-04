@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { ConfigVersion, GameConfig } from '../../database/models/Content.js';
+import { ConfigVersion, ConfigurationDraft, GameConfig } from '../../database/models/Content.js';
 import { ArrowsAudit } from '../../database/models/Operations.js';
 
 const defaults = { maintenanceMode: false, shopAvailable: true, redeemCodesAvailable: true, giveawayAvailable: false, minimumSupportedVersion: '1.0.0', recommendedVersion: '1.0.0', updateMessage: '', requiredUpdate: false, interstitialCooldownSeconds: 180, rewardedAdCoins: 0, rewardedAdUnitId: '', campaignLevelCoins: 15, dailyChallengeCoins: 50, challengeCoins: 40, featureFlags: {} as Record<string, boolean> };
@@ -49,9 +49,38 @@ adminConfigRouter.get('/configuration', async (_req, res) => {
   res.json({ data: { configuration: doc?.values ?? defaults, version: doc?.version ?? 0, publishedAt: doc?.publishedAt ?? null, availability: doc ? 'configured' : 'safe_defaults', history } });
 });
 adminConfigRouter.patch('/configuration', async (req, res) => {
-  const parsed = configurationSchema.safeParse(req.body);
+  const parsed = configurationSchema.extend({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.issues.map((i) => i.message).join(' ') } });
-  const result = await publishConfiguration(parsed.data, req.serviceAdmin!.id, 'configuration.publish', req.get('x-request-id') || '');
+  const { reason, ...configuration } = parsed.data;
+  const result = await publishConfiguration(configuration, req.serviceAdmin!.id, 'configuration.publish', req.get('x-request-id') || '', reason);
+  res.json({ data: result });
+});
+
+adminConfigRouter.get('/configuration/draft', async (_req, res) => {
+  const [draft, active] = await Promise.all([ConfigurationDraft.findOne({ key: 'active' }).lean(), GameConfig.findOne({ key: 'active' }).select('version').lean()]);
+  res.json({ data: { draft: draft ? { values: draft.values, baseVersion: draft.baseVersion, updatedBy: draft.updatedBy, updatedAt: draft.updatedAt, reason: draft.reason } : null, currentVersion: active?.version ?? 0 } });
+});
+
+adminConfigRouter.put('/configuration/draft', async (req, res) => {
+  const parsed = z.object({ configuration: configurationSchema, reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A valid configuration draft and an eight character reason are required.' } });
+  const current = await GameConfig.findOne({ key: 'active' }).select('version').lean();
+  const draft = await ConfigurationDraft.findOneAndUpdate({ key: 'active' }, { $set: { values: parsed.data.configuration, baseVersion: current?.version ?? 0, updatedBy: req.serviceAdmin!.id, reason: parsed.data.reason } }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }).lean();
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'configuration.draft.save', target: 'active', reason: parsed.data.reason, after: { baseVersion: draft?.baseVersion }, requestId: req.get('x-request-id') || '' });
+  res.json({ data: { draft: draft ? { values: draft.values, baseVersion: draft.baseVersion, updatedBy: draft.updatedBy, updatedAt: draft.updatedAt } : null } });
+});
+
+adminConfigRouter.post('/configuration/draft/publish', async (req, res) => {
+  const parsed = z.object({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'An eight character publication reason is required.' } });
+  const draft = await ConfigurationDraft.findOne({ key: 'active' }).lean();
+  if (!draft) return res.status(404).json({ error: { code: 'CONFIG_DRAFT_NOT_FOUND', message: 'There is no configuration draft to publish.' } });
+  const values = configurationSchema.safeParse(draft.values);
+  if (!values.success) return res.status(409).json({ error: { code: 'CONFIG_DRAFT_INVALID', message: 'The configuration draft is no longer valid.' } });
+  const active = await GameConfig.findOne({ key: 'active' }).select('version').lean();
+  if ((active?.version ?? 0) !== draft.baseVersion) return res.status(409).json({ error: { code: 'CONFIG_DRAFT_STALE', message: 'Configuration changed after this draft was saved. Save the draft again before publishing.' } });
+  const result = await publishConfiguration(values.data, req.serviceAdmin!.id, 'configuration.draft.publish', req.get('x-request-id') || '', parsed.data.reason, undefined, draft.baseVersion);
+  await ConfigurationDraft.deleteOne({ _id: draft._id });
   res.json({ data: result });
 });
 
@@ -67,17 +96,19 @@ adminConfigRouter.post('/configuration/rollback/:version', async (req, res) => {
   res.json({ data: result });
 });
 
-async function publishConfiguration(values: z.infer<typeof configurationSchema>, adminId: string, action: string, requestId: string, reason = '', restoredFromVersion?: number) {
+async function publishConfiguration(values: z.infer<typeof configurationSchema>, adminId: string, action: string, requestId: string, reason = '', restoredFromVersion?: number, expectedVersion?: number) {
   const session = await mongoose.startSession();
   let result: { configuration: unknown; version: number; publishedAt: Date } | undefined;
   try {
     await session.withTransaction(async () => {
       const current = await GameConfig.findOne({ key: 'active' }).session(session).lean();
+      if (expectedVersion !== undefined && (current?.version ?? 0) !== expectedVersion) throw Object.assign(new Error('Configuration changed after this draft was saved.'), { status: 409, code: 'CONFIG_DRAFT_STALE' });
       const version = (current?.version ?? 0) + 1;
       const publishedAt = new Date();
       await ConfigVersion.create([{ version, values, adminId }], { session });
       const doc = await GameConfig.findOneAndUpdate({ key: 'active' }, { $set: { values, version, publishedAt, updatedBy: adminId }, $setOnInsert: { key: 'active' } }, { upsert: true, new: true, runValidators: true, session });
       await ArrowsAudit.create([{ adminId, action, target: `version:${version}`, reason, after: { version, ...(restoredFromVersion ? { restoredFromVersion } : {}) }, requestId }], { session });
+      await ConfigurationDraft.deleteOne({ key: 'active' }, { session });
       result = { configuration: publicProjection(doc.values), version: doc.version, publishedAt: doc.publishedAt ?? publishedAt };
     });
   } finally { await session.endSession(); }

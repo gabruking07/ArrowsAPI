@@ -4,10 +4,10 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { DailyReward, Inventory, PlayerAchievement, RewardClaim, Wallet } from '../../database/models/Economy.js';
-import { AnalyticsEvent, Cosmetic, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
-import { Entitlement, GameplayCompletion, GameplayRiskSignal } from '../../database/models/Operations.js';
-import { EmailOtpChallenge, LegacyPlayerIdentity, Player, PlayerEmailIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
-import { hashPlayerCredential, requirePlayer } from '../../middleware/player.js';
+import { AnalyticsConsent, AnalyticsEvent, Cosmetic, Giveaway, GiveawayParticipant, MigrationRecord, SynchronizationEvent } from '../../database/models/Content.js';
+import { AdRewardSession, Entitlement, GameplayCompletion, GameplayRiskSignal, VerifiedProgress } from '../../database/models/Operations.js';
+import { EmailOtpChallenge, EmailOtpCooldown, LegacyPlayerIdentity, Player, PlayerEmailIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
+import { hashPlayerCredential, isTrustedBrowserOrigin, requirePlayer } from '../../middleware/player.js';
 import { applyWalletDelta } from '../economy/wallet-ledger.js';
 import { mergeProgressSnapshot } from './progress.js';
 
@@ -34,8 +34,13 @@ function emailOtpErrorResponse(res: Response, error: unknown) {
 async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
   if (!emailOtpConfigured()) throw Object.assign(new Error('Email codes are not configured. Set RESEND_API_KEY and EMAIL_OTP_FROM on the server.'), { status: 503, code: 'EMAIL_OTP_UNCONFIGURED' });
   const now = new Date();
-  const recentlySent = await EmailOtpChallenge.exists({ email, createdAt: { $gt: new Date(now.getTime() - emailOtpCooldownMs) }, consumedAt: null });
-  if (recentlySent) throw Object.assign(new Error('Wait a minute before requesting another code.'), { status: 429, code: 'EMAIL_OTP_COOLDOWN' });
+  const cooldownKey = hashPlayerCredential(`email-otp:${action}:${email}`);
+  try {
+    await EmailOtpCooldown.findOneAndUpdate({ key: cooldownKey, expiresAt: { $lte: now } }, { $set: { key: cooldownKey, expiresAt: new Date(now.getTime() + emailOtpCooldownMs) } }, { upsert: true, new: true });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) throw Object.assign(new Error('Wait a minute before requesting another code.'), { status: 429, code: 'EMAIL_OTP_COOLDOWN' });
+    throw error;
+  }
 
   const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
   const challenge = await EmailOtpChallenge.create({ email, codeHash: emailOtpHash(email, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
@@ -69,7 +74,7 @@ async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 
   const expected = Buffer.from(challenge.codeHash, 'hex');
   const actual = Buffer.from(emailOtpHash(email, code), 'hex');
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    await EmailOtpChallenge.updateOne({ _id: challenge._id, consumedAt: null, attempts: challenge.attempts }, { $inc: { attempts: 1 } });
+    await EmailOtpChallenge.updateOne({ _id: challenge._id, consumedAt: null, attempts: { $lt: emailOtpMaxAttempts } }, { $inc: { attempts: 1 } });
     throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'EMAIL_OTP_INVALID' });
   }
   const consumed = await EmailOtpChallenge.findOneAndUpdate(
@@ -115,6 +120,7 @@ const progressSchema = z.object({
 }).strict();
 const credentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43,64}$/);
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
+const browserCookieOptions = { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: env.NODE_ENV === 'production' ? 'none' as const : 'lax' as const, path: '/api/v1' };
 
 playerRouter.get('/auth/status', (_req, res) => {
   const emailConfigured = emailOtpConfigured();
@@ -182,18 +188,26 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
   res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email, cloud } });
 });
 
+playerRouter.post('/auth/browser-session', requirePlayer, async (req, res) => {
+  if (req.get('x-arrows-client') !== 'web' || !isTrustedBrowserOrigin(req.get('origin')) || !req.player!.currentSessionId) {
+    return res.status(403).json({ error: { code: 'BROWSER_SESSION_NOT_ALLOWED', message: 'A trusted browser sign-in is required.' } });
+  }
+  const credential = randomBytes(32).toString('base64url');
+  const now = new Date();
+  const session = await PlayerSession.findOneAndUpdate(
+    { _id: req.player!.currentSessionId, playerId: req.player!.id, revokedAt: null, expiresAt: { $gt: now } },
+    { $set: { credentialHash: hashPlayerCredential(credential), lastActiveAt: now, platform: 'web' } },
+    { new: true },
+  ).select('expiresAt').lean();
+  if (!session) return res.status(401).json({ error: { code: 'PLAYER_SESSION_EXPIRED', message: 'Sign in again to continue.' } });
+  res.cookie('arrows_session', credential, { ...browserCookieOptions, maxAge: Math.max(0, session.expiresAt.getTime() - now.getTime()) });
+  res.json({ data: { browserSession: true } });
+});
+
 playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) => {
   const parsed = emailOtpRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
   const email = normalizeEmail(parsed.data.email);
-  const existingEmail = await PlayerEmailIdentity.findOne({ email }).lean();
-  if (existingEmail && String(existingEmail.playerId) !== req.player!.id) {
-    return res.status(409).json({ error: { code: 'EMAIL_ALREADY_LINKED', message: 'That email is linked to another player account.' } });
-  }
-  const existingPlayerEmail = await PlayerEmailIdentity.findOne({ playerId: req.player!.id }).lean();
-  if (existingPlayerEmail && existingPlayerEmail.email !== email) {
-    return res.status(409).json({ error: { code: 'PLAYER_EMAIL_ALREADY_LINKED', message: 'This player already has a different email linked.' } });
-  }
   try { await sendEmailOtp(email, 'link', new mongoose.Types.ObjectId(req.player!.id)); }
   catch (error) { return emailOtpErrorResponse(res, error); }
   res.json({ data: { sent: true, expiresInSeconds: 600 } });
@@ -220,10 +234,11 @@ playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => 
 });
 
 async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
-  const [player, wallet, savedProgress, inventory, entitlements] = await Promise.all([
+  const [player, wallet, savedProgress, inventory, entitlements, verifiedProgress] = await Promise.all([
     Player.findById(playerId).select('displayName').lean(),
     Wallet.findOne({ playerId }).lean(), PlayerProgress.findOne({ playerId }).lean(),
     Inventory.find({ playerId }).lean(), Entitlement.find({ playerId, active: true }).select('entitlement').lean(),
+    VerifiedProgress.findOne({ playerId }).select('campaignUnlockedLevel verifiedCampaignClears').lean(),
   ]);
   const progress = savedProgress ? {
     unlockedLevel: savedProgress.unlockedLevel,
@@ -248,7 +263,8 @@ async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
     progress,
     inventory: inventory.map(({ cosmeticId, status }) => ({ cosmeticId, status })),
     entitlements: entitlements.map(({ entitlement }) => ({ entitlement })),
-    wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, authority: 'server' as const },
+    wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, revision: wallet?.revision ?? 0, authority: 'server' as const },
+    verifiedProgress: { campaignUnlockedLevel: verifiedProgress?.campaignUnlockedLevel ?? 1, verifiedCampaignClears: verifiedProgress?.verifiedCampaignClears ?? 0, authority: 'server' as const },
   };
 }
 
@@ -287,12 +303,12 @@ playerRouter.delete('/sessions/:sessionId', requirePlayer, async (req, res) => {
 
 playerRouter.post('/logout', requirePlayer, async (req, res) => {
   const credential = req.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43,64})$/)?.[1];
-  if (!credential) return res.status(401).json({ error: { code: 'PLAYER_AUTH_REQUIRED', message: 'Player session is required.' } });
-  const credentialHash = hashPlayerCredential(credential);
-  await Promise.all([
-    PlayerSession.updateOne({ playerId: req.player!.id, credentialHash, revokedAt: null }, { $set: { revokedAt: new Date() } }),
-    Player.updateOne({ _id: req.player!.id, credentialHash }, { $unset: { credentialHash: 1, credentialExpiresAt: 1 } }),
-  ]);
+  if (req.player!.currentSessionId) await PlayerSession.updateOne({ _id: req.player!.currentSessionId, playerId: req.player!.id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  else if (credential) {
+    const credentialHash = hashPlayerCredential(credential);
+    await Player.updateOne({ _id: req.player!.id, credentialHash }, { $unset: { credentialHash: 1, credentialExpiresAt: 1 } });
+  } else return res.status(401).json({ error: { code: 'PLAYER_AUTH_REQUIRED', message: 'Player session is required.' } });
+  res.clearCookie('arrows_session', browserCookieOptions);
   res.json({ data: { loggedOut: true, onlineRevoked: true } });
 });
 
@@ -302,18 +318,20 @@ playerRouter.post('/logout-all', requirePlayer, async (req, res) => {
     PlayerSession.updateMany({ playerId: req.player!.id, revokedAt: null }, { $set: { revokedAt: now } }),
     Player.updateOne({ _id: req.player!.id }, { $unset: { credentialHash: 1, credentialExpiresAt: 1 } }),
   ]);
+  res.clearCookie('arrows_session', browserCookieOptions);
   res.json({ data: { loggedOut: true, revokedSessions: sessions.modifiedCount } });
 });
 
 playerRouter.get('/me', requirePlayer, async (req, res) => {
   const player = await Player.findById(req.player!.id).select('-credentialHash').lean();
   if (!player) return res.status(404).json({ error: { code: 'PLAYER_NOT_FOUND', message: 'Player was not found.' } });
-  const [wallet, progress, inventory, entitlements, migration] = await Promise.all([
+  const [wallet, progress, inventory, entitlements, migration, verifiedProgress] = await Promise.all([
     Wallet.findOne({ playerId: req.player!.id }).lean(), PlayerProgress.findOne({ playerId: req.player!.id }).lean(),
     Inventory.find({ playerId: req.player!.id }).lean(), Entitlement.find({ playerId: req.player!.id, active: true }).select('entitlement grantedAt').lean(),
     MigrationRecord.findOne({ playerId: req.player!.id }).select('-payloadHash').lean(),
+    VerifiedProgress.findOne({ playerId: req.player!.id }).select('campaignUnlockedLevel verifiedCampaignClears').lean(),
   ]);
-  res.json({ data: { player, wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, authority: 'server' }, progress, inventory, entitlements, migration } });
+  res.json({ data: { player, wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, revision: wallet?.revision ?? 0, authority: 'server' }, progress, verifiedProgress: { campaignUnlockedLevel: verifiedProgress?.campaignUnlockedLevel ?? 1, verifiedCampaignClears: verifiedProgress?.verifiedCampaignClears ?? 0, authority: 'server' }, inventory, entitlements, migration } });
 });
 
 playerRouter.post('/me/report', requirePlayer, async (req, res) => {
@@ -408,11 +426,12 @@ playerRouter.post('/sync', requirePlayer, async (req, res) => {
     if ((error as { code?: number }).code !== 11000) throw error;
     duplicate = true;
   } finally { await session.endSession(); }
-  const [wallet, progress, inventory, entitlements] = await Promise.all([
+  const [wallet, progress, inventory, entitlements, verifiedProgress] = await Promise.all([
     Wallet.findOne({ playerId: req.player!.id }).lean(), PlayerProgress.findOne({ playerId: req.player!.id }).lean(),
     Inventory.find({ playerId: req.player!.id }).lean(), Entitlement.find({ playerId: req.player!.id, active: true }).select('entitlement').lean(),
+    VerifiedProgress.findOne({ playerId: req.player!.id }).select('campaignUnlockedLevel verifiedCampaignClears').lean(),
   ]);
-  res.json({ data: { synchronized: true, duplicate, progress, wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, authority: 'server' }, inventory, entitlements, conflictPolicy: 'monotonic_progress; latest_preferences; server_wallet_is_authoritative' } });
+  res.json({ data: { synchronized: true, duplicate, progress, wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, revision: wallet?.revision ?? 0, authority: 'server' }, verifiedProgress: { campaignUnlockedLevel: verifiedProgress?.campaignUnlockedLevel ?? 1, verifiedCampaignClears: verifiedProgress?.verifiedCampaignClears ?? 0, authority: 'server' }, inventory, entitlements, conflictPolicy: 'monotonic_progress; latest_preferences; server_wallet_is_authoritative' } });
 });
 
 playerRouter.get('/daily-reward/history', requirePlayer, async (req, res) => {
@@ -432,7 +451,7 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
   if (already) {
     const wallet = await Wallet.findOne({ playerId: req.player!.id }).lean();
     const streakCount = Number(already.referenceId) || 1;
-    return res.json({ data: { claimed: true, duplicate: true, amount: already.amount, streakDay: ((streakCount - 1) % 7) + 1, streakCount, dayKey: today, balance: wallet?.balance ?? 0 } });
+    return res.json({ data: { claimed: true, duplicate: true, amount: already.amount, streakDay: ((streakCount - 1) % 7) + 1, streakCount, dayKey: today, balance: wallet?.balance ?? 0, revision: wallet?.revision ?? 0 } });
   }
   const [previous, rewards] = await Promise.all([
     RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login' }).sort({ rewardKey: -1 }).lean(),
@@ -448,6 +467,7 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
   let amount = reward.coins;
   let claimedStreakCount = streakCount;
   let balance = 0;
+  let revision = 0;
   try {
     await session.withTransaction(async () => {
       const existingClaim = await RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).session(session).lean();
@@ -455,13 +475,15 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
         duplicate = true;
         amount = existingClaim.amount;
         claimedStreakCount = Number(existingClaim.referenceId) || 1;
-        balance = (await Wallet.findOne({ playerId: req.player!.id }).session(session).lean())?.balance ?? 0;
+        const wallet = await Wallet.findOne({ playerId: req.player!.id }).session(session).select('balance revision').lean();
+        balance = wallet?.balance ?? 0; revision = wallet?.revision ?? 0;
         return;
       }
       const walletChange = await applyWalletDelta({ playerId: req.player!.id, amount: reward.coins, type: 'reward', source: 'daily_login', referenceId: today, idempotencyKey: `daily:${req.player!.id}:${today}`, session });
       await RewardClaim.create([{ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today, amount: reward.coins, referenceId: String(streakCount), claimedAt: now }], { session });
       await PlayerProgress.updateOne({ playerId: req.player!.id }, { $setOnInsert: { playerId: req.player!.id }, $set: { loginStreakCount: streakCount, lastLoginClaimDate: today, syncedAt: now } }, { upsert: true, session });
       balance = walletChange.balance;
+      revision = walletChange.revision;
     });
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
@@ -473,9 +495,9 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
     if (!claim) return res.status(503).json({ error: { code: 'REWARD_CLAIM_FAILED', message: 'Daily reward could not be saved.' } });
     amount = claim.amount;
     claimedStreakCount = Number(claim.referenceId) || streakCount;
-    balance = wallet?.balance ?? 0;
+    balance = wallet?.balance ?? 0; revision = wallet?.revision ?? 0;
   } finally { await session.endSession(); }
-  res.json({ data: { claimed: true, duplicate, amount, streakDay: ((claimedStreakCount - 1) % 7) + 1, streakCount: claimedStreakCount, dayKey: today, balance } });
+  res.json({ data: { claimed: true, duplicate, amount, streakDay: ((claimedStreakCount - 1) % 7) + 1, streakCount: claimedStreakCount, dayKey: today, balance, revision } });
 });
 
 playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
@@ -485,11 +507,17 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      const [emailRows, legacyRows] = await Promise.all([
+        PlayerEmailIdentity.find({ playerId }).select('email').session(session).lean(),
+        LegacyPlayerIdentity.find({ playerId }).select('+email').session(session).lean(),
+      ]);
+      const accountEmails = [...new Set([...emailRows.map((row) => row.email), ...legacyRows.map((row) => row.email).filter((email): email is string => Boolean(email))])];
       await Player.updateOne({ _id: playerId }, { $set: { status: 'deleted', deletedAt: new Date(), displayName: 'Deleted player', publicId: `deleted_${randomBytes(16).toString('hex')}` }, $unset: { credentialHash: 1, credentialExpiresAt: 1 } }, { session });
       await PlayerSession.deleteMany({ playerId }, { session });
       await LegacyPlayerIdentity.deleteMany({ playerId }, { session });
       await PlayerEmailIdentity.deleteMany({ playerId }, { session });
-      await EmailOtpChallenge.deleteMany({ playerId }, { session });
+      await EmailOtpChallenge.deleteMany({ $or: [{ playerId }, { email: { $in: accountEmails } }] }, { session });
+      await EmailOtpCooldown.deleteMany({ key: { $in: accountEmails.flatMap((email) => ['sign-in', 'link'].map((action) => hashPlayerCredential(`email-otp:${action}:${email}`))) } }, { session });
       await PlayerProgress.deleteMany({ playerId }, { session });
       await Inventory.deleteMany({ playerId }, { session });
       await Entitlement.updateMany({ playerId, active: true }, { $set: { active: false, revokedAt: new Date() } }, { session });
@@ -499,8 +527,17 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await GameplayCompletion.deleteMany({ playerId }, { session });
       await GameplayRiskSignal.deleteMany({ playerId }, { session });
       await AnalyticsEvent.deleteMany({ playerId }, { session });
+      await AnalyticsConsent.deleteMany({ playerId }, { session });
+      const entries = await GiveawayParticipant.find({ playerId }).select('giveawayId').session(session).lean();
+      const giveawayIds = [...new Set(entries.map((entry) => entry.giveawayId))];
       await GiveawayParticipant.deleteMany({ playerId }, { session });
+      for (const giveawayId of giveawayIds) {
+        const entryCount = await GiveawayParticipant.countDocuments({ giveawayId }).session(session);
+        await Giveaway.updateOne({ giveawayId }, { $set: { entryCount } }, { session });
+      }
+      await AdRewardSession.updateMany({ playerId, status: 'pending' }, { $set: { status: 'expired' } }, { session });
     });
   } finally { await session.endSession(); }
+  res.clearCookie('arrows_session', browserCookieOptions);
   res.json({ data: { deleted: true } });
 });

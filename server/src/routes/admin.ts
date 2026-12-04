@@ -250,7 +250,7 @@ adminRouter.patch('/gameplay/risk/:id/review', async (req, res) => {
 adminRouter.post('/purchases/fulfillment/:id/retry', async (req, res) => {
   const parsed = z.object({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a reason of at least eight characters.' } });
-  const job = await PlayBillingJob.findOneAndUpdate({ _id: req.params.id, status: 'failed' }, { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lockedAt: null, lastErrorCode: '' } }, { new: true }).select('-tokenHash -encryptedPurchaseToken').lean();
+  const job = await PlayBillingJob.findOneAndUpdate({ _id: req.params.id, status: 'failed' }, { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lockedAt: null, lockOwner: '', lastErrorCode: '' } }, { new: true }).select('-tokenHash -encryptedPurchaseToken').lean();
   if (!job) return res.status(404).json({ error: { code: 'FAILED_FULFILLMENT_NOT_FOUND', message: 'A failed purchase fulfillment job was not found.' } });
   await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'purchase.fulfillment.retry', target: String(job._id), reason: parsed.data.reason, after: { status: 'pending' }, requestId: req.get('x-request-id') || '' });
   res.json({ data: { id: String(job._id), status: 'pending' } });

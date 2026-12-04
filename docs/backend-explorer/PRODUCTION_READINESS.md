@@ -1,30 +1,20 @@
 # Production readiness assessment
 
-This is a source/test readiness assessment, not a declaration that production is ready. No deployment, live provider, Android APK, or database transaction test was completed.
+Status: NOT PRODUCTION READY. This is a source and local-check assessment, not a production acceptance.
 
-| Area | Current status | Release condition |
+| Area | Current source state | Release condition |
 |---|---|---|
-| Core TypeScript/frontend builds | Implemented and verified | Re-run in release pipeline; review large entry warning. |
-| Authoritative wallet ledger | Implemented, DB workflow not fully tested | Isolated replica-set integration tests and a production wallet reconciliation plan. |
-| Gameplay reward security | Partial | Stop trusting client progress as unlock authority; add replay/transaction integration coverage. |
-| Player auth/session | Implemented, provider activation external | Verify Resend delivery and lifecycle integration on staging. |
-| Google Play | External configuration required | Configure Play API/RTDN and test purchase, ack, refund and restore through staging. |
-| AdMob SSV | Signature unit tests pass; provider flow untested | Configure live callback and verify replay/expiry/credit in staging. |
-| Admin API | Backend runs; external integration incomplete | Scope keys, reconcile 40 routes with 21-operation shared bundle, update portal separately. |
-| Achievements/giveaways/analytics | Partial | Connect UI, define claim/allowlist behavior, add lifecycle tests. |
-| Database operations | Partial | General migration runner, index verification and isolated integration CI. |
-| Android APK | Blocked in this environment | Install SDK, run Gradle build and test store-equivalent installation. |
-| Observability/jobs | Partial | Add required durable workers and dependency checks; readiness should verify prerequisites. |
+| Progression/gameplay | Server verified progression and bounded gameplay batches are implemented. | Run isolated Mongo transaction, replay, fabricated progression and partial-batch tests. |
+| Wallet | Server ledger, idempotency, debt repayment and wallet revision fencing are implemented. | Run replica-set concurrency and rollback tests; inspect production data before migration. |
+| Authentication | Resend OTP, browser session cookies and native credential storage paths are implemented. | Verify delivery, rate limits, expiry and revocation on staging and Android devices. |
+| Admin authentication | HMAC, timestamp, URL/body binding, nonce replay check and explicit key scopes are present. | Rotate deployment credentials and verify portal compatibility with contract v1.1.0. |
+| Google Play and refunds | Verification, durable fulfillment and refund reconciliation source paths are present. | Verify Play API account, products, RTDN/Pub/Sub, restore and refunds in a licensed staging setup. |
+| AdMob | Signed SSV and pending reward reconciliation paths are present. | Configure ad unit and callback; verify signed test callback and wallet transaction on device. |
+| Achievements/giveaways | Server-side eligibility and reward claims are connected to the game UI. | Exercise DB transactions and multi-instance scheduled draw behavior. |
+| Analytics/privacy | Event allowlist and account consent endpoint/UI exist; deletion action is reachable. | Review deployed retention/legal requirements and exercise deletion on staging. |
+| API contract | 93 API routes; 43 admin routes covered by 43 contract operations. | Complete payload/response compatibility review; update external portal separately. |
+| Web/server build | Alternate output builds pass; default ignored output paths fail with EPERM. | Resolve build-output permission behavior in the release build environment. |
+| Android | SDK is absent and no APK was created. | Install SDK/build tools, run Capacitor sync, debug build, installation and native plugin checks. |
+| Database migration | Safe migration script defaults to dry run and rejects production apply. | Review dry-run output on a dedicated test replica set and prepare a separately approved production plan. |
 
-~~~mermaid
-flowchart TD
-Code[Current source] --> Build[Web/server build pass]
-Build --> Unit[Unit/security tests pass]
-Unit --> DB[DB integration skipped]
-DB --> Staging[Provider and transaction workflows still need staging]
-Staging --> Android[Android SDK build required]
-Android --> Release{All blockers closed?}
-Release -->|not yet| Hold[Do not claim production readiness]
-~~~
-
-Critical findings and required follow-up are listed in REMAINING_ISSUES.md.
+The MongoDB integration test was skipped, provider credentials were not used, no production migration was run, and no Android runtime or APK was verified. See FINAL_PRODUCTION_READINESS.md and REMAINING_ISSUES.md.

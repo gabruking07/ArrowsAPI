@@ -1,10 +1,10 @@
 # KenoraTech admin integration handoff
 
-Scope: Arrows backend API only. The external portal repository was not inspected or modified. Backend exposes 40 admin operations; shared contract contains 21 operations, of which 21 match backend method/path entries. 19 backend admin operations are not present in that contract bundle.
+Scope: Arrows backend API only. The external portal repository was not inspected or modified. Backend and shared contract each expose 43 matching method/path operations in contract v1.1.0. Route parity passes; complete request and response compatibility is still unverified.
 
 ## Authentication
 
-Every /api/v1/admin request runs requireAdminService. Send X-Kt-Key-Id, X-Kt-Timestamp (milliseconds), X-Kt-Nonce, X-Kt-Admin, X-Kt-Permission, X-Kt-App (arrows), X-Kt-Signature. Timestamp tolerance is 60 seconds; nonce is unique and retained by TTL. Use ADMIN_SERVICE_KEYS with explicit permission arrays. Legacy ADMIN_SERVICE_SECRET is a compatibility path and does not enforce an explicit per-key scope list.
+Every /api/v1/admin request runs requireAdminService. Send X-Kt-Key-Id, X-Kt-Timestamp (milliseconds), X-Kt-Nonce, X-Kt-Admin, X-Kt-Permission, X-Kt-App (arrows), X-Kt-Signature. Timestamp tolerance is 60 seconds; nonce is unique and retained by TTL. Prefer ADMIN_SERVICE_KEYS with explicit permission arrays. If using ADMIN_SERVICE_SECRET, also configure the exact allowed permission names in ADMIN_SERVICE_LEGACY_PERMISSIONS; the legacy secret alone grants no route permission.
 
 HMAC canonical text is each value on its own line, in this order:
 
@@ -53,6 +53,9 @@ Signature is lowercase hexadecimal HMAC-SHA256 over the canonical UTF-8 text. Us
 | PATCH | /api/v1/admin/redeem-codes/:id | arrows.redeem_codes.create | { enabled: boolean }. |
 | GET | /api/v1/admin/configuration | arrows.config.read | No body; page/limit query where route implementation documents it. |
 | PATCH | /api/v1/admin/configuration | arrows.config.manage | Strict public configuration object; see modules/configuration/routes.ts. |
+| GET | /api/v1/admin/configuration/draft | arrows.config.read | No body; returns saved draft and current version. |
+| PUT | /api/v1/admin/configuration/draft | arrows.config.manage | { configuration, reason }. |
+| POST | /api/v1/admin/configuration/draft/publish | arrows.config.manage | { reason }; rejects stale draft base versions. |
 | POST | /api/v1/admin/configuration/rollback/:version | arrows.config.manage | { reason }. |
 | GET | /api/v1/admin/billing-settings | arrows.config.read | No body; page/limit query where route implementation documents it. |
 | PATCH | /api/v1/admin/billing-settings | arrows.config.manage | { packageName?, serviceAccountJson? }. |
@@ -75,18 +78,17 @@ List endpoints with pagination use page/limit; limits cap at 100. Players, trans
 
 ### Endpoint lifecycle and compatibility
 
-- The 21 operations present in the current shared bundle are the only routes that can be confirmed as contract-covered. The remaining 19 are current backend routes missing from that bundle.
-- The repository does not tag routes as newly implemented or modified, and the historical portal contract baseline is not present here. Treat the 19 routes as backend-only integration candidates; do not label them "new" until the portal owner compares its deployed version.
+- The current v1.1.0 contract contains 43 operations and matches the backend route method/path set. Full request and response compatibility is not established by this parity check.
+- The deployed portal contract baseline is not present here. Route parity between the backend and shared v1.1.0 bundle does not prove that the portal has adopted this bundle or implemented every screen. The portal owner should compare its deployed version before scheduling UI integration work.
 - No admin route is marked deprecated in the current source. The public GET /health readiness alias and GET /api/v1/game/configuration alias are outside the admin API.
 - Route registration parity is checked, but request and response payload parity is not complete: the backend OpenAPI manifest has sparse request schemas and generic response schemas. The table below gives route-specific request hints; confirm full Zod schemas and examples with the owning module before implementing portal forms.
 - Current DB-backed admin feature families include player/session and inventory review, wallet ledger adjustments, purchase/refund/fulfillment operations, gameplay risk review, coin package and cosmetic configuration, redeem codes, public configuration versions, achievements, giveaways and analytics summaries. Changes generally write ArrowsAudit; draw/claim and other transactional paths are described in their feature reports.
 
-- Existing shared-bundle operations cover overview, player search/detail/status/inventory/migration, transactions, purchases, cosmetics, redeem codes, configuration and billing settings.
-- Backend-only operations requiring a portal decision include health diagnostics; purchase fulfillment retry/refund/notification views; gameplay risk review; coin package management; achievements; analytics summary; and giveaway CRUD/draw/participants.
+- The shared bundle catalogs all 43 backend routes. Portal UI decisions may still be needed for health diagnostics; purchase fulfillment retry/refund/notification views; gameplay risk review; coin package management; achievements; analytics summary; and giveaway CRUD/draw/participants.
 - No admin route is marked deprecated in source. GET /health is a legacy readiness alias and GET /api/v1/game/configuration is a legacy public alias, not admin endpoints.
 - Mutations generally write ArrowsAudit with actor, reason, before/after data and request id. Preserve requestId and conflict status behavior in portal error handling.
 - Pages to consider: overview/diagnostics; player detail/session/sync status; legacy migration/inventory review; wallet adjustments; coin package settings; purchase/refund/job retry; gameplay risk review; config publish/rollback; achievements; giveaways; analytics; billing settings.
-- Current contract artifacts pass contract:test (21 operations, 7 files). Re-export only after portal and backend agree on versioned schemas.
+- Current contract artifacts pass contract:test (43 operations, 7 artifacts; checksum recorded in FINAL_CORRECTION_REPORT.md). Coordinate portal adoption and payload compatibility separately.
 
 Example request shape for wallet adjustment: POST /api/v1/admin/transactions with { playerId, amount, reason, idempotencyKey }. Player status changes require { status: active|suspended, reason }. Migration decisions require { decision: approve|reject, reason }. Mutation reasons are validated by source schemas.
 

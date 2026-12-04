@@ -13,6 +13,7 @@ const parsed = z.object({
   PLAYER_TOKEN_PEPPER: z.string().min(32, 'PLAYER_TOKEN_PEPPER must be at least 32 characters'),
   CONFIG_ENCRYPTION_KEY: z.string().min(32, 'CONFIG_ENCRYPTION_KEY must be at least 32 characters'),
   ADMIN_SERVICE_SECRET: z.string().min(32).optional(),
+  ADMIN_SERVICE_LEGACY_PERMISSIONS: z.string().default(''),
   ADMIN_SERVICE_KEYS: z.string().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().default('com.arrows.puzzle'),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().optional(),
@@ -49,4 +50,9 @@ if (env.ADMIN_SERVICE_KEYS) {
 }
 if (!Object.keys(adminServiceKeys).length && !env.ADMIN_SERVICE_SECRET) throw new Error('Configure ADMIN_SERVICE_KEYS for scoped portal integration authentication.');
 export { adminServiceKeys };
+export const legacyAdminPermissions = new Set(env.ADMIN_SERVICE_LEGACY_PERMISSIONS.split(',').map((value) => value.trim()).filter((value) => {
+  if (!value) return false;
+  if (!/^arrows\.[a-z_]+\.(read|manage|suspend|create)$/.test(value)) throw new Error('ADMIN_SERVICE_LEGACY_PERMISSIONS contains an invalid permission.');
+  return true;
+}));
 export const corsOrigins = env.CORS_ORIGINS.split(',').map((v) => v.trim()).filter(Boolean);

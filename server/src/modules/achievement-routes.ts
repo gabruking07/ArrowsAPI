@@ -1,14 +1,16 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
-import { Achievement, PlayerAchievement } from '../database/models/Economy.js';
+import { Achievement, PlayerAchievement, RewardClaim, Wallet } from '../database/models/Economy.js';
 import { ArrowsAudit } from '../database/models/Operations.js';
 import { GameplayCompletion } from '../database/models/Operations.js';
 import { Player } from '../database/models/Player.js';
 import { requirePlayer } from '../middleware/player.js';
 import { getAchievementProgress } from './achievement-service.js';
+import { applyWalletDelta } from './economy/wallet-ledger.js';
 
 const ruleSchema = z.object({ kind: z.enum(['campaign_levels', 'daily_completions', 'challenge_completions']), threshold: z.number().int().min(1).max(100_000), rewardCoins: z.number().int().min(0).max(100_000).default(0) }).strict();
-const definitionSchema = z.object({ achievementId: z.string().regex(/^[a-z0-9_-]{1,80}$/), name: z.string().trim().min(1).max(120), description: z.string().max(1000), rule: ruleSchema, active: z.boolean().default(true) }).strict();
+const definitionSchema = z.object({ achievementId: z.string().regex(/^[a-z0-9_-]{1,80}$/), name: z.string().trim().min(1).max(120), description: z.string().max(1000), rule: ruleSchema, active: z.boolean().default(true), reason: z.string().trim().min(8).max(500) }).strict();
 const supportedDefaults = [
   { achievementId: 'first', name: 'First Clear', description: 'Clear your first verified puzzle.', rule: { kind: 'campaign_levels', threshold: 1, rewardCoins: 0 } },
   { achievementId: 'daily', name: 'Daily Dedication', description: 'Complete seven verified daily challenges.', rule: { kind: 'daily_completions', threshold: 7, rewardCoins: 0 } },
@@ -32,7 +34,7 @@ achievementRouter.get('/achievements', async (_req, res) => {
 achievementRouter.get('/achievements/me', requirePlayer, async (req, res) => {
   const [items, earned, player] = await Promise.all([
     Achievement.find({ active: true }).select('achievementId name description rule').sort({ achievementId: 1 }).lean(),
-    PlayerAchievement.find({ playerId: req.player!.id }).select('achievementId achievedAt trust').lean(),
+    PlayerAchievement.find({ playerId: req.player!.id }).select('achievementId achievedAt trust rewardCoinsSnapshot claimStatus rewardClaimedAt').lean(),
     Player.findById(req.player!.id).select('publicId').lean(),
   ]);
   if (!player) return res.status(404).json({ error: { code: 'PLAYER_NOT_FOUND', message: 'Player was not found.' } });
@@ -48,8 +50,42 @@ achievementRouter.get('/achievements/me', requirePlayer, async (req, res) => {
   const earnedById = new Map(earned.map((item) => [item.achievementId, item]));
   res.json({ data: { items: items.map((item) => {
     const record = earnedById.get(item.achievementId);
-    return { ...item, progress: getAchievementProgress(item.rule, counts), unlocked: record?.trust === 'server_verified', legacyReported: record?.trust === 'client_reported_unverified', achievedAt: record?.trust === 'server_verified' ? record.achievedAt : null };
+    return { ...item, progress: getAchievementProgress(item.rule, counts), unlocked: record?.trust === 'server_verified', legacyReported: record?.trust === 'client_reported_unverified', achievedAt: record?.trust === 'server_verified' ? record.achievedAt : null, rewardCoins: record?.rewardCoinsSnapshot ?? 0, claimStatus: record?.claimStatus ?? 'no_reward', claimable: record?.trust === 'server_verified' && record.claimStatus === 'available' };
   }) } });
+});
+
+achievementRouter.post('/achievements/:achievementId/claim', requirePlayer, async (req, res) => {
+  const achievementId = String(req.params.achievementId || '');
+  if (!/^[a-z0-9_-]{1,80}$/.test(achievementId)) return res.status(404).json({ error: { code: 'ACHIEVEMENT_NOT_FOUND', message: 'Achievement was not found.' } });
+  const session = await mongoose.startSession();
+  let result: { claimed: boolean; duplicate: boolean; legacyGranted: boolean; amount: number; balance: number; revision: number } | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const record = await PlayerAchievement.findOne({ playerId: req.player!.id, achievementId }).session(session);
+      if (!record || record.trust !== 'server_verified') throw Object.assign(new Error('This achievement has not been earned by verified gameplay.'), { status: 409, code: 'ACHIEVEMENT_NOT_UNLOCKED' });
+      const wallet = await Wallet.findOne({ playerId: req.player!.id }).session(session).lean();
+      const rewardKey = `achievement:${achievementId}`;
+      const existing = await RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'achievement', rewardKey }).session(session).lean();
+      if (existing || record.claimStatus === 'claimed' || record.claimStatus === 'legacy_granted') {
+        const legacyGranted = Boolean(existing) || record.claimStatus === 'legacy_granted';
+        if (record.claimStatus === 'available') { record.claimStatus = 'legacy_granted'; record.rewardClaimedAt = existing?.claimedAt ?? new Date(); await record.save({ session }); }
+        result = { claimed: true, duplicate: true, legacyGranted, amount: existing?.amount ?? 0, balance: wallet?.balance ?? 0, revision: wallet?.revision ?? 0 };
+        return;
+      }
+      const amount = record.rewardCoinsSnapshot;
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw Object.assign(new Error('This achievement has no coin reward to claim.'), { status: 409, code: 'ACHIEVEMENT_NO_REWARD' });
+      const walletChange = await applyWalletDelta({ playerId: req.player!.id, amount, type: 'reward', source: 'achievement', referenceId: achievementId, idempotencyKey: `achievement:${req.player!.id}:${achievementId}`, session });
+      await RewardClaim.create([{ playerId: req.player!.id, rewardType: 'achievement', rewardKey, amount: walletChange.duplicate ? 0 : amount, referenceId: achievementId }], { session });
+      record.claimStatus = walletChange.duplicate ? 'legacy_granted' : 'claimed';
+      record.rewardClaimedAt = new Date();
+      await record.save({ session });
+      result = { claimed: true, duplicate: walletChange.duplicate, legacyGranted: walletChange.duplicate, amount: walletChange.duplicate ? 0 : amount, balance: walletChange.balance, revision: walletChange.revision };
+    });
+    return res.json({ data: result });
+  } catch (error) {
+    const issue = error as Error & { status?: number; code?: number | string };
+    return res.status(issue.status ?? (issue.code === 11000 ? 409 : 503)).json({ error: { code: typeof issue.code === 'string' ? issue.code : 'ACHIEVEMENT_CLAIM_FAILED', message: issue.status ? issue.message : 'Achievement reward could not be claimed.' } });
+  } finally { await session.endSession(); }
 });
 
 export const adminAchievementRouter = Router();
@@ -60,9 +96,10 @@ adminAchievementRouter.get('/achievements', async (_req, res) => {
 adminAchievementRouter.post('/achievements', async (req, res) => {
   const parsed = definitionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Achievement definition is invalid.' } });
+  const { reason, ...definition } = parsed.data;
   try {
-    const [item] = await Achievement.create([{ ...parsed.data, rule: parsed.data.rule }]);
-    await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'achievement.create', target: parsed.data.achievementId, after: { name: item?.name, rule: item?.rule, active: item?.active }, requestId: req.get('x-request-id') || '' });
+    const [item] = await Achievement.create([{ ...definition, rule: definition.rule }]);
+    await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'achievement.create', target: definition.achievementId, reason, after: { name: item?.name, description: item?.description, rule: item?.rule, active: item?.active }, requestId: req.get('x-request-id') || '' });
     res.status(201).json({ data: item });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return res.status(409).json({ error: { code: 'ACHIEVEMENT_EXISTS', message: 'Achievement ID already exists.' } });

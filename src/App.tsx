@@ -22,6 +22,7 @@ import {
   AboutSettingsScreen,
   AchievementsScreen,
   DailyChallengeScreen,
+  GiveawaysScreen,
   HomeScreen,
   LanguageSettingsScreen,
   LevelsScreen,
@@ -35,9 +36,13 @@ import { admob } from './game/admob';
 import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
+  claimCloudAchievement,
   cloudApiConfigured,
+  deleteCloudAccount,
   createCloudAdRewardSession,
   getCloudAdRewardStatus,
+  listCloudPendingAdRewards,
+  getCloudAnalyticsConsent,
   getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
@@ -48,6 +53,7 @@ import {
   spendCloudCoins,
   submitCloudGameplayCompletion,
   submitCloudAnalyticsEvent,
+  setCloudAnalyticsConsent,
   verifyCloudEmailOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
@@ -521,7 +527,7 @@ function mergeCloudProgress(
     customLevels: [...customLevels.values()].slice(-24),
     unlockedCosmetics: [...new Set([...local.unlockedCosmetics, ...verifiedCosmetics])],
     coins: cloud.wallet.balance,
-    adsRemoved: local.adsRemoved || cloud.entitlements.some((item) => item.entitlement === 'remove_ads'),
+    adsRemoved: cloud.entitlements.some((item) => item.entitlement === 'remove_ads'),
     // A new cloud account reports the generic "Player" name until it has a
     // custom name. Do not let that placeholder overwrite an existing local one.
     playerName: keepCustomLocalName ? local.playerName : cloudName ?? local.playerName,
@@ -544,15 +550,49 @@ export default function App() {
     const loaded = loadProgress();
     sound.setMuted(loaded.muted);
     sound.setMusicEnabled(loaded.musicEnabled);
-    admob.setAdsRemoved(loaded.adsRemoved);
+    admob.setAdsRemoved(false);
     return loaded;
   });
   const [loginRequired, setLoginRequired] = useState(() => !hasLinkedCloudIdentity());
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
   const [cloudPlayerId, setCloudPlayerId] = useState<string | null>(null);
+  const [analyticsConsent, setAnalyticsConsent] = useState(false);
+  const cloudWalletRevisionRef = useRef(-1);
   const cloudPlayerIdRef = useRef<string | null>(cloudPlayerId);
   cloudPlayerIdRef.current = cloudPlayerId;
+  const applyCloudWalletBalance = useCallback((balance: number, revision?: number) => {
+    if (!Number.isSafeInteger(revision) || revision! < cloudWalletRevisionRef.current) return;
+    cloudWalletRevisionRef.current = revision!;
+    setProgress((current) => current.coins === balance ? current : { ...current, coins: balance });
+  }, []);
+  useEffect(() => {
+    let current = true;
+    if (!cloudPlayerId) { setAnalyticsConsent(false); return () => { current = false; }; }
+    void getCloudAnalyticsConsent(cloudPlayerId).then((consent) => { if (current) setAnalyticsConsent(consent); });
+    return () => { current = false; };
+  }, [cloudPlayerId]);
+  useEffect(() => {
+    let active = true;
+    if (!cloudPlayerId) return () => { active = false; };
+    const recover = async () => {
+      for (let attempt = 0; attempt < 15 && active; attempt += 1) {
+        const sessions = await listCloudPendingAdRewards();
+        if (!active || !sessions.length) return;
+        let stillPending = false;
+        for (const item of sessions) {
+          if (!active) return;
+          const status = await getCloudAdRewardStatus(item.sessionId);
+          if (status?.status === 'credited') applyCloudWalletBalance(status.balance, status.revision);
+          else if (status?.status === 'pending') stillPending = true;
+        }
+        if (!stillPending) return;
+        await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+      }
+    };
+    void recover();
+    return () => { active = false; };
+  }, [applyCloudWalletBalance, cloudPlayerId]);
   const storeCloudIdentityLinked = useCallback((linked: boolean) => {
     try {
       if (linked) localStorage.setItem(CLOUD_IDENTITY_MARKER_KEY, 'true');
@@ -569,6 +609,8 @@ export default function App() {
     if (!cloudIdentityLinkedRef.current) return;
     void initializeCloudPlayer({ ...snapshot, cloudSync: true }).then((remote) => {
       if (!remote) return;
+      if (remote.wallet.revision !== undefined && remote.wallet.revision < cloudWalletRevisionRef.current) return;
+      if (remote.wallet.revision !== undefined) cloudWalletRevisionRef.current = remote.wallet.revision;
       if (remote.playerId) setCloudPlayerId(remote.playerId);
       if (remote.entitlements.some((item) => item.entitlement === 'remove_ads')) void cacheVerifiedRemoveAds();
       setProgress((current) => {
@@ -589,7 +631,7 @@ export default function App() {
       void submitCloudAnalyticsEvent(playerId, 'gameplay.completion_submitted', { mode: 'custom' });
       void submitCloudGameplayCompletion(playerId, event).then((result) => {
         if (!result || cloudPlayerIdRef.current !== playerId || !cloudIdentityLinkedRef.current) return;
-        setProgress((current) => current.coins === result.balance ? current : { ...current, coins: result.balance });
+        applyCloudWalletBalance(result.balance, result.revision);
       });
       return;
     }
@@ -606,9 +648,9 @@ export default function App() {
     void submitCloudAnalyticsEvent(playerId, 'gameplay.completion_submitted', { mode });
     void submitCloudGameplayCompletion(playerId, event).then((result) => {
       if (!result || cloudPlayerIdRef.current !== playerId || !cloudIdentityLinkedRef.current) return;
-      setProgress((current) => current.coins === result.balance ? current : { ...current, coins: result.balance });
+      applyCloudWalletBalance(result.balance, result.revision);
     });
-  }, []);
+  }, [applyCloudWalletBalance]);
   useEffect(() => {
     if (!cloudIdentityLinked) return;
     const timer = window.setTimeout(() => syncAndApplyCloudProgress(progress), 900);
@@ -644,10 +686,20 @@ export default function App() {
   const applyCloudSession = useCallback((session: CloudIdentitySession) => {
     // Email sign-in restores the selected account and supplies its credential.
     const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
+    cloudWalletRevisionRef.current = session.cloud.wallet.revision ?? -1;
     setCloudPlayerId(session.playerId);
     cloudPlayerIdRef.current = session.playerId;
     storeCloudIdentityLinked(true);
     setProgress({ ...restored, cloudSync: true });
+    if (purchases.isNative()) {
+      admob.setEntitlementRestorePending(true);
+      void purchases.syncRemoveAdsEntitlement().then((owned) => {
+        if (!owned) return;
+        void cacheVerifiedRemoveAds();
+        admob.setAdsRemoved(true);
+        setProgress((current) => current.adsRemoved ? current : { ...current, adsRemoved: true });
+      }).finally(() => admob.setEntitlementRestorePending(false));
+    }
   }, [storeCloudIdentityLinked]);
 
   const handleEmailCodeSend = useCallback(async (email: string, action: 'link' | 'sign-in') => {
@@ -909,7 +961,8 @@ export default function App() {
         st.screen === 'COSMETICS' ||
         st.screen === 'EDITOR' ||
         st.screen === 'STATS' ||
-        st.screen === 'ACHIEVEMENTS'
+        st.screen === 'ACHIEVEMENTS' ||
+        st.screen === 'GIVEAWAYS'
       ) {
         setHomeEntryAnim('from-sub');
         setScreen('HOME');
@@ -974,16 +1027,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    admob.setAdsRemoved(progress.adsRemoved);
-    if (!progress.adsRemoved) {
+    admob.setAdsRemoved(progress.adsRemoved && cloudIdentityLinked);
+    if (!progress.adsRemoved || !cloudIdentityLinked) {
       void admob.initialize(progress.muted);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress.adsRemoved]);
+  }, [progress.adsRemoved, cloudIdentityLinked]);
 
   useEffect(() => {
     let removeTxListener: (() => void) | null = null;
     let active = true;
+    admob.setEntitlementRestorePending(purchases.isNative() && cloudIdentityLinkedRef.current);
 
     const applyCoinGrants = (grants: GrantedCoinPackTx[]) => {
       if (!active || grants.length === 0) return;
@@ -1016,12 +1070,14 @@ export default function App() {
       setProgress((p) => (p.adsRemoved ? p : { ...p, adsRemoved: true }));
     });
 
-    void purchases.syncRemoveAdsEntitlement().then((owned) => {
-      if (!active || !owned) return;
-      void cacheVerifiedRemoveAds();
-      admob.setAdsRemoved(true);
-      setProgress((p) => (p.adsRemoved ? p : { ...p, adsRemoved: true }));
-    });
+    void purchases.syncRemoveAdsEntitlement().then(async (owned) => {
+      if (!active) return;
+      const cached = owned ? false : await hasCachedVerifiedRemoveAds();
+      const verified = owned || cached;
+      if (owned) void cacheVerifiedRemoveAds();
+      admob.setAdsRemoved(verified);
+      setProgress((p) => (p.adsRemoved === verified ? p : { ...p, adsRemoved: verified }));
+    }).finally(() => admob.setEntitlementRestorePending(false));
 
     void purchases.syncPendingCoinPurchases().then(applyCoinGrants);
 
@@ -1462,7 +1518,8 @@ export default function App() {
       sound.playHint();
       if (cloudIdentityLinkedRef.current) {
         void spendCloudCoins(amount === 3 ? 'hint_pack' : 'hint_single').then((result) => {
-          setProgress((current) => ({ ...current, coins: result.balance, hints: current.hints + result.quantity }));
+          applyCloudWalletBalance(result.balance, result.revision);
+          setProgress((current) => ({ ...current, hints: current.hints + result.quantity }));
         }).catch((error: unknown) => {
           showAdNotice(error instanceof Error ? error.message : 'Coins could not be spent. Try again online.');
         });
@@ -1477,7 +1534,7 @@ export default function App() {
         };
       });
     },
-    [progress.coins, showAdNotice]
+    [applyCloudWalletBalance, progress.coins, showAdNotice]
   );
 
   const handleClaimDailyLogin = useCallback(() => {
@@ -1488,7 +1545,8 @@ export default function App() {
           showAdNotice('Connect to the internet to claim the daily reward.');
           return;
         }
-        setProgress((current) => ({ ...current, coins: cloudReward.balance, loginStreakCount: cloudReward.streakCount, lastLoginClaimDate: cloudReward.dayKey }));
+        applyCloudWalletBalance(cloudReward.balance, cloudReward.revision);
+        setProgress((current) => ({ ...current, loginStreakCount: cloudReward.streakCount, lastLoginClaimDate: cloudReward.dayKey }));
         sound.playSparkle(2);
         sound.playHint();
       });
@@ -1514,7 +1572,7 @@ export default function App() {
         lastLoginClaimDate: latest.todayKey,
       };
     });
-  }, [progress.lastLoginClaimDate, progress.loginStreakCount, showAdNotice]);
+  }, [applyCloudWalletBalance, progress.lastLoginClaimDate, progress.loginStreakCount, showAdNotice]);
 
   const runRewardedAd = useCallback(
     async (
@@ -1542,7 +1600,7 @@ export default function App() {
               if (cloudPlayerIdRef.current !== expectedPlayerId || !cloudIdentityLinkedRef.current) break;
               const status = await getCloudAdRewardStatus(rewardSession.sessionId);
               if (status?.status === 'credited') {
-                setProgress((current) => current.coins === status.balance ? current : { ...current, coins: status.balance });
+                applyCloudWalletBalance(status.balance, status.revision);
                 credited = true;
                 break;
               }
@@ -1561,7 +1619,7 @@ export default function App() {
         setAdLoading(false);
       }
     },
-    [adLoading, showAdNotice, t.notices.adNotNative, t.notices.adNotReady]
+    [adLoading, applyCloudWalletBalance, showAdNotice, t.notices.adNotNative, t.notices.adNotReady]
   );
 
   const handlePurchaseRemoveAds = useCallback(async () => {
@@ -1601,7 +1659,7 @@ export default function App() {
           if (!grantedCoinTokensRef.current.has(outcome.transactionKey)) {
             grantedCoinTokensRef.current.add(outcome.transactionKey);
             saveGrantedCoinTokens(grantedCoinTokensRef.current);
-            setProgress((p) => ({ ...p, coins: outcome.balance }));
+            applyCloudWalletBalance(outcome.balance, outcome.revision);
           }
           sound.playVictory();
           showAdNotice(t.notices.coinPackSuccess(outcome.coins));
@@ -1709,7 +1767,7 @@ export default function App() {
       sound.playHint();
       if (cloudIdentityLinkedRef.current) {
         void spendCloudCoins('heart_refill').then((result) => {
-          setProgress((current) => ({ ...current, coins: result.balance }));
+          applyCloudWalletBalance(result.balance, result.revision);
           setHearts(MAX_HEARTS);
         }).catch((error: unknown) => {
           showAdNotice(error instanceof Error ? error.message : 'Coins could not be spent. Try again online.');
@@ -1727,6 +1785,7 @@ export default function App() {
       );
     }
   }, [
+    applyCloudWalletBalance,
     hearts,
     overlay,
     progress.adsRemoved,
@@ -2151,9 +2210,9 @@ export default function App() {
         }
         try {
           const result = await purchaseCloudCosmetic(id);
+          applyCloudWalletBalance(result.balance, result.revision);
           setProgress((prev) => ({
             ...prev,
-            coins: result.balance,
             unlockedCosmetics: prev.unlockedCosmetics.includes(id) ? prev.unlockedCosmetics : [...prev.unlockedCosmetics, id],
             equippedArrowColor: category === 'arrowColor' ? (id as ArrowColorId) : prev.equippedArrowColor,
             equippedBoardStyle: category === 'boardStyle' ? (id as BoardStyleId) : prev.equippedBoardStyle,
@@ -2490,6 +2549,7 @@ export default function App() {
         onOpenEditor={() => setScreen('EDITOR')}
         onOpenStats={() => setScreen('STATS')}
         onOpenAchievements={() => setScreen(loginRequired ? 'PROFILE' : 'ACHIEVEMENTS')}
+        onOpenGiveaways={() => setScreen('GIVEAWAYS')}
         onOpenProfile={() => setScreen('PROFILE')}
         onOpenSettings={() => {
           setSettingsPrivacyOpen(false);
@@ -2628,6 +2688,28 @@ export default function App() {
     return (
       <AchievementsScreen
         progress={progress}
+        playerId={cloudPlayerId}
+        onClaim={async (achievementId) => {
+          const result = await claimCloudAchievement(achievementId);
+          if (!result) return false;
+          applyCloudWalletBalance(result.balance, result.revision);
+          return true;
+        }}
+        onBack={() => {
+          setHomeEntryAnim('from-sub');
+          setScreen('HOME');
+        }}
+      />
+    );
+  }
+
+  if (screen === 'GIVEAWAYS') {
+    return (
+      <GiveawaysScreen
+        language={progress.language}
+        playerId={cloudPlayerId}
+        onSignIn={() => setScreen('PROFILE')}
+        onClaim={(balance, revision) => applyCloudWalletBalance(balance, revision)}
         onBack={() => {
           setHomeEntryAnim('from-sub');
           setScreen('HOME');
@@ -2652,11 +2734,24 @@ export default function App() {
           const logoutTask = logoutCloudPlayer();
           clearLocalPlayerProgress();
           grantedCoinTokensRef.current = new Set();
+          cloudWalletRevisionRef.current = -1;
           setCloudPlayerId(null);
           cloudPlayerIdRef.current = null;
+          setAnalyticsConsent(false);
           storeCloudIdentityLinked(false);
           setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
           await logoutTask;
+        }}
+        onDeleteCloudAccount={async () => {
+          await deleteCloudAccount();
+          clearLocalPlayerProgress();
+          grantedCoinTokensRef.current = new Set();
+          cloudWalletRevisionRef.current = -1;
+          setCloudPlayerId(null);
+          cloudPlayerIdRef.current = null;
+          setAnalyticsConsent(false);
+          storeCloudIdentityLinked(false);
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
         }}
         cloudIdentityLinked={cloudIdentityLinked}
         loginRequired={loginRequired}
@@ -2682,6 +2777,8 @@ export default function App() {
         theme={progress.theme}
         language={progress.language}
         adsRemoved={progress.adsRemoved}
+        analyticsConsent={analyticsConsent}
+        analyticsAvailable={Boolean(cloudPlayerId)}
         iapBusy={iapBusy}
         entryAnim={settingsEntryAnim}
         privacyOpen={settingsPrivacyOpen}
@@ -2699,6 +2796,13 @@ export default function App() {
         }}
         onRestorePurchases={() => {
           void handleRestorePurchases();
+        }}
+        onToggleAnalyticsConsent={() => {
+          const playerId = cloudPlayerIdRef.current;
+          if (!playerId) return;
+          const next = !analyticsConsent;
+          setAnalyticsConsent(next);
+          void setCloudAnalyticsConsent(playerId, next).then((saved) => { if (!saved) setAnalyticsConsent(!next); });
         }}
         onOpenAdPrivacyOptions={() => {
           void handleOpenAdPrivacyOptions();

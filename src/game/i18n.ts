@@ -9,6 +9,19 @@ export interface Translations {
   daily: string;
   statistics: string;
   achievements: string;
+  giveaways: string;
+  giveawaySubtitle: string;
+  giveawayEmpty: string;
+  giveawayEntries: string;
+  giveawayJoin: string;
+  giveawayJoined: string;
+  giveawayClaim: string;
+  giveawayClaimed: string;
+  giveawaySelected: string;
+  giveawayEnded: string;
+  giveawayNotSelected: string;
+  giveawaySignIn: string;
+  giveawayError: string;
   settings: string;
   profile: string;
   coinsLabel: string;
@@ -102,6 +115,8 @@ export interface Translations {
   aboutHighlights: string;
   cloudSync: string;
   privacyPolicy: string;
+  analyticsConsentTitle: string;
+  analyticsConsentHint: string;
   adPrivacyOptions: string;
   adPrivacyManage: string;
   privacyUpdated: string;
@@ -291,6 +306,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     daily: 'Daily Challenge',
     statistics: 'Statistics',
     achievements: 'Achievements',
+    giveaways: 'Giveaways',
+    giveawaySubtitle: 'Enter free giveaways and claim prizes you win.',
+    giveawayEmpty: 'There are no active giveaways right now.',
+    giveawayEntries: 'entries',
+    giveawayJoin: 'Enter giveaway',
+    giveawayJoined: 'Entered',
+    giveawayClaim: 'Claim prize',
+    giveawayClaimed: 'Prize claimed',
+    giveawaySelected: 'You won!',
+    giveawayEnded: 'This giveaway has ended.',
+    giveawayNotSelected: 'Not selected this time.',
+    giveawaySignIn: 'Sign in to enter',
+    giveawayError: 'That action could not be completed. Try again online.',
     settings: 'Settings',
     profile: 'Profile',
     coinsLabel: 'Coins',
@@ -386,6 +414,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     aboutHighlights: 'Highlights',
     cloudSync: 'Cloud Sync',
     privacyPolicy: 'Privacy Policy',
+    analyticsConsentTitle: 'Optional gameplay analytics',
+    analyticsConsentHint: 'Share basic completion counts. You can change this anytime.',
     adPrivacyOptions: 'Ad Consent Preferences',
     adPrivacyManage: 'Manage',
     privacyUpdated: 'Arrows Logic Escape · Privacy & Ad Consent',
@@ -596,6 +626,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     daily: 'दैनिक चुनौती',
     statistics: 'आंकड़े',
     achievements: 'उपलब्धियां',
+    giveaways: 'उपहार प्रतियोगिताएँ',
+    giveawaySubtitle: 'मुफ़्त प्रतियोगिताओं में भाग लें और जीते हुए पुरस्कार लें।',
+    giveawayEmpty: 'अभी कोई प्रतियोगिता उपलब्ध नहीं है।',
+    giveawayEntries: 'प्रविष्टियाँ',
+    giveawayJoin: 'भाग लें',
+    giveawayJoined: 'शामिल हुए',
+    giveawayClaim: 'पुरस्कार लें',
+    giveawayClaimed: 'पुरस्कार प्राप्त',
+    giveawaySelected: 'आप जीत गए!',
+    giveawayEnded: 'यह प्रतियोगिता समाप्त हो गई है।',
+    giveawayNotSelected: 'इस बार चयन नहीं हुआ।',
+    giveawaySignIn: 'भाग लेने के लिए साइन इन करें',
+    giveawayError: 'यह पूरा नहीं हो सका। ऑनलाइन फिर प्रयास करें।',
     settings: 'सेटिंग्स',
     profile: 'प्रोफ़ाइल',
     coinsLabel: 'सिक्के',
@@ -691,6 +734,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     aboutHighlights: 'मुख्य विशेषताएं',
     cloudSync: 'क्लाउड सिंक',
     privacyPolicy: 'गोपनीयता नीति',
+    analyticsConsentTitle: 'वैकल्पिक गेमप्ले विश्लेषण',
+    analyticsConsentHint: 'बुनियादी पूर्णता आँकड़े साझा करें। इसे कभी भी बदल सकते हैं।',
     adPrivacyOptions: 'विज्ञापन सहमति विकल्प',
     adPrivacyManage: 'प्रबंधित करें',
     privacyUpdated: 'Arrows Logic Escape · गोपनीयता और सहमति',
@@ -900,6 +945,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     daily: 'દૈનિક પડકાર',
     statistics: 'આંકડા',
     achievements: 'સિદ્ધિઓ',
+    giveaways: 'ભેટ સ્પર્ધાઓ',
+    giveawaySubtitle: 'મફત સ્પર્ધામાં જોડાઓ અને જીતેલા ઇનામ મેળવો.',
+    giveawayEmpty: 'હમણાં કોઈ સ્પર્ધા ઉપલબ્ધ નથી.',
+    giveawayEntries: 'પ્રવેશો',
+    giveawayJoin: 'સ્પર્ધામાં જોડાઓ',
+    giveawayJoined: 'જોડાયા',
+    giveawayClaim: 'ઇનામ મેળવો',
+    giveawayClaimed: 'ઇનામ મળ્યું',
+    giveawaySelected: 'તમે જીત્યા!',
+    giveawayEnded: 'આ સ્પર્ધા પૂરી થઈ ગઈ છે.',
+    giveawayNotSelected: 'આ વખતે પસંદગી થઈ નથી.',
+    giveawaySignIn: 'જોડાવા સાઇન ઇન કરો',
+    giveawayError: 'આ પૂર્ણ થઈ શક્યું નથી. ઑનલાઇન ફરી પ્રયાસ કરો.',
     settings: 'સેટિંગ્સ',
     profile: 'પ્રોફાઇલ',
     coinsLabel: 'સિક્કા',
@@ -995,6 +1053,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     aboutHighlights: 'મુખ્ય વિશેષતાઓ',
     cloudSync: 'ક્લાઉડ સિંક',
     privacyPolicy: 'ગોપનીયતા નીતિ',
+    analyticsConsentTitle: 'વૈકલ્પિક ગેમપ્લે વિશ્લેષણ',
+    analyticsConsentHint: 'મૂળભૂત પૂર્ણતા આંકડા શેર કરો. તમે આ ક્યારેય બદલી શકો છો.',
     adPrivacyOptions: 'જાહેરાત સંમતિ વિકલ્પો',
     adPrivacyManage: 'મેનેજ કરો',
     privacyUpdated: 'Arrows Logic Escape · ગોપનીયતા અને સંમતિ',

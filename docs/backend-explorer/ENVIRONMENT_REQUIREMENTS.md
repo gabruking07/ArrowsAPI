@@ -9,8 +9,9 @@ Names and purposes only. No credential values are copied. Validation is in serve
 | MONGODB_URI | Yes | Mongo connection | Use replica set for multi-document transactions; keep test URI isolated. |
 | PLAYER_TOKEN_PEPPER | Yes, 32+ chars | HMAC-hash player bearer and Play tokens | Rotation invalidates old hashes; coordinate rotation. |
 | CONFIG_ENCRYPTION_KEY | Yes, 32+ chars | Encrypt dashboard-managed Play credential JSON | Keep stable; rotation requires re-encrypting stored values. |
-| ADMIN_SERVICE_SECRET | Optional compatibility | Legacy HMAC key | Prefer scoped ADMIN_SERVICE_KEYS; legacy path lacks per-key scopes. |
-| ADMIN_SERVICE_KEYS | Optional only if legacy set | JSON map of HMAC keys and permission arrays | Each secret 32+ chars; key ids and permissions validated. |
+| ADMIN_SERVICE_SECRET | Optional compatibility | Legacy HMAC key | Also requires explicit permission names in ADMIN_SERVICE_LEGACY_PERMISSIONS; prefer scoped keys. |
+| ADMIN_SERVICE_LEGACY_PERMISSIONS | Optional for legacy key | Comma-separated legacy permission allowlist | Each permission is validated at startup; empty means legacy key can access no admin route. |
+| ADMIN_SERVICE_KEYS | Optional when scoped keys are configured | JSON map of HMAC keys and permission arrays | Each secret 32+ chars; key ids and permissions validated. |
 | GOOGLE_PLAY_PACKAGE_NAME | No; defaults com.arrows.puzzle | Android package | Must match published app. |
 | GOOGLE_PLAY_SERVICE_ACCOUNT_JSON | Optional | Play Developer API | Or configure through encrypted admin setting. |
 | GOOGLE_PUBSUB_PUSH_AUDIENCE | Optional schema field; needed for authenticated RTDN | OIDC audience | Not shown in current safe server example. |

@@ -1,6 +1,6 @@
 # Database schema catalog
 
-Mongoose model exports found: 37. Custom collection names are shown as declared in model files. Relationships are logical ObjectId/string references; schemas do not declare MongoDB foreign-key constraints.
+Mongoose model exports found: 41. Custom collection names are shown as declared in model files. Relationships are logical ObjectId/string references; schemas do not declare MongoDB foreign-key constraints.
 
 | Model | Collection | Purpose | Relationship and primary index |
 |---|---|---|---|
@@ -9,6 +9,7 @@ Mongoose model exports found: 37. Custom collection names are shown as declared 
 | LegacyPlayerIdentity | player_identities | Legacy identity links retained for migration. | playerId -> Player._id. |
 | PlayerEmailIdentity | player_email_identities | Normalized linked email identity. | playerId -> Player._id; email unique. |
 | EmailOtpChallenge | player_email_otp_challenges | Hashed short-lived OTP challenge and attempt state. | Optional playerId -> Player._id; TTL expiresAt. |
+| EmailOtpCooldown | player_email_otp_cooldowns | Per-key OTP send cooldown and rate-limit state. | key unique; expiresAt TTL. |
 | PlayerProgress | player_progress | Progress snapshot, trust marker and settings. | playerId -> Player._id; one per player. |
 | Wallet | coin_wallets | Authoritative spendable balance and refund recovery debt. | playerId -> Player._id; unique. |
 | CoinTransaction | coin_transactions | Coin/debt ledger, source, idempotency and before/after values. | playerId -> Player._id; idempotencyKey unique. |
@@ -23,6 +24,7 @@ Mongoose model exports found: 37. Custom collection names are shown as declared 
 | ArrowsAudit | audit_logs | Admin action, reason, before/after and request id. | createdAt; target + createdAt. |
 | ServiceNonce | service_nonces | Single-use admin HMAC nonce. | nonce unique; TTL expiresAt. |
 | GameplayCompletion | gameplay_completions | Puzzle evidence, completion status and reward. | playerId + eventId unique; partial unique verified puzzle. |
+| VerifiedProgress | verified_player_progress | Server-authoritative campaign unlock and verified clear count. | playerId -> Player._id; unique. |
 | GameplayRiskSignal | gameplay_risk_signals | Reviewable gameplay risk code and evidence hash. | playerId + eventId + riskCode unique. |
 | AdRewardSession | ad_reward_sessions | Pending/credited/expired server ad session. | sessionId unique; TTL expiresAt + one day. |
 | PlayBillingJob | play_billing_jobs | Durable Play consume/ack retry state. | jobKey unique; status + nextAttemptAt. |
@@ -37,7 +39,9 @@ Mongoose model exports found: 37. Custom collection names are shown as declared 
 | GiveawayParticipant | giveaway_participants | Join, winner selection and claim state. | giveawayId + playerId unique. |
 | GameConfig | game_configurations | Active public config values and version. | key unique. |
 | ConfigVersion | configuration_versions | Published configuration snapshots. | version unique. |
+| ConfigurationDraft | configuration_drafts | Admin configuration draft with base version and audit reason. | key unique. |
 | AnalyticsEvent | analytics_events | Analytics event with filtered scalar properties. | playerId + eventId unique; createdAt; 90-day TTL. |
+| AnalyticsConsent | analytics_consent | Account analytics consent state and change time. | playerId -> Player._id; unique. |
 | MigrationRecord | migration_records | Idempotent legacy snapshot and review decisions. | playerId + migrationId unique; review status index. |
 | SynchronizationEvent | synchronization_events | Idempotent progress snapshot receipt. | playerId + eventId unique. |
 | SystemSetting | system_settings | Encrypted Google Play settings, excluded by default. | key unique. |

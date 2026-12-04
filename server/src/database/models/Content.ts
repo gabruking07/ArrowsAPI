@@ -12,7 +12,7 @@ RedemptionSchema.index({ codeId: 1, playerId: 1 }, { unique: true });
 RedemptionSchema.index({ playerId: 1, createdAt: -1 });
 export const Redemption = mongoose.model('Redemption', RedemptionSchema);
 
-const GiveawaySchema = new Schema({ giveawayId: { type: String, required: true, unique: true }, title: { type: String, required: true, maxlength: 120 }, rewardType: { type: String, enum: ['coins', 'cosmetic'], required: true }, rewardAmount: { type: Number, default: 0 }, cosmeticId: { type: String, default: '' }, startsAt: { type: Date, required: true }, endsAt: { type: Date, required: true }, maxWinners: { type: Number, min: 1, required: true }, status: { type: String, enum: ['draft', 'scheduled', 'active', 'closed'], default: 'draft' }, drawnAt: Date }, { timestamps: true, strict: 'throw', collection: 'giveaways' });
+const GiveawaySchema = new Schema({ giveawayId: { type: String, required: true, unique: true }, title: { type: String, required: true, maxlength: 120 }, rewardType: { type: String, enum: ['coins', 'cosmetic'], required: true }, rewardAmount: { type: Number, default: 0 }, cosmeticId: { type: String, default: '' }, startsAt: { type: Date, required: true }, endsAt: { type: Date, required: true }, maxWinners: { type: Number, min: 1, max: 1000, required: true }, maxEntries: { type: Number, min: 1, max: 10_000, default: 10_000 }, entryCount: { type: Number, min: 0, default: 0 }, minimumVerifiedLevel: { type: Number, min: 1, max: 2_001, default: 1 }, drawAlgorithm: { type: String, default: '' }, drawParticipantCount: { type: Number, default: 0 }, status: { type: String, enum: ['draft', 'scheduled', 'active', 'closed', 'cancelled'], default: 'draft' }, drawnAt: Date }, { timestamps: true, strict: 'throw', collection: 'giveaways' });
 GiveawaySchema.index({ status: 1, startsAt: 1, endsAt: 1 });
 export const Giveaway = mongoose.model('Giveaway', GiveawaySchema);
 
@@ -27,11 +27,17 @@ const ConfigVersionSchema = new Schema({ version: Number, values: Schema.Types.M
 ConfigVersionSchema.index({ version: -1 }, { unique: true });
 export const ConfigVersion = mongoose.model('ConfigVersion', ConfigVersionSchema);
 
-const AnalyticsEventSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, index: true }, eventId: { type: String, required: true }, eventType: { type: String, required: true, maxlength: 80 }, properties: { type: Schema.Types.Mixed, default: {} }, createdAt: { type: Date, default: Date.now } }, { versionKey: false, strict: 'throw', collection: 'analytics_events' });
+const ConfigurationDraftSchema = new Schema({ key: { type: String, required: true, unique: true, default: 'active' }, values: { type: Schema.Types.Mixed, required: true }, baseVersion: { type: Number, required: true, min: 0 }, updatedBy: { type: String, required: true }, reason: { type: String, required: true, maxlength: 500 } }, { timestamps: true, strict: 'throw', collection: 'configuration_drafts' });
+export const ConfigurationDraft = mongoose.model('ConfigurationDraft', ConfigurationDraftSchema);
+
+const AnalyticsEventSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, index: true }, eventId: { type: String, required: true }, schemaVersion: { type: Number, default: 1 }, eventType: { type: String, required: true, maxlength: 80 }, properties: { type: Schema.Types.Mixed, default: {} }, occurredAt: { type: Date, default: Date.now }, createdAt: { type: Date, default: Date.now } }, { versionKey: false, strict: 'throw', collection: 'analytics_events' });
 AnalyticsEventSchema.index({ playerId: 1, eventId: 1 }, { unique: true });
 AnalyticsEventSchema.index({ createdAt: -1 });
 AnalyticsEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 export const AnalyticsEvent = mongoose.model('AnalyticsEvent', AnalyticsEventSchema);
+
+const AnalyticsConsentSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true, unique: true }, consent: { type: Boolean, required: true, default: false }, updatedAt: { type: Date, default: Date.now } }, { versionKey: false, collection: 'analytics_consent' });
+export const AnalyticsConsent = mongoose.model('AnalyticsConsent', AnalyticsConsentSchema);
 
 const MigrationSchema = new Schema({ playerId: { type: Schema.Types.ObjectId, required: true }, migrationId: { type: String, required: true }, schemaVersion: { type: Number, required: true }, payloadHash: { type: String, required: true }, sourceKeys: { type: [String], default: [] }, claimedCoins: { type: Number, min: 0, default: 0 }, coinReviewStatus: { type: String, enum: ['none', 'review_required', 'approved', 'rejected'], default: 'none' }, coinReviewReason: { type: String, default: '' }, coinReviewedBy: { type: String, default: '' }, coinReviewedAt: Date, coinPreviousReviewStatus: { type: String, default: '' }, claimedCosmeticIds: { type: [String], default: [] }, unverifiedCosmeticIds: { type: [String], default: [] }, claimedAchievements: { type: [String], default: [] }, status: { type: String, enum: ['accepted', 'review_required'], default: 'accepted' }, createdAt: { type: Date, default: Date.now } }, { versionKey: false, strict: 'throw', collection: 'migration_records' });
 MigrationSchema.index({ playerId: 1, migrationId: 1 }, { unique: true });

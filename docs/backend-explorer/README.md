@@ -9,17 +9,19 @@ Arrows is a React + TypeScript + Vite game with a Capacitor Android shell, share
 ~~~mermaid
 flowchart LR
 Game[React App + shared puzzle generator] --> Cloud[src/game/cloud.ts]
-Cloud -->|HTTPS| API[Express middleware and 83 routes]
+Cloud -->|HTTPS| API[Express middleware and 93 operations]
 API --> Auth[Player sessions or admin HMAC]
 API --> Modules[Player, gameplay, economy, billing, config, content]
-Modules --> DB[(MongoDB: 37 models)]
+Modules --> DB[(MongoDB: 41 model exports)]
 Billing --> Play[Google Play Developer API]
 Rewards --> AdMob[AdMob SSV callback]
 Players --> Resend[Resend OTP email]
-API --> Admin[40 admin operations]
+API --> Admin[43 admin operations]
 ~~~
 
 ## Audit summary
+
+Historical note: the 650-row status distribution below comes from the prior audit. It is not a current, reproducible classification; several rows reuse generic evidence and have not been recalculated after this correction.
 
 - Master prompt bullets traced: 650.
 - Status counts:
@@ -31,28 +33,26 @@ API --> Admin[40 admin operations]
 - BROKEN: 0
 - BLOCKED: 2
 - NOT APPLICABLE: 0
-- API operations: 83; admin operations: 40.
-- Mongoose models: 37.
-- Existing Markdown files updated: 74; new required files: 19; total: 93.
-- Tests across command invocations: 30 passed, 0 failed, 1 skipped; DB integration skipped.
-- Frontend and backend builds passed; Android build not run because Android SDK is missing.
+- API operations: 93; admin operations: 43; shared admin contract operations: 43.
+- Mongoose model exports: 41.
+- Current explorer inventory: 96 Markdown files, including three final correction reports. The preceding audit snapshot recorded 93 files before those reports were added.
+- Unit tests: 30 distinct passes; standalone security suite adds 2 repeated passes; one MongoDB integration test skipped.
+- Alternate frontend and backend builds passed. Default ignored output paths returned EPERM. Android SDK is absent; no APK was generated.
 
-## Critical and external issues
+## Current external and verification blockers
 
-- Client snapshot can increase unlockedLevel, which gameplay eligibility trusts.
-- Legacy ADMIN_SERVICE_SECRET bypasses explicit per-key permission scopes.
-- Achievements and giveaways lack frontend integration; no achievement claim route.
-- Current admin contract has 21 operations versus 40 backend admin operations.
-- Required non-Play background jobs and broad DB-backed tests are absent.
-- Resend/Play/RTDN/AdMob activation must be confirmed in deployment; see EXTERNAL_CONFIGURATION_BLOCKERS.md.
+- MongoDB transaction/concurrency behavior and live provider flows remain unverified.
+- Android build and APK generation are blocked by the missing SDK.
+- External admin portal migration to contract v1.1.0 and scoped credentials remains separate.
+- Route/controller/service/repository separation is incomplete and OpenAPI response schemas remain generic.
+- The prior progression, achievement, giveaway and analytics-consent findings are corrected in source; see FINAL_CORRECTION_REPORT.md.
 
 ## Recommended next steps
 
-1. Review REMAINING_ISSUES.md and choose a source remediation scope.
-2. Run backend DB tests against a dedicated transaction-capable test database.
+1. Run backend DB tests against a dedicated transaction-capable test database.
+2. Install the Android SDK and verify a debug APK on a device.
 3. Coordinate ADMIN_INTEGRATION_HANDOFF.md with the portal owner.
-4. Build Android after SDK configuration; do not distribute an older APK as the verified build.
-5. Verify live provider settings on staging before enabling paid or reward flows.
+4. Verify provider settings and lifecycle flows on staging.
 
 ## Documentation index
 
@@ -107,6 +107,9 @@ API --> Admin[40 admin operations]
 - [EXTERNAL_PROVIDER_SETUP](./EXTERNAL_PROVIDER_SETUP.md)
 - [FILE_DEPENDENCY_GRAPH](./FILE_DEPENDENCY_GRAPH.md)
 - [FINAL_VERIFICATION_CHECKLIST](./FINAL_VERIFICATION_CHECKLIST.md)
+- [FINAL_CORRECTION_REPORT](./FINAL_CORRECTION_REPORT.md)
+- [FINAL_IMPLEMENTATION_STATUS](./FINAL_IMPLEMENTATION_STATUS.md)
+- [FINAL_PRODUCTION_READINESS](./FINAL_PRODUCTION_READINESS.md)
 - [FRONTEND_INTEGRATION_REPORT](./FRONTEND_INTEGRATION_REPORT.md)
 - [FUNCTION_DEPENDENCY_GRAPH](./FUNCTION_DEPENDENCY_GRAPH.md)
 - [GAME_PROGRESS_FLOW](./GAME_PROGRESS_FLOW.md)
@@ -150,4 +153,4 @@ API --> Admin[40 admin operations]
 - [WALLET_ARCHITECTURE](./WALLET_ARCHITECTURE.md)
 - [WALLET_RECONCILIATION](./WALLET_RECONCILIATION.md)
 
-The previous 74 explorer pages were rewritten as current-source workflow pages or consolidated audit reports; no source implementation was changed.
+The final correction report documents source changes and verification limits. See FINAL_CORRECTION_REPORT.md, FINAL_IMPLEMENTATION_STATUS.md and FINAL_PRODUCTION_READINESS.md for current results.

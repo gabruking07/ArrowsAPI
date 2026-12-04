@@ -13,6 +13,7 @@ billingSettingsAdminRouter.patch('/billing-settings', async (req, res) => {
   const parsed = z.object({
     packageName: z.string().trim().regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/, 'Enter a valid Android application ID.').max(255).optional(),
     serviceAccountJson: z.string().trim().min(2).max(16_384).optional(),
+    reason: z.string().trim().min(8).max(500),
   }).strict().refine((value) => value.packageName !== undefined || value.serviceAccountJson !== undefined).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a valid package name or service account JSON.' } });
   if (parsed.data.serviceAccountJson !== undefined) {
@@ -23,14 +24,17 @@ billingSettingsAdminRouter.patch('/billing-settings', async (req, res) => {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'The service account must contain a valid client_email and private_key.' } });
     }
   }
-  await updateBillingSettings(parsed.data, req.serviceAdmin!.id);
-  const changed = Object.keys(parsed.data);
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'billing.settings.update', target: 'google-play', after: { changed }, requestId: req.get('x-request-id') || '' });
+  const { reason, ...settings } = parsed.data;
+  await updateBillingSettings(settings, req.serviceAdmin!.id);
+  const changed = Object.keys(settings);
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'billing.settings.update', target: 'google-play', reason, after: { changed }, requestId: req.get('x-request-id') || '' });
   res.json({ data: await getBillingSettingsSummary() });
 });
 
 billingSettingsAdminRouter.delete('/billing-settings', async (req, res) => {
+  const parsed = z.object({ reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a reason of at least eight characters.' } });
   await removeBillingSettings(req.serviceAdmin!.id);
-  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'billing.settings.remove', target: 'google-play', after: { configured: false }, requestId: req.get('x-request-id') || '' });
+  await ArrowsAudit.create({ adminId: req.serviceAdmin!.id, action: 'billing.settings.remove', target: 'google-play', reason: parsed.data.reason, after: { configured: false }, requestId: req.get('x-request-id') || '' });
   res.json({ data: await getBillingSettingsSummary() });
 });

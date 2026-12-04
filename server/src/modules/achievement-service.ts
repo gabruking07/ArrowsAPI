@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import { Achievement, PlayerAchievement, RewardClaim } from '../database/models/Economy.js';
 import { GameplayCompletion } from '../database/models/Operations.js';
-import { applyWalletDelta } from './economy/wallet-ledger.js';
 
 const supportedKinds = ['campaign_levels', 'daily_completions', 'challenge_completions'] as const;
 type AchievementKind = typeof supportedKinds[number];
@@ -17,25 +16,30 @@ export async function evaluateServerAchievements(playerId: string, session: mong
     daily_completions: counts.find((item) => item._id === 'daily')?.count ?? 0,
     challenge_completions: counts.find((item) => item._id === 'challenge')?.count ?? 0,
   };
-  const unlocked: Array<{ achievementId: string; rewardCoins: number }> = [];
+  const unlocked: Array<{ achievementId: string; rewardCoins: number; claimable: boolean }> = [];
   for (const achievement of await Achievement.find({ active: true }).session(session).lean()) {
     const rule = achievement.rule as Rule;
     if (!rule || !supportedKinds.includes(rule.kind as AchievementKind) || !Number.isSafeInteger(rule.threshold) || (rule.threshold ?? 0) < 1) continue;
     if (countByKind[rule.kind as AchievementKind] < (rule.threshold ?? Number.MAX_SAFE_INTEGER)) continue;
-    const current = await PlayerAchievement.findOne({ playerId, achievementId: achievement.achievementId }).session(session);
-    if (current?.trust === 'server_verified') continue;
-    if (current) { current.trust = 'server_verified'; current.achievedAt = new Date(); await current.save({ session }); }
-    else await PlayerAchievement.create([{ playerId, achievementId: achievement.achievementId, trust: 'server_verified' }], { session });
     const rewardCoins = Number.isSafeInteger(rule.rewardCoins) && (rule.rewardCoins ?? 0) > 0 ? rule.rewardCoins! : 0;
-    if (rewardCoins > 0) {
-      const rewardKey = `achievement:${achievement.achievementId}`;
-      const claimed = await RewardClaim.exists({ playerId, rewardType: 'achievement', rewardKey }).session(session);
-      if (!claimed) {
-        await applyWalletDelta({ playerId, amount: rewardCoins, type: 'reward', source: 'achievement', referenceId: achievement.achievementId, idempotencyKey: `achievement:${playerId}:${achievement.achievementId}`, session });
-        await RewardClaim.create([{ playerId, rewardType: 'achievement', rewardKey, amount: rewardCoins, referenceId: achievement.achievementId }], { session });
-      }
+    const current = await PlayerAchievement.findOne({ playerId, achievementId: achievement.achievementId }).session(session);
+    const rewardKey = `achievement:${achievement.achievementId}`;
+    const legacyClaim = await RewardClaim.exists({ playerId, rewardType: 'achievement', rewardKey }).session(session);
+    if (!current) {
+      await PlayerAchievement.create([{ playerId, achievementId: achievement.achievementId, trust: 'server_verified', rewardCoinsSnapshot: rewardCoins, claimStatus: legacyClaim ? 'legacy_granted' : rewardCoins > 0 ? 'available' : 'no_reward', ...(legacyClaim ? { rewardClaimedAt: new Date() } : {}) }], { session });
+    } else if (current.trust !== 'server_verified') {
+      current.trust = 'server_verified';
+      current.achievedAt = new Date();
+      current.rewardCoinsSnapshot = rewardCoins;
+      current.claimStatus = legacyClaim ? 'legacy_granted' : rewardCoins > 0 ? 'available' : 'no_reward';
+      if (legacyClaim) current.rewardClaimedAt = new Date();
+      await current.save({ session });
+    } else if (legacyClaim && current.claimStatus !== 'legacy_granted' && current.claimStatus !== 'claimed') {
+      current.claimStatus = 'legacy_granted';
+      current.rewardClaimedAt = new Date();
+      await current.save({ session });
     }
-    unlocked.push({ achievementId: achievement.achievementId, rewardCoins });
+    unlocked.push({ achievementId: achievement.achievementId, rewardCoins, claimable: rewardCoins > 0 && !legacyClaim && current?.claimStatus !== 'claimed' });
   }
   return unlocked;
 }

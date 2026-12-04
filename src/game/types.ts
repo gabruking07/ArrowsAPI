@@ -85,6 +85,7 @@ export type ScreenView =
   | 'EDITOR'
   | 'STATS'
   | 'ACHIEVEMENTS'
+  | 'GIVEAWAYS'
   | 'PROFILE'
   | 'SETTINGS'
   | 'SETTINGS_THEME'

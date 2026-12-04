@@ -2,7 +2,7 @@
 
 This list is generated from server/src/openapi.ts and checked against static Express registrations by api-route-drift.test.ts. Paths use colon parameters as they appear in backend source.
 
-Total unique method/path operations: 83. Admin operations: 40.
+Total unique method/path operations: 93. Admin operations: 43.
 
 | Method | Path | Tag | Summary |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Total unique method/path operations: 83. Admin operations: 40.
 | GET | /api/v1/player/auth/status | Authentication | Email authentication availability |
 | POST | /api/v1/player/auth/email/request | Authentication | Request sign-in email code |
 | POST | /api/v1/player/auth/email/verify | Authentication | Verify sign-in email code |
+| POST | /api/v1/player/auth/browser-session | Authentication | Exchange bearer for secure browser session cookie |
 | POST | /api/v1/player/auth/email/link/request | Authentication | Request email-link code |
 | POST | /api/v1/player/auth/email/link/verify | Authentication | Link email identity |
 | GET | /api/v1/player/identity | Player | Read linked identity |
@@ -34,8 +35,10 @@ Total unique method/path operations: 83. Admin operations: 40.
 | POST | /api/v1/shop/purchase | Cosmetics | Purchase cosmetic |
 | POST | /api/v1/redeem | Rewards | Redeem code |
 | POST | /api/v1/gameplay/complete | Gameplay | Submit verified gameplay completion |
+| POST | /api/v1/gameplay/complete/batch | Gameplay | Submit a batch of verified gameplay completions |
 | POST | /api/v1/gameplay/custom-complete | Gameplay | Submit a verified custom puzzle clear without coins |
 | POST | /api/v1/ad-rewards/session | Advertisements | Create AdMob reward session |
+| GET | /api/v1/ad-rewards/sessions/pending | Advertisements | List pending AdMob reward sessions |
 | GET | /api/v1/ad-rewards/session/:sessionId | Advertisements | Read AdMob reward status |
 | GET | /api/v1/ad-rewards/ssv | Webhooks | AdMob SSV callback |
 | POST | /api/v1/billing/verify | Billing | Verify and grant Google Play purchase |
@@ -45,8 +48,12 @@ Total unique method/path operations: 83. Admin operations: 40.
 | GET | /api/v1/game/configuration | Configuration | Legacy public configuration alias |
 | GET | /api/v1/achievements | Achievements | List active achievements |
 | GET | /api/v1/achievements/me | Achievements | Read verified player achievements |
+| POST | /api/v1/achievements/:achievementId/claim | Achievements | Claim a verified achievement reward |
+| GET | /api/v1/analytics/consent | Analytics | Read account analytics consent |
+| POST | /api/v1/analytics/consent | Analytics | Set account analytics consent |
 | POST | /api/v1/analytics/events/batch | Analytics | Submit analytics event batch |
 | GET | /api/v1/giveaways | Giveaways | List active giveaways |
+| GET | /api/v1/giveaways/me | Giveaways | List player giveaway entries |
 | POST | /api/v1/giveaways/:giveawayId/join | Giveaways | Join giveaway |
 | POST | /api/v1/giveaways/:giveawayId/claim | Giveaways | Claim selected giveaway prize |
 | GET | /api/v1/admin/overview | Admin | Read backend overview |
@@ -76,6 +83,9 @@ Total unique method/path operations: 83. Admin operations: 40.
 | PATCH | /api/v1/admin/redeem-codes/:id | Admin | Update redeem code |
 | GET | /api/v1/admin/configuration | Admin | Read configuration history |
 | PATCH | /api/v1/admin/configuration | Admin | Publish configuration |
+| GET | /api/v1/admin/configuration/draft | Admin | Read configuration draft |
+| PUT | /api/v1/admin/configuration/draft | Admin | Save configuration draft |
+| POST | /api/v1/admin/configuration/draft/publish | Admin | Publish configuration draft |
 | POST | /api/v1/admin/configuration/rollback/:version | Admin | Publish a prior configuration version |
 | GET | /api/v1/admin/billing-settings | Admin | Read billing configuration status |
 | PATCH | /api/v1/admin/billing-settings | Admin | Update billing configuration |
@@ -90,7 +100,7 @@ Total unique method/path operations: 83. Admin operations: 40.
 | POST | /api/v1/admin/giveaways/:giveawayId/draw | Admin | Select giveaway winners |
 | GET | /api/v1/admin/giveaways/:giveawayId/participants | Admin | List giveaway participants |
 
-Every route's actual request validation is in its owning module. The OpenAPI manifest contains only 7 detailed request bodies; the rest are omitted or share a generic response model. See API_CONTRACT_VERIFICATION.md before treating this as a complete client contract.
+Every route's actual request validation is in its owning module. The OpenAPI manifest currently has 12 detailed request bodies; many operations still omit a request schema and most responses use a generic envelope. See API_CONTRACT_VERIFICATION.md before treating this as a complete client contract.
 
 ~~~mermaid
 flowchart LR
@@ -98,6 +108,6 @@ Client[Game client] --> Player[Player/auth/sync routes]
 Client --> Gameplay[Gameplay and ad reward routes]
 Client --> Economy[Wallet, shop, redeem, billing]
 Client --> Content[Config, achievements, analytics, giveaways]
-Portal[External admin server] --> Admin[40 HMAC admin operations]
+Portal[External admin server] --> Admin[43 HMAC admin operations]
 Webhooks[AdMob SSV and Play RTDN] --> Hooks[Provider callback routes]
 ~~~

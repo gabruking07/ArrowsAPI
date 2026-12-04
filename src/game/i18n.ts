@@ -144,6 +144,7 @@ export interface Translations {
   privacySectionBillingTitle: string;
   privacySectionBillingBody: string;
   privacyExternalLink: string;
+  privacyAccountDeletion: string;
   close: string;
   paused: string;
   resume: string;
@@ -450,12 +451,13 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionDataTitle: PRIVACY_POLICY_CONTENT.sections[0].title,
     privacySectionDataBody: PRIVACY_POLICY_CONTENT.sections[0].body,
     privacySectionAccountTitle: PRIVACY_POLICY_CONTENT.sections[1].title,
-    privacySectionAccountBody: PRIVACY_POLICY_CONTENT.sections[1].body,
-    privacySectionAdsTitle: PRIVACY_POLICY_CONTENT.sections[2].title,
-    privacySectionAdsBody: PRIVACY_POLICY_CONTENT.sections[2].body,
-    privacySectionBillingTitle: PRIVACY_POLICY_CONTENT.sections[3].title,
-    privacySectionBillingBody: PRIVACY_POLICY_CONTENT.sections[3].body,
+    privacySectionAccountBody: `${PRIVACY_POLICY_CONTENT.sections[1].body} ${PRIVACY_POLICY_CONTENT.sections[2].body}`,
+    privacySectionAdsTitle: PRIVACY_POLICY_CONTENT.sections[4].title,
+    privacySectionAdsBody: PRIVACY_POLICY_CONTENT.sections[4].body,
+    privacySectionBillingTitle: PRIVACY_POLICY_CONTENT.sections[5].title,
+    privacySectionBillingBody: PRIVACY_POLICY_CONTENT.sections[5].body,
     privacyExternalLink: 'Open Full Policy Online',
+    privacyAccountDeletion: 'Request account deletion',
     close: 'Close',
     paused: 'Paused',
     resume: 'Resume',
@@ -789,6 +791,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionBillingBody:
       'वैकल्पिक खरीदारी (विज्ञापन हटाना और Arrow Coins पैक) Google Play Billing द्वारा सुरक्षित रूप से संसाधित होती है। हम आपके कार्ड या भुगतान विवरण संग्रह नहीं करते।',
     privacyExternalLink: 'ऑनलाइन पूरी नीति खोलें',
+    privacyAccountDeletion: 'खाता हटाने का अनुरोध करें',
     close: 'बंद करें',
     paused: 'रुका हुआ',
     resume: 'जारी रखें',
@@ -1121,6 +1124,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     privacySectionBillingBody:
       'વૈકલ્પિક ખરીદી (જાહેરાતો દૂર કરવી અને Arrow Coins પેક) Google Play Billing દ્વારા સુરક્ષિત રીતે થાય છે. અમે તમારા કાર્ડ કે ચુકવણીની વિગતો સંગ્રહતા નથી.',
     privacyExternalLink: 'ઓનલાઇન સંપૂર્ણ નીતિ ખોલો',
+    privacyAccountDeletion: 'એકાઉન્ટ કાઢી નાખવાની વિનંતી કરો',
     close: 'બંધ કરો',
     paused: 'થોભાવેલ',
     resume: 'ચાલુ રાખો',

@@ -35,6 +35,7 @@ export function createPrivacyPolicyHtml() {
       .brand { margin: 0 0 12px; color: #6655d9; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
       h1 { margin: 0; color: #111827; font-size: clamp(2rem, 7vw, 3rem); letter-spacing: -.04em; line-height: 1.1; }
       .subtitle { margin: 12px 0 32px; color: #64748b; font-size: 1rem; }
+      .meta { margin: -24px 0 32px; color: #64748b; font-size: .9rem; }
       article { line-height: 1.7; }
       article > p { margin: 0 0 28px; color: #334155; font-size: 1.05rem; }
       section { margin: 26px 0 0; }
@@ -53,13 +54,14 @@ export function createPrivacyPolicyHtml() {
         <p class="brand">KenoraTech · Arrows Logic Escape</p>
         <h1>Privacy Policy</h1>
         <p class="subtitle">${escapeHtml(PRIVACY_POLICY_CONTENT.title)}</p>
+        <p class="meta">Last updated: December 5, 2026</p>
       </header>
       <article>
         <p>${escapeHtml(PRIVACY_POLICY_CONTENT.summary)}</p>${sections}
       </article>
       <footer>
         <p>Questions about privacy? <a href="mailto:support@kenoratech.com">support@kenoratech.com</a></p>
-        <a href="https://kenoratech.com">KenoraTech website</a>
+        <a href="https://kenoratech.com">KenoraTech website</a> · <a href="/delete-account">Request account deletion</a>
       </footer>
     </main>
   </body>

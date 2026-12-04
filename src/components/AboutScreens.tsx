@@ -9,7 +9,9 @@ import { ABOUT_DESCRIPTION, ABOUT_LABELS, TERMS_SECTIONS, TERMS_UPDATED_AT, type
 import { copySupportText, getWebAppVersion, loadSupportDiagnostics, OFFICIAL_WEBSITE, openExternalWebsite, openSupportEmail, PLAY_STORE_URL, shareNativeLegalSource, SUPPORT_EMAIL } from '../game/appSupport';
 import { createSupportDraft, SUPPORT_CATEGORIES, type SupportCategory, type SupportDiagnostics } from '../game/supportDraft';
 
-const PRIVACY_POLICY_URL = (import.meta.env.VITE_PRIVACY_POLICY_URL as string | undefined)?.trim() || '';
+const API_BASE_URL = (import.meta.env.VITE_ARROWS_API_URL as string | undefined)?.trim().replace(/\/$/, '') || '';
+const PRIVACY_POLICY_URL = (import.meta.env.VITE_PRIVACY_POLICY_URL as string | undefined)?.trim() || (API_BASE_URL ? `${API_BASE_URL}/privacy-policy` : '');
+const ACCOUNT_DELETION_URL = API_BASE_URL ? `${API_BASE_URL}/delete-account` : '';
 
 interface AboutSettingsScreenProps {
   language: AppLanguage;
@@ -115,6 +117,9 @@ export const AboutSettingsScreen: React.FC<AboutSettingsScreenProps> = ({ langua
             </section>)}
             {PRIVACY_POLICY_URL && <button type="button" onClick={() => openWebsite(PRIVACY_POLICY_URL)} className="min-h-11 inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold hover:underline">
               {t.privacyExternalLink}<ExternalLink className="w-3.5 h-3.5" />
+            </button>}
+            {ACCOUNT_DELETION_URL && <button type="button" onClick={() => openWebsite(ACCOUNT_DELETION_URL)} className="min-h-11 inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold hover:underline">
+              {t.privacyAccountDeletion}<ExternalLink className="w-3.5 h-3.5" />
             </button>}
             <button type="button" onClick={onBack} className="w-full h-11 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold cursor-pointer">{t.gotIt}</button>
           </article>}

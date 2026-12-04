@@ -1,6 +1,6 @@
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export const API_ROUTES: Array<{ method: Method; path: string; summary: string; tag: string }> = [
-  ['get','/health/live','Liveness probe','Health'], ['get','/health/ready','Readiness probe','Health'], ['get','/health','Legacy readiness alias','Health'], ['get','/privacy-policy','Read public privacy policy page','Legal'], ['get','/api/v1/openapi.json','OpenAPI contract','Health'],
+  ['get','/health/live','Liveness probe','Health'], ['get','/health/ready','Readiness probe','Health'], ['get','/health','Legacy readiness alias','Health'], ['get','/privacy-policy','Read public privacy policy page','Legal'], ['get','/delete-account','Read public account deletion instructions','Legal'], ['get','/api/v1/openapi.json','OpenAPI contract','Health'],
   ['get','/api/v1/player/auth/status','Email authentication availability','Authentication'], ['post','/api/v1/player/auth/email/request','Request sign-in email code','Authentication'], ['post','/api/v1/player/auth/email/verify','Verify sign-in email code','Authentication'], ['post','/api/v1/player/auth/browser-session','Exchange bearer for secure browser session cookie','Authentication'], ['post','/api/v1/player/auth/email/link/request','Request email-link code','Authentication'], ['post','/api/v1/player/auth/email/link/verify','Link email identity','Authentication'],
   ['get','/api/v1/player/identity','Read linked identity','Player'], ['get','/api/v1/player/sessions','List active sessions','Sessions'], ['delete','/api/v1/player/sessions/:sessionId','Revoke one session','Sessions'], ['post','/api/v1/player/logout','Revoke current session','Sessions'], ['post','/api/v1/player/logout-all','Revoke all sessions','Sessions'], ['get','/api/v1/player/me','Read account snapshot','Player'], ['post','/api/v1/player/me/report','Record unverified legacy progress','Progress'], ['post','/api/v1/player/migrate','Submit legacy migration for review','Migration'], ['post','/api/v1/player/sync','Synchronize account progress','Synchronization'], ['get','/api/v1/player/daily-reward/history','Read daily login reward history','Rewards'], ['post','/api/v1/player/daily-reward/claim','Claim daily login reward','Rewards'], ['post','/api/v1/player/me/delete','Delete player account','Player'],
   ['get','/api/v1/wallet','Read authoritative wallet','Wallet'], ['post','/api/v1/wallet/spend','Spend coins on game utilities','Wallet'], ['get','/api/v1/coin-packages','List enabled coin packages','Billing'], ['get','/api/v1/shop/cosmetics','List cosmetics','Cosmetics'], ['post','/api/v1/shop/purchase','Purchase cosmetic','Cosmetics'], ['post','/api/v1/redeem','Redeem code','Rewards'],
@@ -34,6 +34,13 @@ const requestSchemas: Record<string, unknown> = {
 
 function normalizedPath(path: string) { return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}'); }
 function operation(route: typeof API_ROUTES[number]) {
+  if (route.path === '/privacy-policy' || route.path === '/delete-account') {
+    return {
+      operationId: `${route.method}_${route.path.slice(1).replace(/-/g, '_')}`,
+      summary: route.summary, tags: [route.tag],
+      responses: { '200': { description: 'Public HTML page.', content: { 'text/html': { schema: { type: 'string' } } } } },
+    };
+  }
   const security = route.path.startsWith('/api/v1/admin/') ? adminSecurity : bearerOnly.has(route.path) ? bearerSecurity : undefined;
   const parameters = [...route.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => ({ name: match[1], in: 'path', required: true, schema: { type: 'string' } }));
   const key = `${route.method.toUpperCase()} ${route.path}`;

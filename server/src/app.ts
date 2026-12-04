@@ -22,6 +22,7 @@ import { analyticsRouter } from './modules/analytics-routes.js';
 import { giveawayRouter } from './modules/giveaway-routes.js';
 import { OPENAPI_DOCUMENT } from './openapi.js';
 import { isTrustedBrowserOrigin } from './middleware/player.js';
+import { accountDeletionHtml } from './legal/account-deletion.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -88,6 +89,15 @@ async function sendReadiness(_req: express.Request, res: express.Response) {
 app.get('/health/ready', sendReadiness);
 // Keep the existing Render and client health-check path as a readiness alias.
 app.get('/health', sendReadiness);
+app.get('/delete-account', (_req, res) => {
+  res.set({
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Language': 'en',
+    'X-Robots-Tag': 'index, follow',
+  });
+  res.type('html').send(accountDeletionHtml);
+});
 app.use('/api/v1/player', playerRouter);
 app.use('/api/v1', economyRouter);
 app.use('/api/v1', gameplayRouter);

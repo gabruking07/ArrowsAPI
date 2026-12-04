@@ -1,22 +1,42 @@
 export const PRIVACY_POLICY_CONTENT = {
   title: 'Arrows Logic Escape · Privacy & Ad Consent',
-  summary: 'Arrows Logic Escape keeps your puzzle progress on your device unless you choose cloud sync or sign in.',
+  summary: 'This policy describes information handled by Arrows Logic Escape, published by KenoraTech, when you play, sign in, synchronize progress, view ads or buy an in-game item. For privacy questions, contact support@kenoratech.com.',
   sections: [
     {
-      title: '1. Game Progress & Settings',
-      body: 'Levels, stars, coins, hints, streaks, player name, and preferences are stored locally. If you sign in or enable cloud sync, Arrows stores your synced game progress and settings with your player account.',
+      title: 'Information stored on your device',
+      body: 'The game stores puzzle progress, coins, hints, streaks, player name, settings and notification preferences on your device. Local reminders are scheduled by Android and are not sent by a push-notification server. Clearing app storage or uninstalling the game removes local app data, subject to your device backup settings.',
     },
     {
-      title: '2. Email sign-in',
-      body: 'Email OTP codes are sent through Resend. Arrows stores your email address and account sign-in identifiers to sign you in and sync progress. Deleting your cloud player account deletes its linked identity data.',
+      title: 'Account and cloud data',
+      body: 'If you sign in or use cloud synchronization, the game service handles your email address, generated player identifier, display name, active sign-in sessions, and the progress and settings you synchronize. It also processes gameplay completion, level or puzzle identifiers, reward claims, inventory, achievements, coin balance and purchase status to synchronize your account and verify game rewards.',
     },
     {
-      title: '3. Advertising & Consent (Google AdMob)',
-      body: 'Free users may see banner, interstitial, app-open, or optional rewarded ads served by Google AdMob. AdMob may collect device advertising identifiers and diagnostics subject to Google privacy policies and your regional consent choice.',
+      title: 'Email sign-in',
+      body: 'Email sign-in codes are sent through Resend. The game stores your email address for sign-in and account linking. Verification codes are stored as protected hashes and expire after 10 minutes. Do not share a verification code with anyone.',
     },
     {
-      title: '4. In-App Purchases (Google Play)',
-      body: 'Optional one-time purchases (Remove Ads and Arrow Coins packs) are processed securely by Google Play Billing. We do not collect or store your payment card or billing details.',
+      title: 'Optional gameplay analytics',
+      body: 'Optional gameplay analytics are off unless you enable them in Settings. When enabled, the game sends basic puzzle-completion events and the game mode. You can turn analytics off in Settings; this deletes the analytics events stored for your account. Events expire automatically after 90 days.',
+    },
+    {
+      title: 'Advertising and privacy choices',
+      body: 'Players who have not removed ads may receive banner, interstitial, app-open or optional rewarded ads through Google AdMob. Google advertising services may process device identifiers, ad interactions and diagnostics to deliver, measure and protect ads, subject to your regional choices and Google policies. Available ad privacy choices can be managed in the game Settings. See policies.google.com/privacy and support.google.com/admob/answer/6128543.',
+    },
+    {
+      title: 'Purchases',
+      body: 'Optional in-app purchases are processed by Google Play Billing. Google handles payment details. The game service receives information needed to validate a purchase, such as the product, order reference and a protected hash of the purchase token. The game developer does not receive or store your payment card number.',
+    },
+    {
+      title: 'Service providers',
+      body: 'The game uses Render and MongoDB Atlas to operate the game service and database, Resend to deliver sign-in emails, and Google for advertising and Google Play purchases. We do not sell your email address. Information may be disclosed if required by law or needed to protect the game, players or payment integrity.',
+    },
+    {
+      title: 'Retention and account deletion',
+      body: 'You can delete a signed-in account from the Cloud account controls in the game, or request deletion without the app at /delete-account. Deletion removes the linked email identity, active sessions, synchronized progress, inventory, achievements, gameplay and analytics records, migration and synchronization records, and giveaway entries. The service keeps a deleted-account record with the sign-in identity removed and the player-facing ID replaced. The current deletion flow retains some account-linked economy and purchase records, including the coin wallet and ledger, reward claims, redemptions, verified progress, ad-reward sessions, purchase verification records and inactive entitlements. Minimal security and audit records may also remain for balance integrity, purchase/refund reconciliation, abuse prevention, disputes or legal obligations. The retained game economy and purchase records do not currently have an automatic expiry. Contact support to request a review of retained information. Google Play may separately retain purchase records under its own policies.',
+    },
+    {
+      title: 'Security and contact',
+      body: 'Connections to the game service use HTTPS, with access controls and safeguards designed to protect account information. No internet service can guarantee absolute security. For privacy questions or requests, contact support@kenoratech.com. Arrows Logic Escape does not ask players to provide a date of birth. A parent or guardian who believes a child has provided an email address for an account can contact support.',
     },
   ],
 } as const;

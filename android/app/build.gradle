@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+def arrowsUploadKeyPath = System.getenv('ARROWS_UPLOAD_KEYSTORE_PATH')?.trim()
+def arrowsUploadKeyStorePassword = System.getenv('ARROWS_UPLOAD_KEYSTORE_PASSWORD')
+def arrowsUploadKeyAlias = System.getenv('ARROWS_UPLOAD_KEY_ALIAS')?.trim()
+def arrowsUploadKeyPassword = System.getenv('ARROWS_UPLOAD_KEY_PASSWORD')
+def arrowsReleaseSigningConfigured = [
+    arrowsUploadKeyPath,
+    arrowsUploadKeyStorePassword,
+    arrowsUploadKeyAlias,
+    arrowsUploadKeyPassword,
+].every { it != null && !it.toString().isEmpty() }
+
 android {
     namespace = "com.arrows.puzzle"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,10 +27,37 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (arrowsReleaseSigningConfigured) {
+            release {
+                storeFile file(arrowsUploadKeyPath)
+                storePassword arrowsUploadKeyStorePassword
+                keyAlias arrowsUploadKeyAlias
+                keyPassword arrowsUploadKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
+            if (arrowsReleaseSigningConfigured) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def releaseArtifactRequested = taskGraph.allTasks.any { task ->
+        task.path == ':app:bundleRelease' || task.path == ':app:assembleRelease'
+    }
+    if (releaseArtifactRequested) {
+        if (!arrowsReleaseSigningConfigured) {
+            throw new GradleException('Release APK/AAB generation requires ARROWS_UPLOAD_KEYSTORE_PATH, ARROWS_UPLOAD_KEYSTORE_PASSWORD, ARROWS_UPLOAD_KEY_ALIAS, and ARROWS_UPLOAD_KEY_PASSWORD. No unsigned release artifact was generated.')
+        }
+        if (!file(arrowsUploadKeyPath).isFile()) {
+            throw new GradleException('ARROWS_UPLOAD_KEYSTORE_PATH does not point to an existing upload keystore.')
         }
     }
 }

@@ -12,7 +12,7 @@ Snapshot: 2026-12-04.
 | Admin API/contract | Implemented in Arrows source; portal integration pending | 43 admin routes and 43 contract operations, version 1.1.0. External portal untouched. |
 | Achievements/giveaways/analytics | Client and server source integrated | UI and API paths exist; transaction/provider/device behavior not end-to-end verified. |
 | Migration | Dry-run and test-only apply guard implemented | server/src/scripts/migrate-backend-v2.ts; not executed against any database. |
-| Web/server build | Alternate output builds pass | Default ignored dist output paths fail with EPERM in this environment. |
+| Web/server build | Current client build passes; backend emit passed in prior audit | Historical ignored-output EPERM was resolved for the current client build; Android native build still needs JDK 21. |
 | Android APK | BLOCKED | SDK path does not exist; no APK artifact was generated. |
 | Production release | NOT READY | Mongo integration, providers, Android and external portal checks remain. |
 

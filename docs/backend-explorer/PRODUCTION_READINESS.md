@@ -13,7 +13,7 @@ Status: NOT PRODUCTION READY. This is a source and local-check assessment, not a
 | Achievements/giveaways | Server-side eligibility and reward claims are connected to the game UI. | Exercise DB transactions and multi-instance scheduled draw behavior. |
 | Analytics/privacy | Event allowlist and account consent endpoint/UI exist; deletion action is reachable. | Review deployed retention/legal requirements and exercise deletion on staging. |
 | API contract | 93 API routes; 43 admin routes covered by 43 contract operations. | Complete payload/response compatibility review; update external portal separately. |
-| Web/server build | Alternate output builds pass; default ignored output paths fail with EPERM. | Resolve build-output permission behavior in the release build environment. |
+| Web/server build | Current client build passes; backend emit passed in the prior audit. | Android native build needs JDK 21; default build-output permission issue no longer blocks the current client build. |
 | Android | SDK is absent and no APK was created. | Install SDK/build tools, run Capacitor sync, debug build, installation and native plugin checks. |
 | Database migration | Safe migration script defaults to dry run and rejects production apply. | Review dry-run output on a dedicated test replica set and prepare a separately approved production plan. |
 

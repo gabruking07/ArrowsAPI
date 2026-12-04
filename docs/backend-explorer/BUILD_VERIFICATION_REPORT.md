@@ -4,24 +4,17 @@ Snapshot: 2026-12-04.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Root TypeScript check | PASS | npm.cmd run lint, tsc --noEmit |
-| Server TypeScript check | PASS | tsc --noEmit from server |
-| Frontend build | PASS with warning | npm.cmd run build:client -- --outDir .codex-verify-client; 1,754 modules; main JS 563.15 kB minified and 156.93 kB gzip |
-| Default frontend output | BLOCKED | Vite could not clear ignored dist/assets; EPERM |
-| Backend TypeScript emit | PASS to alternate output | tsc -p server/tsconfig.json --outDir .codex-verify-server |
-| Default backend output | BLOCKED | npm.cmd run build:server could not write server/dist; EPERM |
-| Admin contract | PASS | 43 operations, 7 artifacts |
-| Android assembleDebug | NOT RUN | SDK path absent; adb and sdkmanager unavailable |
-| APK artifact | NOT GENERATED | No current APK was created |
+| Root TypeScript check | PASS | `npm.cmd run lint` |
+| Frontend production build | PASS with advisory | `npm.cmd run build:client`; Vite 8.4 transformed 1,754 modules; main JS 563.13 kB minified / 156.93 kB gzip. |
+| Backend TypeScript emit | PASS | `npm.cmd run build:server` previously emitted successfully under elevated workspace access. |
+| Admin contract | PASS | 43 operations, 7 artifacts. |
+| Capacitor sync | PASS | `npm.cmd run android:sync`; web assets copied and 3 plugins updated. |
+| Android SDK | FOUND | Ignored Gradle cache contains API 36, build-tools 35/36, platform tools and licenses; ignored `android/local.properties` points to it. |
+| Android debug Gradle build | BLOCKED | Available JDK 17; project config requests Java source release 21 (`invalid source release: 21`). |
+| End-to-end `android:debug` | BLOCKED at native compile | Vite build and Capacitor sync completed, then Gradle failed at Java source release 21. |
+| End-to-end `android:bundle` | Safely blocked | Production build and Capacitor sync completed; Gradle signing guard rejected the release bundle before artifact generation because no upload key was configured. |
+| Release signing guard | PASS | Release task graph is rejected when signing variables or the keystore file are missing. |
+| Current APK/AAB | NONE | No fresh APK or AAB was created. Existing debug APK is stale. |
+| Device discovery | NO TARGET | ADB daemon starts and lists no connected device/emulator. |
 
-The Java 17 installation and Gradle wrapper exist, but Android SDK/platform/build tools are missing. Do not distribute any pre-existing APK as the output of this source state. The temporary web and server outputs were verification artifacts.
-
-~~~mermaid
-flowchart TD
-Lint[TypeScript checks pass] --> Web[Alternate frontend build passes]
-Lint --> Server[Alternate backend emit passes]
-Web --> Warn[Main chunk exceeds 500 kB]
-Server --> Default[Default ignored dist output has EPERM]
-Web --> Android{Android SDK present?}
-Android -->|No| NoApk[No APK generated]
-~~~
+The prior EPERM issue affected ignored output directories owned by another local account. Those verified generated directories were removed, and the current standard `dist/` client build succeeds. The main JS chunk remains above Vite's 500 kB advisory threshold. See [ANDROID_RELEASE_BUILD_GUIDE](./ANDROID_RELEASE_BUILD_GUIDE.md) and [RELEASE_ARTIFACT_REPORT](./RELEASE_ARTIFACT_REPORT.md).

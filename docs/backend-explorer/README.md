@@ -35,24 +35,24 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - NOT APPLICABLE: 0
 - API operations: 93; admin operations: 43; shared admin contract operations: 43.
 - Mongoose model exports: 41.
-- Current explorer inventory: 96 Markdown files, including three final correction reports. The preceding audit snapshot recorded 93 files before those reports were added.
-- Unit tests: 30 distinct passes; standalone security suite adds 2 repeated passes; one MongoDB integration test skipped.
-- Alternate frontend and backend builds passed. Default ignored output paths returned EPERM. Android SDK is absent; no APK was generated.
+- Current explorer inventory: 104 Markdown files, including 8 release preparation documents added in the final release audit.
+- Unit tests: 34 distinct passes (15 root/script and 19 server); standalone security command repeats 2; one MongoDB integration test skipped.
+- Standard client build, admin contract and Capacitor sync passed. The SDK is present in the ignored local Gradle cache; native compilation is blocked by JDK 17 vs. configured Java 21. No current APK/AAB was generated.
 
 ## Current external and verification blockers
 
 - MongoDB transaction/concurrency behavior and live provider flows remain unverified.
-- Android build and APK generation are blocked by the missing SDK.
+- Android native compilation and APK/AAB generation are blocked by the missing JDK 21 and upload signing configuration; no device was attached.
 - External admin portal migration to contract v1.1.0 and scoped credentials remains separate.
 - Route/controller/service/repository separation is incomplete and OpenAPI response schemas remain generic.
 - The prior progression, achievement, giveaway and analytics-consent findings are corrected in source; see FINAL_CORRECTION_REPORT.md.
 
 ## Recommended next steps
 
-1. Run backend DB tests against a dedicated transaction-capable test database.
-2. Install the Android SDK and verify a debug APK on a device.
-3. Coordinate ADMIN_INTEGRATION_HANDOFF.md with the portal owner.
-4. Verify provider settings and lifecycle flows on staging.
+1. Install JDK 21, build a fresh debug APK and verify it on a device.
+2. Identify the Play Console upload identity and build a signed AAB using the existing upload key.
+3. Run backend DB tests against a dedicated transaction-capable test database and verify provider flows on staging.
+4. Coordinate ADMIN_INTEGRATION_HANDOFF.md with the external portal owner.
 
 ## Documentation index
 
@@ -63,9 +63,11 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [ADMOB_SSV_FLOW](./ADMOB_SSV_FLOW.md)
 - [ANALYTICS_FLOW](./ANALYTICS_FLOW.md)
 - [ANDROID_BACKEND_COMMUNICATION](./ANDROID_BACKEND_COMMUNICATION.md)
+- [ANDROID_RELEASE_BUILD_GUIDE](./ANDROID_RELEASE_BUILD_GUIDE.md)
 - [ANDROID_INTEGRATION_REPORT](./ANDROID_INTEGRATION_REPORT.md)
 - [ANDROID_NATIVE_INTEGRATIONS](./ANDROID_NATIVE_INTEGRATIONS.md)
 - [ANTI_CHEAT_ARCHITECTURE](./ANTI_CHEAT_ARCHITECTURE.md)
+- [APP_REVIEW_ACCESS_GUIDE](./APP_REVIEW_ACCESS_GUIDE.md)
 - [API_COMPATIBILITY_REPORT](./API_COMPATIBILITY_REPORT.md)
 - [API_CONTRACT_VERIFICATION](./API_CONTRACT_VERIFICATION.md)
 - [API_ENDPOINT_CATALOG](./API_ENDPOINT_CATALOG.md)
@@ -88,6 +90,7 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [CONTROLLER_FLOW](./CONTROLLER_FLOW.md)
 - [COSMETIC_PURCHASE_FLOW](./COSMETIC_PURCHASE_FLOW.md)
 - [DAILY_REWARD_FLOW](./DAILY_REWARD_FLOW.md)
+- [DATA_SAFETY_PREPARATION](./DATA_SAFETY_PREPARATION.md)
 - [DATA_RETENTION_POLICY](./DATA_RETENTION_POLICY.md)
 - [DATABASE_ARCHITECTURE](./DATABASE_ARCHITECTURE.md)
 - [DATABASE_INDEXES](./DATABASE_INDEXES.md)
@@ -110,12 +113,14 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [FINAL_CORRECTION_REPORT](./FINAL_CORRECTION_REPORT.md)
 - [FINAL_IMPLEMENTATION_STATUS](./FINAL_IMPLEMENTATION_STATUS.md)
 - [FINAL_PRODUCTION_READINESS](./FINAL_PRODUCTION_READINESS.md)
+- [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md)
 - [FRONTEND_INTEGRATION_REPORT](./FRONTEND_INTEGRATION_REPORT.md)
 - [FUNCTION_DEPENDENCY_GRAPH](./FUNCTION_DEPENDENCY_GRAPH.md)
 - [GAME_PROGRESS_FLOW](./GAME_PROGRESS_FLOW.md)
 - [GAME_WORKFLOWS](./GAME_WORKFLOWS.md)
 - [GAMEPLAY_VERIFICATION_FLOW](./GAMEPLAY_VERIFICATION_FLOW.md)
 - [GIVEAWAY_FLOW](./GIVEAWAY_FLOW.md)
+- [GOOGLE_PLAY_RELEASE_CHECKLIST](./GOOGLE_PLAY_RELEASE_CHECKLIST.md)
 - [GOOGLE_PLAY_RTDN_FLOW](./GOOGLE_PLAY_RTDN_FLOW.md)
 - [IMPLEMENTATION_STATUS](./IMPLEMENTATION_STATUS.md)
 - [IN_APP_PURCHASE_FLOW](./IN_APP_PURCHASE_FLOW.md)
@@ -127,6 +132,7 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [MIDDLEWARE_FLOW](./MIDDLEWARE_FLOW.md)
 - [MODEL_AND_SCHEMA_CATALOG](./MODEL_AND_SCHEMA_CATALOG.md)
 - [OFFLINE_REWARD_FLOW](./OFFLINE_REWARD_FLOW.md)
+- [OWNER_CONFIGURATION_CHECKLIST](./OWNER_CONFIGURATION_CHECKLIST.md)
 - [ORIGINAL_ISSUES_RESOLUTION](./ORIGINAL_ISSUES_RESOLUTION.md)
 - [PERFORMANCE_REPORT](./PERFORMANCE_REPORT.md)
 - [PLAYER_WORKFLOWS](./PLAYER_WORKFLOWS.md)
@@ -137,6 +143,8 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [PURCHASE_REFUND_FLOW](./PURCHASE_REFUND_FLOW.md)
 - [README](./README.md)
 - [REDEEM_CODE_FLOW](./REDEEM_CODE_FLOW.md)
+- [RELEASE_ARTIFACT_REPORT](./RELEASE_ARTIFACT_REPORT.md)
+- [RELEASE_SIGNING_GUIDE](./RELEASE_SIGNING_GUIDE.md)
 - [REMAINING_ISSUES](./REMAINING_ISSUES.md)
 - [REQUEST_RESPONSE_FLOW](./REQUEST_RESPONSE_FLOW.md)
 - [REQUIREMENTS_TRACEABILITY_MATRIX](./REQUIREMENTS_TRACEABILITY_MATRIX.md)
@@ -153,4 +161,4 @@ Historical note: the 650-row status distribution below comes from the prior audi
 - [WALLET_ARCHITECTURE](./WALLET_ARCHITECTURE.md)
 - [WALLET_RECONCILIATION](./WALLET_RECONCILIATION.md)
 
-The final correction report documents source changes and verification limits. See FINAL_CORRECTION_REPORT.md, FINAL_IMPLEMENTATION_STATUS.md and FINAL_PRODUCTION_READINESS.md for current results.
+The final release report documents current source changes, verification evidence and build/owner blockers. See FINAL_RELEASE_REPORT.md, GOOGLE_PLAY_RELEASE_CHECKLIST.md and OWNER_CONFIGURATION_CHECKLIST.md; prior requirement status totals are historical.

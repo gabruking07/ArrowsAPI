@@ -14,7 +14,7 @@ The initial audit pass changed only Markdown and did not touch application, Andr
 - Registered API method/path operations and OpenAPI manifest entries: 93; static route-drift test passed.
 - Mongoose model declarations: 41.
 - Current backend-explorer Markdown file count: 96, including the three final correction reports.
-- Current unit test definitions: 30 distinct passes; the security command repeats two; one database integration test was skipped. Details in TEST_EXECUTION_REPORT.md.
+- Current unit test definitions: 34 distinct passes (15 root/script and 19 server); the security command repeats two; one database integration test was skipped. Details in TEST_EXECUTION_REPORT.md.
 
 ## Findings
 

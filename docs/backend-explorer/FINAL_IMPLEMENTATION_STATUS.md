@@ -1,27 +1,35 @@
 # Final implementation status
 
-Snapshot date: 2026-12-04.
+Snapshot: 2026-12-04.
 
-## Current repository counts
+## Repository inventory
 
-| Inventory | Current count | How counted |
+| Inventory | Count | Evidence |
 |---|---:|---|
-| Registered API operations | 93 | `server/src/openapi.ts` `API_ROUTES` |
-| Admin API operations | 43 | Registered operations whose path begins `/api/v1/admin/` |
-| Shared admin contract operations | 43 | `shared/contracts/admin/v1/openapi.json`; contract checker passes |
-| Mongoose model exports | 41 | `mongoose.model(...)` exports in `server/src/database/models/` |
-| Backend explorer Markdown files | 96 | `rg --files docs/backend-explorer -g '*.md'` |
+| Registered API operations | 93 | `server/src/openapi.ts` |
+| Admin API operations | 43 | Registered `/api/v1/admin/` operations |
+| Shared admin contract operations | 43 | Contract checker |
+| Mongoose model registrations | 41 | `server/src/database/models/` |
+| Declared model indexes | 45 | `.index(...)` calls in model sources |
+| Explorer Markdown documents | 104 | 96 prior files plus 8 release documents |
 
-The prior 650-requirement status distribution is a historical baseline only. Several rows use the same generic source evidence for unrelated requirements and the aggregate categories were not regenerated after this correction. Treating the earlier totals as current would be misleading.
+The old 650-row matrix is retained for traceability but its repeated generic evidence prevents trustworthy current completion totals. It has not been fully reclassified requirement by requirement.
 
-## Feature state
+## Source implementation
 
-Core API and client features are implemented in source for email account sessions, offline progress sync, verified gameplay, wallet ledger operations, daily rewards, purchases, AdMob rewards, achievements, giveaways, analytics consent, cosmetics, redeem codes and configuration. Source implementation is not equivalent to verified production behavior.
+Source paths cover email account sessions, offline progress sync, verified gameplay, wallet ledger operations, daily rewards, purchases and refunds, AdMob rewards, achievements, giveaways, analytics consent, cosmetics, redeem codes and configuration. This inventory confirms source presence only; it does not establish database, provider, device or production behavior.
 
-Current verified checks: root and server TypeScript no-emit passed; 30 root/server unit tests passed; 2 security tests passed; the admin contract passed with 43 operations; frontend and backend emitted builds succeeded to alternate workspace output directories.
+## Checks run for this release audit
 
-Not verified: MongoDB transaction/concurrency behavior (integration test skipped), provider live flows, default ignored-directory build writes (EPERM), native Android compilation and APK output. The detailed evidence is in [TEST_EXECUTION_REPORT](./TEST_EXECUTION_REPORT.md), [BUILD_VERIFICATION_REPORT](./BUILD_VERIFICATION_REPORT.md), and [REMAINING_ISSUES](./REMAINING_ISSUES.md).
+- TypeScript no-emit check passed.
+- 15 client/script tests and 19 server tests passed; the separate 2-test security command passed and overlaps the server count.
+- The MongoDB integration test was skipped because `ARROWS_TEST_MONGODB_URI` is unset.
+- The 43-operation admin contract passed; client production build and Capacitor sync passed.
+- Android release build-mode tests passed. Gradle native debug compilation is blocked by installed JDK 17 vs. configured Java source 21. No current APK or AAB was built.
+- ADB found no attached device/emulator. No DB or live provider was contacted.
+
+See [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md), [TEST_EXECUTION_REPORT](./TEST_EXECUTION_REPORT.md), [BUILD_VERIFICATION_REPORT](./BUILD_VERIFICATION_REPORT.md), and [REMAINING_ISSUES](./REMAINING_ISSUES.md).
 
 ## Release status
 
-**NOT PRODUCTION READY.** This status remains until database-backed transaction tests, native Android build/device checks and staging verification of configured providers pass. The external admin portal also needs a separately coordinated v1.1.0 contract migration.
+**BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** A signed Play bundle, external privacy/deletion pages, JDK 21/device validation, database-backed tests, and staging provider checks are still required. The external KenoraTech admin portal remains outside repository scope.

@@ -73,8 +73,8 @@ import { PhoneShell } from './PhoneShell';
 const PRIVACY_POLICY_URL =
   (import.meta.env.VITE_PRIVACY_POLICY_URL as string | undefined)?.trim() || '';
 
-const PORTFOLIO_DISPLAY_URL = 'www.kenoratech/portfolio.com';
-const PORTFOLIO_HREF = 'https://www.kenoratech/portfolio.com';
+const PORTFOLIO_DISPLAY_URL = 'www.kenoratech.com';
+const PORTFOLIO_HREF = 'https://www.kenoratech.com/';
 
 const PortfolioPreviewBox: React.FC<{
   language: AppLanguage;

@@ -1,39 +1,31 @@
 # Final verification checklist
 
-Snapshot: 2026-12-04. Source implementation is not the same as provider, database or device verification.
+Snapshot: 2026-12-04. Source checks do not prove live provider, database, device or Play Console behavior.
 
-## Passed
+## Passed in this audit
 
-- [x] Root TypeScript check: npm.cmd run lint.
-- [x] Server TypeScript check: tsc --noEmit from server.
-- [x] Root unit tests: 11 passed, 0 failed.
-- [x] Server unit tests: 19 passed, 0 failed.
-- [x] Separate server security suite: 2 passed, 0 failed.
-- [x] Admin contract check: 43 operations, 7 artifacts.
-- [x] Frontend bundle: 1,754 modules; alternate output path succeeded.
-- [x] Backend emit build: alternate workspace output path succeeded.
-- [x] Static inventories: 93 API operations, 43 admin operations, 41 model exports.
+- [x] `npm.cmd run lint` TypeScript no-emit check.
+- [x] `npm.cmd test`: 15 client/script tests and 19 server tests passed; one DB integration test skipped.
+- [x] `npm.cmd run test:security`: 2 passed (included in the 19 server tests).
+- [x] `npm.cmd run contract:test`: 43 operations, 7 artifacts, manifest hash recorded in [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md).
+- [x] Vite production build to the normal `dist/` output; 1,754 modules transformed.
+- [x] `npm.cmd run android:sync`: current web assets and 3 Capacitor plugins synchronized.
+- [x] Android build-mode unit tests: debug selects sample ads; release APK/AAB modes select production ad configuration.
+- [x] Android manifest: `com.arrows.puzzle`, min API 24, target API 36; exported framework components use system permissions.
+- [x] Release signing guard rejects unsigned release artifact requests.
+- [x] ADB started and returned an empty device list.
+- [x] Full `android:debug` and `android:bundle` orchestration reaches the expected blockers after Vite/Capacitor sync; no shell interpolation warning remains in the wrapper launcher.
 
-## Blocked or not verified
+## Still blocked or unverified
 
-- [ ] MongoDB integration test: one test skipped because ARROWS_TEST_MONGODB_URI is unset. Transaction and concurrency behavior is not verified against MongoDB.
-- [ ] Android APK: ANDROID_HOME and ANDROID_SDK_ROOT refer to a directory that does not exist; adb and sdkmanager were not found.
-- [ ] Live Resend OTP delivery, Google Play purchase/RTDN/refund lifecycle, and AdMob signed callback.
-- [ ] External KenoraTech portal update and end-to-end contract compatibility.
-- [ ] Full admin response schemas and broad security/integration matrix.
-- [ ] Production migration plan and unique-index conflict scan.
+- [ ] JDK 21 native build: only JDK 17 is installed; Gradle debug compilation fails with `invalid source release: 21`.
+- [ ] Current APK/AAB: no fresh APK or AAB exists. The pre-existing APK is stale and excluded.
+- [ ] Device/emulator run: no target was attached.
+- [ ] Upload signing: no in-repository keystore or configured upload key was found; Play Console signing identity is owner-controlled and unknown here.
+- [ ] MongoDB integration and transaction/concurrency coverage: the one configured integration test was skipped because `ARROWS_TEST_MONGODB_URI` is absent.
+- [ ] Live Resend OTP, Google Play purchase/restore/RTDN/refund and AdMob SSV checks.
+- [ ] Hosted privacy policy and external account-deletion page; Play Data safety and account-review forms.
+- [ ] Final AAB 16 KB page-size validation.
+- [ ] Full current row-by-row reclassification of the 650-item requirements matrix; external portal compatibility.
 
-Default output directories dist and server/dist failed with EPERM; alternate output paths were used. No APK exists from this pass.
-
-~~~mermaid
-flowchart TD
-Source[Source corrections] --> Types[Root and server type checks pass]
-Types --> Unit[30 distinct unit tests pass]
-Unit --> DB{MongoDB test URI available?}
-DB -->|No| DBGap[Integration test skipped]
-Unit --> Web[Alternate web and server builds pass]
-Web --> SDK{Android SDK installed?}
-SDK -->|No| ApkGap[APK not generated]
-DBGap --> Release[Hold production release]
-ApkGap --> Release
-~~~
+Backend tests needed a temporary test-only `os.userInfo` fallback for a sandbox Node 26 `ENOMEM` user lookup; the temporary file was removed. No production DB, provider, deployment or Play Console action occurred.

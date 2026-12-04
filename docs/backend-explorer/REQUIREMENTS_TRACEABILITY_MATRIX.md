@@ -1,6 +1,6 @@
 # Requirements traceability matrix
 
-This matrix contains one row for every top-level and nested requirement bullet found in the available 26-section master prompt. Original bullet wording is retained; status reflects current repository evidence, not prior completion claims.
+This is an archived matrix of rows from the earlier 26-section master prompt. Its original wording and per-row classifications have not been re-audited against the current source. Do not treat any row status, repeated evidence citation, or historical aggregate as verified current completion evidence.
 
 Source paths and function-level evidence are grouped by the relevant requirement section where one execution path supports multiple bullets. A feature's source presence is not counted as test evidence: rows say when there is no dedicated test, and TEST_EXECUTION_REPORT.md lists the exact executed commands and unverified workflows. The final issue cell also gives a recommended resolution for each row.
 
@@ -8,7 +8,7 @@ Source prompt: local attachment titled ARROWS — COMPLETE BACKEND REFACTORING, 
 
 ## Correction status (2026-12-04)
 
-The 650 requirement rows below are retained from the earlier audit, but their aggregate status totals are historical and must not be treated as a current verified distribution. Several unrelated rows reuse generic source and test evidence. A complete row-by-row reclassification has not been performed, so the prior category totals are not reproduced as current results. Use FINAL_CORRECTION_REPORT.md and FINAL_IMPLEMENTATION_STATUS.md for the current implementation and verification summary.
+The 650 requirement rows below are retained for traceability only. Their aggregate status totals and individual status labels are historical; several unrelated rows reuse generic source and test evidence. A complete row-by-row reclassification has not been performed. Use FINAL_RELEASE_REPORT.md and FINAL_IMPLEMENTATION_STATUS.md for current implementation and verification evidence.
 
 | Corrected area | Current source evidence | Current verification limit |
 |---|---|---|
@@ -16,9 +16,9 @@ The 650 requirement rows below are retained from the earlier audit, but their ag
 | Wallet and sync | Revision/idempotency ledger operations, per-account event queues and jittered retry | No live database or cross-device integration test |
 | Admin authentication and contract | Explicit scoped permissions including legacy allowlist; 43 backend and contract operations | External portal not inspected; payload/response compatibility remains incomplete |
 | Achievements, giveaways and analytics consent | Server claim/participation APIs and connected client paths; consent and event allowlist | Database lifecycle and device behavior not end-to-end tested |
-| Release artifacts | Web and backend builds pass to alternate workspace directories | Android SDK is absent; no APK was generated |
+| Release artifacts | Standard web build and Capacitor sync pass; local SDK cache contains API 36 | Android native build is blocked by JDK 17 vs. required Java 21; no current APK/AAB was generated |
 
-Historical status totals: IMPLEMENTED AND VERIFIED — 56; IMPLEMENTED BUT NOT FULLY TESTED — 270; IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED — 44; PARTIALLY IMPLEMENTED — 270; NOT IMPLEMENTED — 8; BROKEN — 0; BLOCKED — 2; NOT APPLICABLE — 0. Total requirement bullets: 650. These figures are not current measured status totals.
+Historical status totals from the earlier audit (not current measured status): IMPLEMENTED AND VERIFIED — 56; IMPLEMENTED BUT NOT FULLY TESTED — 270; IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED — 44; PARTIALLY IMPLEMENTED — 270; NOT IMPLEMENTED — 8; BROKEN — 0; BLOCKED — 2; NOT APPLICABLE — 0. Total archived requirement bullets: 650.
 
 | Requirement ID | Original requirement | Implementation status | Source evidence | Test evidence | Remaining issue |
 |---|---|---|---|---|---|

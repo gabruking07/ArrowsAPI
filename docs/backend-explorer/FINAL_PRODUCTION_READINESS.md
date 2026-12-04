@@ -1,20 +1,23 @@
 # Final production readiness
 
-**Status: NOT PRODUCTION READY — verification blockers remain.** Snapshot date: 2026-12-04.
+**Status: BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** Snapshot: 2026-12-04.
 
-| Area | Source state | Required verification before release |
+| Area | Current evidence | Required before release |
 |---|---|---|
-| Progression and gameplay rewards | Server `VerifiedProgress`, generated puzzle identity and batch completion validation are implemented. | Database-backed transaction, replay, partial-batch and progression attack tests. |
-| Wallet | Ledger idempotency, debt handling and wallet revision fencing are implemented. | Replica-set concurrency tests, wallet reconciliation run and migration review. |
-| Authentication | Resend OTP and browser session-cookie source flows are implemented; native credentials use the secure-storage plugin. | Live OTP delivery, expiry/revocation and native device tests. |
-| Admin authentication | HMAC canonical request, nonce replay defense and explicit credential permission lists are implemented. | Rotate deployment keys; validate the external portal against contract v1.1.0. |
-| Billing and refunds | Provider verification and durable purchase work are present. | Google API service account, RTDN/Pub/Sub, licensed purchase, restore and refund lifecycle on staging. |
-| AdMob | Signed SSV and pending reward reconciliation are present. | Configure ad unit/SSV URL and verify callback/credit on a test device. |
-| Achievements and giveaways | Server claim rules and player viewing/claim UI are implemented. | Mongo transaction tests, lifecycle worker multi-instance test and client/device checks. |
-| Analytics and privacy | Consent and event schemas are enforced by the API; account deletion is reachable from Profile. | Consent, deletion retention and legal policy review in the deployed environment. |
-| Contracts | Admin contract v1.1.0 contains 43 operations and passes `contract:test`. | External portal adopts the bundle and verifies payload/error compatibility. |
-| Web build | Vite bundle built successfully to `.codex-verify-client`; main chunk is 563.15 kB. | Resolve ignored `dist` output permission issue and review chunk warning. |
-| Backend build | TypeScript emit succeeded to `.codex-verify-server`. | Default ignored `server/dist` output returned `EPERM`; resolve the workspace output permission before using the default build command. |
-| Android | SDK not installed at configured paths; no APK generated. | Install SDK/build tools, run Capacitor sync, `assembleDebug`, and test installation. |
+| Gameplay and progression | Verified progression gate and deterministic puzzle verifier; unit tests pass. | MongoDB transaction, replay, concurrency and partial-batch tests. |
+| Wallet and sync | Ledger idempotency, refund debt handling and revision fencing; unit tests pass. | Replica-set contention tests, reconciliation and reviewed migration/index plan. |
+| Authentication | Email session and native secure credential source paths exist. | Live email delivery/expiry checks and native sign-in/logout/account-link device run. |
+| Admin authentication | Scoped credentials, HMAC signing, nonce replay protection and 43-operation contract. | Rotate staging secrets; external portal compatibility is not checked or changed here. |
+| Billing and refunds | Server purchase verification, durable retries and refund handling; Billing Library 9.1.0 is present in the native purchase dependency. | Test purchase, restore, RTDN, refund/void reconciliation against Play test products and staging credentials. |
+| AdMob | Test/live ad selection, consent flow and signed SSV source paths exist. | Verify live IDs, privacy messaging, test-device behavior and SSV credit on a device. |
+| Account deletion and privacy | In-app deletion action exists; backend deletion flow exists. | Host privacy policy and external deletion page; complete Play Data safety answers and verify retention. |
+| Google Play Android policy | Compiled target is API 36; Android manifest has billing and Ad ID permissions. | Complete Data safety, advertising ID and content declarations; verify target, final bundle and policy forms in Console. |
+| Native Android | SDK platform 36 and build tools are cached; `android:sync` passed. Debug Gradle compile stops at `invalid source release: 21` with installed JDK 17. | Install JDK 21, build debug APK, install and exercise on a device; resolve min-API support discrepancy. |
+| Signing and artifact | Release guard rejects absent upload-signing configuration. No current APK/AAB exists. | Owner supplies the existing upload key securely, confirms Play App Signing identity, updates version code and builds a signed AAB. |
+| 16 KB pages | Native dependency ELF load segments inspected at 16,384-byte alignment. | Validate final signed AAB with Android bundle tooling and a 16 KB environment. |
+| API contract and docs | 93 API operations; 43 admin contract operations pass checker. | Complete row-by-row requirements reclassification and refine generic API schemas; coordinate external portal independently. |
+| Database/provider operations | Integration test skipped; no live provider calls. | Run dedicated transaction-capable test DB and staging provider lifecycle checks. |
 
-No production database migration, deployment, purchase, refund or live advertisement was executed. See [EXTERNAL_PROVIDER_SETUP](./EXTERNAL_PROVIDER_SETUP.md) and [BUILD_VERIFICATION_REPORT](./BUILD_VERIFICATION_REPORT.md).
+The build output no longer has the previous `dist` write issue: the current Vite build passed to `dist/`. The main JavaScript chunk remains above the Vite 500 kB advisory threshold. ADB started successfully but found no connected device or emulator. See [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md), [ANDROID_RELEASE_BUILD_GUIDE](./ANDROID_RELEASE_BUILD_GUIDE.md), and [OWNER_CONFIGURATION_CHECKLIST](./OWNER_CONFIGURATION_CHECKLIST.md).
+
+No production migration, external deployment, Play Console change, live purchase, refund or live advertisement was executed.

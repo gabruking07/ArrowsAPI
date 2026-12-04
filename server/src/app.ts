@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
+import { createPrivacyPolicyHtml } from './legal/privacy-policy.js';
 import { adminRouter } from './routes/admin.js';
 import { playerRouter } from './modules/players/routes.js';
 import { economyRouter } from './modules/economy/routes.js';
@@ -41,6 +42,16 @@ app.use((req, res, next) => {
   next();
 });
 app.use(helmet({ contentSecurityPolicy: false }));
+app.get('/privacy-policy', (_req, res) => {
+  res.set({
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Language': 'en',
+    'X-Robots-Tag': 'index, follow',
+  });
+  res.type('html').send(createPrivacyPolicyHtml());
+});
 app.use((req, res, next) => {
   const origin = req.get('origin');
   if (origin && !isTrustedBrowserOrigin(origin)) return res.status(403).json({ error: { code: 'CORS_ORIGIN_DENIED', message: 'Request origin is not allowed.' } });

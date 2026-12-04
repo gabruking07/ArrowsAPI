@@ -1,4 +1,5 @@
 import { AppLanguage, DifficultyTier, TOTAL_LEVELS } from './types';
+import { PRIVACY_POLICY_CONTENT } from '../../shared/privacy-policy';
 
 export interface Translations {
   languageNativeName: string;
@@ -444,21 +445,16 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     analyticsConsentHint: 'Share basic completion counts. You can change this anytime.',
     adPrivacyOptions: 'Ad Consent Preferences',
     adPrivacyManage: 'Manage',
-    privacyUpdated: 'Arrows Logic Escape · Privacy & Ad Consent',
-    privacySummary:
-      'Arrows Logic Escape keeps your puzzle progress on your device unless you choose cloud sync or sign in.',
-    privacySectionDataTitle: '1. Game Progress & Settings',
-    privacySectionDataBody:
-      'Levels, stars, coins, hints, streaks, player name, and preferences are stored locally. If you sign in or enable cloud sync, Arrows stores your synced game progress and settings with your player account.',
-    privacySectionAccountTitle: '2. Email sign-in',
-    privacySectionAccountBody:
-      'Email OTP codes are sent through Resend. Arrows stores your email address and account sign-in identifiers to sign you in and sync progress. Deleting your cloud player account deletes its linked identity data.',
-    privacySectionAdsTitle: '3. Advertising & Consent (Google AdMob)',
-    privacySectionAdsBody:
-      'Free users may see banner, interstitial, app-open, or optional rewarded ads served by Google AdMob. AdMob may collect device advertising identifiers and diagnostics subject to Google privacy policies and your regional consent choice.',
-    privacySectionBillingTitle: '4. In-App Purchases (Google Play)',
-    privacySectionBillingBody:
-      'Optional one-time purchases (Remove Ads and Arrow Coins packs) are processed securely by Google Play Billing. We do not collect or store your payment card or billing details.',
+    privacyUpdated: PRIVACY_POLICY_CONTENT.title,
+    privacySummary: PRIVACY_POLICY_CONTENT.summary,
+    privacySectionDataTitle: PRIVACY_POLICY_CONTENT.sections[0].title,
+    privacySectionDataBody: PRIVACY_POLICY_CONTENT.sections[0].body,
+    privacySectionAccountTitle: PRIVACY_POLICY_CONTENT.sections[1].title,
+    privacySectionAccountBody: PRIVACY_POLICY_CONTENT.sections[1].body,
+    privacySectionAdsTitle: PRIVACY_POLICY_CONTENT.sections[2].title,
+    privacySectionAdsBody: PRIVACY_POLICY_CONTENT.sections[2].body,
+    privacySectionBillingTitle: PRIVACY_POLICY_CONTENT.sections[3].title,
+    privacySectionBillingBody: PRIVACY_POLICY_CONTENT.sections[3].body,
     privacyExternalLink: 'Open Full Policy Online',
     close: 'Close',
     paused: 'Paused',

@@ -213,34 +213,6 @@ const ArrowsEmblem: React.FC<{ size?: 'lg' | 'md' }> = ({ size = 'lg' }) => {
   const box = size === 'lg' ? 'w-28 h-28' : 'w-24 h-24';
   return (
     <div className={`relative ${box} flex items-center justify-center`}>
-      {/* Subtle violet orbital rings matching the reference splash & home art */}
-      <svg
-        viewBox="0 0 120 120"
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full pointer-events-none"
-      >
-        <ellipse
-          cx="60"
-          cy="64"
-          rx="52"
-          ry="18"
-          fill="none"
-          stroke="rgba(124, 58, 237, 0.22)"
-          strokeWidth="3.5"
-          strokeDasharray="110 45"
-          transform="rotate(-12 60 64)"
-        />
-        <ellipse
-          cx="60"
-          cy="64"
-          rx="44"
-          ry="14"
-          fill="none"
-          stroke="rgba(99, 102, 241, 0.16)"
-          strokeWidth="2.5"
-          transform="rotate(10 60 64)"
-        />
-      </svg>
       <img
         src="/assets/arrows/app-icon.png"
         alt="Arrows Logic Escape logo"
@@ -335,13 +307,12 @@ interface HomeScreenProps {
   onOpenChallenges: () => void;
   onOpenCosmetics: () => void;
   onOpenCoinStore: () => void;
-  onOpenEditor: () => void;
   onOpenStats: () => void;
   onOpenAchievements: () => void;
-  onOpenGiveaways: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onClaimDailyLogin: () => void;
+  dailyClaiming: boolean;
   onPurchaseRemoveAds: () => void;
 }
 
@@ -361,13 +332,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenChallenges,
   onOpenCosmetics,
   onOpenCoinStore,
-  onOpenEditor,
   onOpenStats,
   onOpenAchievements,
-  onOpenGiveaways,
   onOpenProfile,
   onOpenSettings,
   onClaimDailyLogin,
+  dailyClaiming,
   onPurchaseRemoveAds,
 }) => {
   const [localAbout, setLocalAbout] = useState(false);
@@ -518,10 +488,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={onClaimDailyLogin}
-                  className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-white text-xs font-mono-num font-bold shadow-xs inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  disabled={dailyClaiming}
+                  aria-busy={dailyClaiming}
+                  className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-white text-xs font-mono-num font-bold shadow-xs inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70 disabled:cursor-wait"
                 >
-                  <Coins className="w-3 h-3" />
-                  <span>{t.claimPlus(streakStatus.todayReward)}</span>
+                  {dailyClaiming ? (
+                    <span>{t.wait}</span>
+                  ) : (
+                    <>
+                      <Coins className="w-3 h-3" />
+                      <span>{t.claimPlus(streakStatus.todayReward)}</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
@@ -542,8 +520,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       key={dayNum}
                       type="button"
                       onClick={onClaimDailyLogin}
+                      disabled={dailyClaiming}
+                      aria-busy={dailyClaiming}
                       aria-label={t.claimPlus(reward)}
-                      className="py-1.5 px-0.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-400 dark:border-amber-500 flex flex-col items-center justify-center gap-0.5 shadow-xs hover:brightness-95 transition-all cursor-pointer"
+                      className="py-1.5 px-0.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-400 dark:border-amber-500 flex flex-col items-center justify-center gap-0.5 shadow-xs hover:brightness-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                     >
                       <span className="text-[10px] font-mono-num font-bold text-amber-800 dark:text-amber-300 leading-none">
                         D{dayNum}
@@ -673,12 +653,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => handleAction(onOpenEditor)}
-              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+              disabled
+              aria-label={`${t.editorTitle} - Coming soon`}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 opacity-70 cursor-not-allowed"
             >
               <Pencil className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">
                 {t.editorTitle}
+              </span>
+              <span className="ml-auto rounded-full bg-violet-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap">
+                Coming soon
               </span>
             </button>
 
@@ -714,11 +698,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => handleAction(onOpenGiveaways)}
-              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 hover:to-violet-100/70 dark:hover:bg-slate-800 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 transition-all cursor-pointer"
+              disabled
+              aria-label={`${t.giveaways} - Coming soon`}
+              className="w-full h-11 px-5 rounded-full bg-gradient-to-b from-white to-violet-50/80 dark:from-slate-900 dark:to-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] flex items-center gap-3.5 opacity-70 cursor-not-allowed"
             >
               <Gift className="w-5 h-5 text-fuchsia-600 dark:text-fuchsia-400 shrink-0" />
               <span className="font-display font-semibold text-base text-slate-800 dark:text-slate-100">{t.giveaways}</span>
+              <span className="ml-auto rounded-full bg-violet-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap">
+                Coming soon
+              </span>
             </button>
 
             {!progress.adsRemoved && (

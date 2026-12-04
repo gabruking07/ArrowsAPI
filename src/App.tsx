@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -154,6 +154,7 @@ const GRANTED_COIN_TOKENS_KEY = 'arrows_granted_coin_tokens_v1';
 const LEGACY_BACKUP_KEY = 'arrows_puzzle_legacy_backup_v1';
 const CLOUD_IDENTITY_MARKER_KEY = 'arrows_cloud_identity_linked_v1';
 const FPS_LIMIT_STORAGE_KEY = 'arrows_game_fps_limit_v1';
+const GUEST_THEME_STORAGE_KEY = 'arrows_guest_theme_v1';
 const MAX_HEARTS = 3;
 
 function loadFpsLimit(): FpsLimit {
@@ -274,10 +275,27 @@ function parseTheme(rawTheme: unknown): AppTheme {
   return 'light';
 }
 
+function loadGuestTheme(): AppTheme {
+  try {
+    return parseTheme(localStorage.getItem(GUEST_THEME_STORAGE_KEY));
+  } catch {
+    return 'light';
+  }
+}
+
+function applyDocumentTheme(theme: AppTheme): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+  document.documentElement.classList.toggle('dark', isDark);
+  document.documentElement.style.colorScheme =
+    theme === 'system' ? 'light dark' : isDark ? 'dark' : 'light';
+}
+
 function loadProgress(): SavedProgress {
   if (!hasLinkedCloudIdentity()) {
     clearLocalPlayerProgress();
-    return { ...DEFAULT_PROGRESS, playerName: '', cloudSync: false };
+    return { ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false };
   }
   preserveLegacyLocalStorage();
   try {
@@ -615,6 +633,9 @@ export default function App() {
       if (remote.entitlements.some((item) => item.entitlement === 'remove_ads')) void cacheVerifiedRemoveAds();
       setProgress((current) => {
         const merged = mergeCloudProgress(current, remote, current.hints !== snapshot.hints);
+        // A sync started before a theme selection may finish afterward. Keep
+        // the newer in-memory choice instead of flashing back to its snapshot.
+        if (current.theme !== snapshot.theme) merged.theme = current.theme;
         return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
       });
     });
@@ -772,6 +793,8 @@ export default function App() {
     useState<LevelUnlockAnimation | null>(null);
   const [adLoading, setAdLoading] = useState<boolean>(false);
   const [adNotice, setAdNotice] = useState<string | null>(null);
+  const [dailyClaiming, setDailyClaiming] = useState(false);
+  const dailyClaimInFlightRef = useRef(false);
   const [bonusCoinsClaimed, setBonusCoinsClaimed] = useState<boolean>(false);
   const [removeAdsPrice, setRemoveAdsPrice] = useState<string>(
     DEFAULT_REMOVE_ADS_PRICE
@@ -1167,14 +1190,11 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [level.isCustom, level.isDaily, level.levelNumber, progress.unlockedLevel, screen]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const isDark =
-        progress.theme === 'dark' ||
-        (progress.theme === 'system' && media.matches);
-      document.documentElement.classList.toggle('dark', isDark);
+      applyDocumentTheme(progress.theme);
     };
     apply();
     if (progress.theme !== 'system') return;
@@ -1451,6 +1471,12 @@ export default function App() {
   }, []);
 
   const handleSelectTheme = useCallback((theme: AppTheme) => {
+    applyDocumentTheme(theme);
+    try {
+      localStorage.setItem(GUEST_THEME_STORAGE_KEY, theme);
+    } catch {
+      // Keep the chosen appearance for this session if storage is unavailable.
+    }
     setProgress((p) => (p.theme === theme ? p : { ...p, theme }));
   }, []);
 
@@ -1540,16 +1566,24 @@ export default function App() {
   const handleClaimDailyLogin = useCallback(() => {
     sound.unlockAndSyncMusic();
     if (cloudIdentityLinkedRef.current) {
-      void claimCloudDailyReward().then((cloudReward) => {
-        if (!cloudReward) {
-          showAdNotice('Connect to the internet to claim the daily reward.');
-          return;
-        }
-        applyCloudWalletBalance(cloudReward.balance, cloudReward.revision);
-        setProgress((current) => ({ ...current, loginStreakCount: cloudReward.streakCount, lastLoginClaimDate: cloudReward.dayKey }));
-        sound.playSparkle(2);
-        sound.playHint();
-      });
+      if (dailyClaimInFlightRef.current) return;
+      dailyClaimInFlightRef.current = true;
+      setDailyClaiming(true);
+      void claimCloudDailyReward()
+        .then((cloudReward) => {
+          if (!cloudReward) {
+            showAdNotice('Connect to the internet to claim the daily reward.');
+            return;
+          }
+          applyCloudWalletBalance(cloudReward.balance, cloudReward.revision);
+          setProgress((current) => ({ ...current, loginStreakCount: cloudReward.streakCount, lastLoginClaimDate: cloudReward.dayKey }));
+          sound.playSparkle(2);
+          sound.playHint();
+        })
+        .finally(() => {
+          dailyClaimInFlightRef.current = false;
+          setDailyClaiming(false);
+        });
       return;
     }
     const status = getLoginStreakStatus(
@@ -1918,7 +1952,7 @@ export default function App() {
           }
         }
 
-        const flightDurationMs = 1_000;
+        const flightDurationMs = 750;
         setFlyingArrows((prev) => [
           ...prev,
           {
@@ -2546,10 +2580,8 @@ export default function App() {
           setCoinStoreReturnTo('HOME');
           setScreen('COIN_STORE');
         }}
-        onOpenEditor={() => setScreen('EDITOR')}
         onOpenStats={() => setScreen('STATS')}
         onOpenAchievements={() => setScreen(loginRequired ? 'PROFILE' : 'ACHIEVEMENTS')}
-        onOpenGiveaways={() => setScreen('GIVEAWAYS')}
         onOpenProfile={() => setScreen('PROFILE')}
         onOpenSettings={() => {
           setSettingsPrivacyOpen(false);
@@ -2559,6 +2591,7 @@ export default function App() {
           setScreen('SETTINGS');
         }}
         onClaimDailyLogin={handleClaimDailyLogin}
+        dailyClaiming={dailyClaiming}
         onPurchaseRemoveAds={() => {
           void handlePurchaseRemoveAds();
         }}
@@ -2739,7 +2772,7 @@ export default function App() {
           cloudPlayerIdRef.current = null;
           setAnalyticsConsent(false);
           storeCloudIdentityLinked(false);
-          setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false });
           await logoutTask;
         }}
         onDeleteCloudAccount={async () => {
@@ -2751,7 +2784,7 @@ export default function App() {
           cloudPlayerIdRef.current = null;
           setAnalyticsConsent(false);
           storeCloudIdentityLinked(false);
-          setProgress({ ...DEFAULT_PROGRESS, playerName: '', cloudSync: false });
+          setProgress({ ...DEFAULT_PROGRESS, playerName: '', theme: loadGuestTheme(), cloudSync: false });
         }}
         cloudIdentityLinked={cloudIdentityLinked}
         loginRequired={loginRequired}

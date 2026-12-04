@@ -1,4 +1,4 @@
-package com.arrows.puzzle;
+package com.arrowslogicescape.game;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

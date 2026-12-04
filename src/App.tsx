@@ -34,6 +34,7 @@ import {
   ThemeSettingsScreen,
 } from './components/SubScreens';
 import { admob } from './game/admob';
+import { PLAY_STORE_URL } from './game/appSupport';
 import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
@@ -1929,7 +1930,7 @@ export default function App() {
         window.location.hostname === '127.0.0.1');
     const shareUrl =
       Capacitor.isNativePlatform() || isLocalHost
-        ? 'https://play.google.com/store/apps/details?id=com.arrows.puzzle'
+        ? PLAY_STORE_URL
         : window.location.origin;
 
     try {

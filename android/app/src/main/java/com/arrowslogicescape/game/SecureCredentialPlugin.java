@@ -1,4 +1,4 @@
-package com.arrows.puzzle;
+package com.arrowslogicescape.game;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;

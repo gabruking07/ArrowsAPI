@@ -12,10 +12,10 @@ def arrowsReleaseSigningConfigured = [
 ].every { it != null && !it.toString().isEmpty() }
 
 android {
-    namespace = "com.arrows.puzzle"
+    namespace = "com.arrowslogicescape.game"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.arrows.puzzle"
+        applicationId "com.arrowslogicescape.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

@@ -54,7 +54,7 @@ for (const vector of vectors.vectors) {
 const fileList = Object.entries(artifacts).map(([path, item]) => `${item.sha256}  ${path}\n`).join('');
 const manifest = {
   applicationId: 'arrows',
-  androidPackage: 'com.arrows.puzzle',
+  androidPackage: 'com.arrowslogicescape.game',
   apiVersion: 'v1',
   contractVersion: '1.1.0',
   signingProtocol: 'kt-admin-hmac-v1',

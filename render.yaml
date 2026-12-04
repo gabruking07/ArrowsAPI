@@ -19,7 +19,7 @@ services:
       - key: ADMIN_SERVICE_SECRET
         sync: false
       - key: GOOGLE_PLAY_PACKAGE_NAME
-        value: com.arrows.puzzle
+        value: com.arrowslogicescape.game
       - key: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
         sync: false
       - key: RESEND_API_KEY

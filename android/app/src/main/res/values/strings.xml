@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Arrows Logic Escape</string>
     <string name="title_activity_main">Arrows Logic Escape</string>
-    <string name="package_name">com.arrows.puzzle</string>
-    <string name="custom_url_scheme">com.arrows.puzzle</string>
+    <string name="package_name">com.arrowslogicescape.game</string>
+    <string name="custom_url_scheme">com.arrowslogicescape.game</string>
 </resources>

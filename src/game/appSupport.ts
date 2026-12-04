@@ -4,8 +4,7 @@ import type { SupportDiagnostics } from './supportDraft.ts';
 
 export const SUPPORT_EMAIL = 'support@kenoratech.com';
 export const OFFICIAL_WEBSITE = 'https://kenoratech.com';
-// Keep the existing application ID and share/store destination.
-export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.arrows.puzzle';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.arrowslogicescape.game';
 
 interface AppSupportPlugin {
   getDeviceInfo(): Promise<{ androidVersion: string; deviceModel: string }>;

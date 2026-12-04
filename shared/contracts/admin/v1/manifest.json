@@ -1,6 +1,6 @@
 {
   "applicationId": "arrows",
-  "androidPackage": "com.arrows.puzzle",
+  "androidPackage": "com.arrowslogicescape.game",
   "apiVersion": "v1",
   "contractVersion": "1.1.0",
   "signingProtocol": "kt-admin-hmac-v1",

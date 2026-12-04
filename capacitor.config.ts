@@ -5,7 +5,7 @@
 //   android:value="ca-app-pub-2937970188945235~4504499908" />
 
 const config = {
-  appId: 'com.arrows.puzzle',
+  appId: 'com.arrowslogicescape.game',
   appName: 'Arrows Logic Escape',
   webDir: 'dist',
   server: {

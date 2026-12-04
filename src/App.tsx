@@ -69,6 +69,7 @@ import {
 } from './game/cosmetics';
 import { getTranslations } from './game/i18n';
 import { requestNativeFrameRate } from './game/frameRate';
+import { openNativeShareSheet } from './game/nativeShare';
 import {
   recordPerformanceMetric,
   recordReactRender,
@@ -1787,6 +1788,16 @@ export default function App() {
         ? 'https://play.google.com/store/apps/details?id=com.arrows.puzzle'
         : window.location.origin;
 
+    try {
+      if (await openNativeShareSheet({
+        title: 'Arrows Logic Escape',
+        text: t.shareMessage,
+        url: shareUrl,
+      })) return;
+    } catch {
+      // Fall back to the browser share flow if native sharing is unavailable.
+    }
+
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -1979,7 +1990,7 @@ export default function App() {
           }
         }
 
-        const flightDurationMs = 750;
+        const flightDurationMs = 600;
         setFlyingArrows((prev) => [
           ...prev,
           {

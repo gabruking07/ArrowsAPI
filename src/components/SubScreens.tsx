@@ -19,6 +19,7 @@ import {
   Info,
   Lightbulb,
   Lock,
+  LoaderCircle,
   LogOut,
   Monitor,
   Moon,
@@ -275,7 +276,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               src="/assets/arrows/app-icon.png"
               alt=""
               aria-hidden="true"
-              className="w-44 h-44 object-contain"
+              className="w-24 h-24 object-contain"
             />
             <h1 className="font-display text-xl font-bold tracking-tight leading-tight mt-1">
               ARROWS
@@ -513,7 +514,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] text-white text-xs font-mono-num font-bold shadow-xs inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70 disabled:cursor-wait"
                 >
                   {dailyClaiming ? (
-                    <span>{t.wait}</span>
+                    <><LoaderCircle className="w-3 h-3 animate-spin" /><span>{t.wait}</span></>
                   ) : (
                     <>
                       <Coins className="w-3 h-3" />
@@ -2587,7 +2588,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
+        <div className="flex flex-col gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
             <Smartphone className="w-5 h-5 text-slate-800 dark:text-violet-400 shrink-0" />
             <div className="flex flex-col min-w-0">
@@ -2602,7 +2603,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <div
             role="radiogroup"
             aria-label={t.vibration}
-            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 shrink-0"
+            className="grid grid-cols-3 gap-0.5 w-full p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70"
           >
             {(['light', 'strong', 'off'] as HapticIntensity[]).map((mode) => {
               const active = hapticIntensity === mode;
@@ -2619,7 +2620,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onChangeHapticIntensity(mode)}
-                  className={`h-10 px-2.5 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`h-10 min-w-0 w-full px-1 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? mode === 'off'
                         ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-xs'

@@ -508,17 +508,18 @@ playerRouter.post('/daily-reward/claim', requirePlayer, async (req, res) => {
   if (!body.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Daily reward request is invalid.' } });
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  const [already, previous, rewards] = await Promise.all([
-    RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: today }).lean(),
-    RewardClaim.findOne({ playerId: req.player!.id, rewardType: 'daily_login' }).sort({ rewardKey: -1 }).lean(),
+  const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+  const [recentClaims, rewards] = await Promise.all([
+    RewardClaim.find({ playerId: req.player!.id, rewardType: 'daily_login', rewardKey: { $in: [today, yesterday] } }).lean(),
     DailyReward.find({ day: { $gte: 1, $lte: 7 }, active: true }).lean(),
   ]);
+  const already = recentClaims.find((claim) => claim.rewardKey === today);
+  const previous = recentClaims.find((claim) => claim.rewardKey === yesterday);
   if (already) {
     const wallet = await Wallet.findOne({ playerId: req.player!.id }).lean();
     const streakCount = Number(already.referenceId) || 1;
     return res.json({ data: { claimed: true, duplicate: true, amount: already.amount, streakDay: ((streakCount - 1) % 7) + 1, streakCount, dayKey: today, balance: wallet?.balance ?? 0, revision: wallet?.revision ?? 0 } });
   }
-  const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
   const streakCount = previous?.rewardKey === yesterday ? (Number(previous.referenceId) || 1) + 1 : 1;
   const streakDay = ((streakCount - 1) % 7) + 1;
   const reward = rewards.find((item) => item.day === streakDay);

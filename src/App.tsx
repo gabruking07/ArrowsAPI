@@ -93,6 +93,7 @@ import {
   getLoginStreakStatus,
   getTodayDateKey,
   isDailyChallengeDateAvailable,
+  DAILY_CHALLENGE_START_DATE,
 } from './game/puzzleGenerator';
 import {
   generateCampaignLevelInBackground,
@@ -100,6 +101,8 @@ import {
   prewarmCampaignLevelInBackground,
 } from './game/campaignPrewarm';
 import { sound } from './game/sound';
+import { notificationService, notificationStorage } from './game/notifications';
+import type { NotificationContext, NotificationDeviceStatus, NotificationPreferenceKey, NotificationPreferences, NotificationRoute } from './game/notifications/NotificationTypes';
 import { storageRepository as localStorage } from './game/storage.mjs';
 import {
   AppLanguage,
@@ -581,6 +584,19 @@ function mergeCloudProgress(
   };
 }
 
+function createNotificationContext(progress: SavedProgress, unfinishedLevel: NotificationContext['unfinishedLevel']): NotificationContext {
+  const todayKey = getTodayDateKey();
+  const reward = getLoginStreakStatus(progress.loginStreakCount, progress.lastLoginClaimDate, todayKey);
+  return {
+    todayKey,
+    dailyRewardAvailableToday: !reward.claimedToday && reward.todayReward > 0,
+    lastLoginClaimDate: progress.lastLoginClaimDate,
+    dailyCompletedDates: progress.dailyCompletedDates,
+    dailyChallengeStartDate: DAILY_CHALLENGE_START_DATE,
+    unfinishedLevel,
+  };
+}
+
 export default function App() {
   recordReactRender('App');
   const [fpsLimit, setFpsLimit] = useState<FpsLimit>(loadFpsLimit);
@@ -591,6 +607,12 @@ export default function App() {
     admob.setAdsRemoved(false);
     return loaded;
   });
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(() => notificationStorage.getPreferences());
+  const [notificationDeviceStatus, setNotificationDeviceStatus] = useState<NotificationDeviceStatus>(() => ({
+    available: Capacitor.getPlatform() === 'android',
+    permission: 'prompt',
+    systemEnabled: false,
+  }));
   const [loginRequired, setLoginRequired] = useState(() => !hasLinkedCloudIdentity());
   const [screen, setScreen] = useState<ScreenView>('SPLASH');
   const [cloudIdentityLinked, setCloudIdentityLinkedState] = useState(hasLinkedCloudIdentity);
@@ -766,6 +788,12 @@ export default function App() {
   }, [applyCloudSession, storeCloudIdentityLinked]);
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const notificationUnfinishedLevelRef = useRef(notificationStorage.getUnfinishedLevel());
+  const notificationContextRef = useRef(createNotificationContext(progress, notificationUnfinishedLevelRef.current));
+  notificationContextRef.current = createNotificationContext(progress, notificationUnfinishedLevelRef.current);
+  const notificationRouteHandlerRef = useRef<(route: NotificationRoute, fromSplash?: boolean) => void>(() => undefined);
+  const pendingNotificationRouteRef = useRef<NotificationRoute | null>(null);
+  const notificationServiceReadyRef = useRef(false);
   useEffect(() => {
     const requestedFps = screen === 'PLAYING' ? fpsLimit : 60;
     setPerformanceFrameTarget(requestedFps);
@@ -1279,6 +1307,19 @@ export default function App() {
       setGameOverReason('hearts');
       setChallengeBonusEarned(0);
       setLevel(generated);
+      const unfinishedTarget = generated.isCustom
+        ? null
+        : generated.isDaily
+          ? { kind: 'daily' as const, dateKey: generated.dailyDateKey ?? getTodayDateKey() }
+          : activeChallengeMode !== 'NONE'
+            ? { kind: 'challenge' as const, levelNumber: generated.levelNumber, mode: activeChallengeMode }
+            : { kind: 'campaign' as const, levelNumber: generated.levelNumber };
+      notificationService.setUnfinishedLevel(unfinishedTarget);
+      notificationUnfinishedLevelRef.current = unfinishedTarget;
+      notificationContextRef.current = { ...notificationContextRef.current, unfinishedLevel: unfinishedTarget };
+      if (notificationServiceReadyRef.current) {
+        void notificationService.refresh(notificationContextRef.current).catch(() => undefined);
+      }
       setArrows(generated.arrows);
       setHearts(MAX_HEARTS);
       setMistakes(0);
@@ -1373,6 +1414,112 @@ export default function App() {
     },
     [initBoardState]
   );
+
+  const openNotificationRoute = useCallback((route: NotificationRoute, fromSplash = false) => {
+    if (!fromSplash && screenRef.current === 'SPLASH') {
+      pendingNotificationRouteRef.current = route;
+      return;
+    }
+    if (route.kind === 'screen') {
+      setHomeEntryAnim(screenRef.current === 'SPLASH' ? 'from-splash' : 'from-sub');
+      setScreen(route.screen);
+      return;
+    }
+    if (route.target.kind === 'campaign') {
+      setPlayEntryAnim('slide-in');
+      void startCampaignLevel(route.target.levelNumber);
+    } else if (route.target.kind === 'daily') {
+      void startDailyChallenge(route.target.dateKey);
+    } else if (route.target.kind === 'challenge') {
+      const { levelNumber, mode } = route.target;
+      void generateCampaignLevelInBackground(levelNumber)
+        .then((generated) => startChallengeLevel(generated, mode))
+        .catch(() => setScreen('CHALLENGES'));
+    }
+  }, [startCampaignLevel, startChallengeLevel, startDailyChallenge]);
+  notificationRouteHandlerRef.current = openNotificationRoute;
+
+  const enableNotifications = useCallback(async () => {
+    const result = await notificationService.enable(notificationContextRef.current).catch(() => 'unavailable' as const);
+    setNotificationPreferences(notificationService.getPreferences());
+    setNotificationDeviceStatus(await notificationService.getDeviceStatus());
+    if (result === 'denied' || result === 'already-asked') {
+      setAdNotice(getTranslations(cloudProgressRef.current.language).notificationPermissionDenied);
+    } else if (result === 'unavailable') {
+      setAdNotice(getTranslations(cloudProgressRef.current.language).notificationUnavailable);
+    }
+  }, []);
+
+  const disableNotifications = useCallback(async () => {
+    await notificationService.disable().catch(() => undefined);
+    setNotificationPreferences(notificationService.getPreferences());
+    setNotificationDeviceStatus(await notificationService.getDeviceStatus());
+  }, []);
+
+  const changeNotificationPreference = useCallback((key: NotificationPreferenceKey, value: boolean) => {
+    void notificationService.updatePreference(key, value, notificationContextRef.current)
+      .then(() => setNotificationPreferences(notificationService.getPreferences()))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let lastActive = document.visibilityState === 'visible';
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    const applyAppState = (isActive: boolean) => {
+      if (!active || isActive === lastActive) return;
+      lastActive = isActive;
+      if (isActive) {
+        void notificationService.onPlayerReturned(notificationContextRef.current)
+          .then(() => notificationService.getDeviceStatus())
+          .then((status) => { if (active) setNotificationDeviceStatus(status); })
+          .catch(() => undefined);
+      } else {
+        void notificationService.onPlayerBackgrounded(notificationContextRef.current);
+      }
+    };
+    const onVisibilityChange = () => applyAppState(document.visibilityState === 'visible');
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    void notificationService.start(
+      () => notificationContextRef.current,
+      (route) => notificationRouteHandlerRef.current(route)
+    ).then(async () => {
+      if (!active) return;
+      notificationServiceReadyRef.current = true;
+      await notificationService.onPlayerReturned(notificationContextRef.current);
+      setNotificationPreferences(notificationService.getPreferences());
+      setNotificationDeviceStatus(await notificationService.getDeviceStatus());
+    }).catch(() => undefined);
+
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => applyAppState(isActive)).then((handle) => {
+        if (active) appStateHandle = handle;
+        else void handle.remove();
+      });
+    }
+
+    return () => {
+      active = false;
+      notificationServiceReadyRef.current = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (appStateHandle) void appStateHandle.remove();
+      void notificationService.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notificationServiceReadyRef.current || !notificationPreferences.enabled) return;
+    void notificationService.refresh(notificationContextRef.current).catch(() => undefined);
+  }, [notificationPreferences.enabled, progress.lastLoginClaimDate, progress.loginStreakCount, progress.dailyCompletedDates]);
+
+  useEffect(() => {
+    if (screen === 'SPLASH' || loginRequired) return;
+    const pending = pendingNotificationRouteRef.current;
+    if (!pending) return;
+    pendingNotificationRouteRef.current = null;
+    openNotificationRoute(pending, true);
+  }, [loginRequired, openNotificationRoute, screen]);
 
   const restartCurrent = useCallback(async () => {
     setPlayEntryAnim('none');
@@ -2029,6 +2176,12 @@ export default function App() {
 
         if (nextArrows.length === 0) {
           endingRef.current = true;
+          notificationService.setUnfinishedLevel(null);
+          notificationUnfinishedLevelRef.current = null;
+          notificationContextRef.current = { ...notificationContextRef.current, unfinishedLevel: null };
+          if (notificationServiceReadyRef.current) {
+            void notificationService.refresh(notificationContextRef.current).catch(() => undefined);
+          }
           const stars =
             mistakes === 0 && hintsUsed === 0
               ? 3
@@ -2569,6 +2722,11 @@ export default function App() {
             setScreen('PROFILE');
             return;
           }
+          if (pendingNotificationRouteRef.current) {
+            setHomeEntryAnim('from-splash');
+            setScreen('HOME');
+            return;
+          }
           const sharedRaw = pendingSharedRawRef.current;
           if (sharedRaw) {
             pendingSharedRawRef.current = null;
@@ -2850,6 +3008,8 @@ export default function App() {
         adsRemoved={progress.adsRemoved}
         analyticsConsent={analyticsConsent}
         analyticsAvailable={Boolean(cloudPlayerId)}
+        notificationPreferences={notificationPreferences}
+        notificationDeviceStatus={notificationDeviceStatus}
         iapBusy={iapBusy}
         entryAnim={settingsEntryAnim}
         privacyOpen={settingsPrivacyOpen}
@@ -2875,6 +3035,9 @@ export default function App() {
           setAnalyticsConsent(next);
           void setCloudAnalyticsConsent(playerId, next).then((saved) => { if (!saved) setAnalyticsConsent(!next); });
         }}
+        onEnableNotifications={() => { void enableNotifications(); }}
+        onDisableNotifications={() => { void disableNotifications(); }}
+        onChangeNotificationPreference={changeNotificationPreference}
         onOpenAdPrivacyOptions={() => {
           void handleOpenAdPrivacyOptions();
         }}
@@ -2924,6 +3087,14 @@ export default function App() {
         language={progress.language}
         portfolioOpen={settingsPortfolioOpen}
         onSetPortfolioOpen={setSettingsPortfolioOpen}
+        onOpenPrivacy={() => {
+          setSettingsEntryAnim('from-sub');
+          setSettingsPrivacyOpen(true);
+          setScreen('SETTINGS');
+        }}
+        onShareApp={() => {
+          void handleShareApp();
+        }}
         onBack={() => {
           setSettingsPortfolioOpen(false);
           setSettingsEntryAnim('from-sub');

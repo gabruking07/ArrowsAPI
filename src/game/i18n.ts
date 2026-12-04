@@ -96,6 +96,19 @@ export interface Translations {
   music: string;
   soundEffects: string;
   vibration: string;
+  notificationsTitle: string;
+  notificationsHint: string;
+  notificationEnable: string;
+  notificationChallengeReminders: string;
+  notificationDailyRewardReminders: string;
+  notificationGameplayReminders: string;
+  notificationSound: string;
+  notificationVibration: string;
+  notificationPermissionRationale: string;
+  notificationPermissionDenied: string;
+  notificationUnavailable: string;
+  notificationEnableButton: string;
+  notificationEnabledHint: string;
   fpsLimitTitle: string;
   fpsLimitHint: string;
   arrowClears: string;
@@ -395,6 +408,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'Music',
     soundEffects: 'Sound Effects',
     vibration: 'Vibration',
+    notificationsTitle: 'Notifications',
+    notificationsHint: 'Local reminders for daily puzzles, available rewards, and unfinished levels.',
+    notificationEnable: 'Enable notifications',
+    notificationChallengeReminders: 'Daily challenge reminders',
+    notificationDailyRewardReminders: 'Daily reward reminders',
+    notificationGameplayReminders: 'Gameplay reminders',
+    notificationSound: 'Notification sound',
+    notificationVibration: 'Notification vibration',
+    notificationPermissionRationale: 'Arrows Logic Escape can remind you about daily puzzles, available rewards, and unfinished levels. Reminders are scheduled on this device, work offline, and stay quiet from 9 PM to 9 AM. You can change these options any time.',
+    notificationPermissionDenied: 'Notification permission is off. You can enable it in Android settings.',
+    notificationUnavailable: 'Notifications are available in the Android app.',
+    notificationEnableButton: 'Enable',
+    notificationEnabledHint: 'Reminders are enabled on this device.',
     fpsLimitTitle: 'FPS cap',
     fpsLimitHint: 'Actual FPS depends on your screen and device performance. Higher caps may use more battery.',
     arrowClears: 'Arrow clears',
@@ -715,6 +741,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'संगीत',
     soundEffects: 'ध्वनि प्रभाव',
     vibration: 'कंपन (वाइब्रेशन)',
+    notificationsTitle: 'सूचनाएँ',
+    notificationsHint: 'दैनिक पहेलियों, उपलब्ध इनामों और अधूरे स्तरों के लिए स्थानीय रिमाइंडर।',
+    notificationEnable: 'सूचनाएँ चालू करें',
+    notificationChallengeReminders: 'दैनिक चुनौती रिमाइंडर',
+    notificationDailyRewardReminders: 'दैनिक इनाम रिमाइंडर',
+    notificationGameplayReminders: 'गेमप्ले रिमाइंडर',
+    notificationSound: 'सूचना ध्वनि',
+    notificationVibration: 'सूचना कंपन',
+    notificationPermissionRationale: 'Arrows Logic Escape आपको दैनिक पहेलियों, उपलब्ध इनामों और अधूरे स्तरों की याद दिला सकता है। रिमाइंडर इस डिवाइस पर शेड्यूल होते हैं, ऑफलाइन काम करते हैं और रात 9 बजे से सुबह 9 बजे तक शांत रहते हैं। आप इन विकल्पों को कभी भी बदल सकते हैं।',
+    notificationPermissionDenied: 'सूचनाओं की अनुमति बंद है। इसे Android सेटिंग्स में चालू करें।',
+    notificationUnavailable: 'सूचनाएँ Android ऐप में उपलब्ध हैं।',
+    notificationEnableButton: 'चालू करें',
+    notificationEnabledHint: 'इस डिवाइस पर रिमाइंडर चालू हैं।',
     fpsLimitTitle: 'FPS सीमा',
     fpsLimitHint: 'वास्तविक FPS स्क्रीन और फ़ोन के प्रदर्शन पर निर्भर करता है। अधिक FPS से बैटरी जल्दी खर्च हो सकती है।',
     arrowClears: 'तीर हटने पर',
@@ -1034,6 +1073,19 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     music: 'સંગીત',
     soundEffects: 'અવાજની અસરો',
     vibration: 'વાઇબ્રેશન',
+    notificationsTitle: 'સૂચનાઓ',
+    notificationsHint: 'દૈનિક પઝલ, ઉપલબ્ધ ઇનામ અને અધૂરા લેવલ માટેના સ્થાનિક રિમાઇન્ડર.',
+    notificationEnable: 'સૂચનાઓ ચાલુ કરો',
+    notificationChallengeReminders: 'દૈનિક પડકાર રિમાઇન્ડર',
+    notificationDailyRewardReminders: 'દૈનિક ઇનામ રિમાઇન્ડર',
+    notificationGameplayReminders: 'ગેમપ્લે રિમાઇન્ડર',
+    notificationSound: 'સૂચનાનો અવાજ',
+    notificationVibration: 'સૂચનાનું વાઇબ્રેશન',
+    notificationPermissionRationale: 'Arrows Logic Escape તમને દૈનિક પઝલ, ઉપલબ્ધ ઇનામ અને અધૂરા લેવલની યાદ અપાવી શકે છે. રિમાઇન્ડર આ ઉપકરણ પર શેડ્યૂલ થાય છે, ઑફલાઇન કામ કરે છે અને રાત્રે 9 વાગ્યાથી સવારે 9 વાગ્યા સુધી શાંત રહે છે. તમે આ વિકલ્પો ગમે ત્યારે બદલી શકો છો.',
+    notificationPermissionDenied: 'સૂચનાઓની પરવાનગી બંધ છે. Android સેટિંગ્સમાં તેને ચાલુ કરો.',
+    notificationUnavailable: 'સૂચનાઓ Android ઍપમાં ઉપલબ્ધ છે.',
+    notificationEnableButton: 'ચાલુ કરો',
+    notificationEnabledHint: 'આ ઉપકરણ પર રિમાઇન્ડર ચાલુ છે.',
     fpsLimitTitle: 'FPS મર્યાદા',
     fpsLimitHint: 'વાસ્તવિક FPS સ્ક્રીન અને ફોનના પ્રદર્શન પર આધારિત છે. વધુ FPSથી બૅટરી વધુ વપરાઈ શકે છે.',
     arrowClears: 'તીર હટાવતી વખતે',

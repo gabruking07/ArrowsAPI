@@ -351,6 +351,17 @@ async function refreshCloudReferenceData() {
   finally { referenceRefreshInFlight = false; }
 }
 
+export async function getCloudPurchaseAvailability(): Promise<boolean> {
+  try {
+    const response = await request('/api/v1/billing/status', '', { cache: 'no-store' }, 5_000);
+    if (!response.ok) return false;
+    const payload = await response.json() as { data?: { purchasesEnabled?: unknown } } | null;
+    return payload?.data?.purchasesEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function verifyCloudPurchase(productId: string, purchaseToken: string): Promise<PurchaseVerification> {
   if (!apiBase) throw new Error('Secure purchase verification is not configured.');
   const healthResponse = await fetch(`${apiBase}/health`, { signal: AbortSignal.timeout(5_000) });

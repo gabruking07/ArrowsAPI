@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { auditRelationships, compareArchives, describeBson, requireEmulator, snapshotSource, verifyArchive } from './firestore-migration.mjs';
+import { auditRelationships, checkSnapshotRestore, compareArchives, describeBson, requireEmulator, snapshotSource, verifyArchive } from './firestore-migration.mjs';
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL('./firestore-migration.mjs', import.meta.url));
@@ -77,6 +77,19 @@ test('archive rejects modified bytes and blocks remote Firestore staging', async
   await assert.rejects(verifyArchive(directory), /Corrupt/);
   assert.throws(() => requireEmulator('kenoratech-gaming', '127.0.0.1:8080'), /demo project/);
   assert.throws(() => requireEmulator('demo-kenoratech-gaming', 'firestore.googleapis.com:443'), /loopback/);
+});
+
+test('full operational rehearsals reject collections without a mapping', async (context) => {
+  for (const [scope, command] of [['arrows', 'stage-game-state'], ['admin', 'stage-admin-state']]) {
+    const { directory } = await makeCollectionArchive(context, { historical_unknown: [BSON.serialize({ _id: 1, retained: true })] }, scope);
+    assert.equal((await verifyArchive(directory)).records, 1);
+    await assert.rejects(run(process.execPath, [cli, command, directory, projectId]), /unsupported source collections.+historical_unknown/);
+  }
+});
+
+test('restore rehearsal rejects a remote target or an existing database name', async () => {
+  await assert.rejects(checkSnapshotRestore('unused', 'mongodb+srv://example.test'), /plain loopback/);
+  await assert.rejects(checkSnapshotRestore('unused', 'mongodb://127.0.0.1:27017/arrows_prod'), /database name/);
 });
 
 test('snapshot comparison counts inserts, updates and deletions without exposing IDs or values', async (context) => {
@@ -242,6 +255,107 @@ test('Firestore player state rehearsal preserves progress, hints, balances and l
   assert.equal((await player.collection('achievements').doc(achievementId.toHexString()).get()).get('source.claimStatus'), 'claimed');
 });
 
+test('Firestore full game rehearsal verifies every mapped collection and detects a changed projection', { skip: !emulator }, async (context) => {
+  const { arrows } = JSON.parse(await readFile(new URL('./migration-collections.json', import.meta.url), 'utf8'));
+  const playerId = new BSON.ObjectId();
+  const ids = Object.fromEntries(arrows.map((name) => [name, new BSON.ObjectId()]));
+  ids.players = playerId;
+  const targets = Object.fromEntries(arrows.map((name) => [name, { _id: ids[name], playerId, fixture: name }]));
+  Object.assign(targets.coin_wallets, { balance: 43, debtBalance: 2, revision: 8 });
+  Object.assign(targets.coin_transactions, { updatedBalance: 43, idempotencyKey: 'fixture-credit' });
+  Object.assign(targets.purchases, { productId: 'remove_ads', status: 'active' });
+  Object.assign(targets.entitlements, { entitlement: 'remove_ads', purchaseId: ids.purchases, active: true });
+  Object.assign(targets.player_inventory, { cosmeticId: 'indigo_neon', status: 'verified' });
+  Object.assign(targets.player_progress, { unlockedLevel: 31, hints: 4, clientUpdatedAt: new Date('2026-01-29T10:12:00Z') });
+  Object.assign(targets.verified_player_progress, { campaignUnlockedLevel: 29 });
+  Object.assign(targets.player_sessions, { expiresAt: new Date('2027-01-05T00:00:00Z') });
+  const archive = Object.fromEntries(Object.entries(targets).map(([name, record]) => [name, [BSON.serialize(record)]]));
+  const { directory, manifest } = await makeCollectionArchive(context, archive);
+  const step = (command) => run(process.execPath, [cli, command, directory, projectId]);
+  await step('stage');
+  await assert.rejects(step('stage-game-state'), /seed player UIDs/);
+  await step('seed-player-uids');
+  const expected = Object.fromEntries(arrows.map((name) => [name, 1]));
+  assert.deepEqual(JSON.parse((await step('stage-game-state')).stdout).gameState, expected);
+  assert.deepEqual(JSON.parse((await step('stage-game-state')).stdout).gameState, expected);
+
+  const firebase = initializeApp({ projectId }, randomUUID());
+  const database = getFirestore(firebase);
+  context.after(async () => { await database.terminate(); await deleteApp(firebase); });
+  const runRecord = database.collection('migrationRecords').doc(manifest.snapshotId);
+  const game = runRecord.collection('operationalGames').doc('arrows');
+  const uid = (await database.doc('identityLinks/legacy-arrows-' + playerId.toHexString()).get()).get('uid');
+  const player = game.collection('players').doc(uid);
+  assert.equal((await player.collection('state').doc('wallet').get()).get('source.balance'), 43);
+  assert.equal((await player.collection('state').doc('analyticsConsent').get()).get('source.playerId'), playerId.toHexString());
+  assert.equal((await player.collection('entitlements').doc(ids.entitlements.toHexString()).get()).get('source.purchaseId'), ids.purchases.toHexString());
+  assert.equal((await game.collection('playerSessions').doc(ids.player_sessions.toHexString()).get()).get('source.expiresAt').toDate().toISOString(), '2027-01-05T00:00:00.000Z');
+  const { readFirestorePlayerCloudSnapshot } = await import('../dist/server/src/modules/players/firestore-cloud-snapshot.js');
+  const cloud = await readFirestorePlayerCloudSnapshot(game, uid, playerId.toHexString());
+  assert.equal(cloud.progress.unlockedLevel, 31);
+  assert.equal(cloud.progress.hints, 4);
+  assert.equal(cloud.progress.clientUpdatedAt, '2026-01-29T10:12:00.000Z');
+  assert.deepEqual(cloud.wallet, { balance: 43, debtBalance: 2, revision: 8, authority: 'server' });
+  assert.deepEqual(cloud.inventory, [{ cosmeticId: 'indigo_neon', status: 'verified' }]);
+  assert.deepEqual(cloud.entitlements, [{ entitlement: 'remove_ads' }]);
+  assert.equal(cloud.verifiedProgress.campaignUnlockedLevel, 29);
+  assert.equal(await readFirestorePlayerCloudSnapshot(game, randomUUID(), playerId.toHexString()), null);
+  await assert.rejects(readFirestorePlayerCloudSnapshot(game, uid, new BSON.ObjectId().toHexString()), /belongs to another player/);
+  const transaction = game.collection('coinTransactions').doc(ids.coin_transactions.toHexString());
+  assert.equal((await transaction.get()).get('source.idempotencyKey'), 'fixture-credit');
+  const status = JSON.parse((await run(process.execPath, [cli, 'status', manifest.snapshotId, projectId])).stdout);
+  assert.deepEqual(status.gameState, { state: 'verified', counts: expected });
+
+  const unexpected = game.collection('purchases').doc('unexpected-fixture');
+  await unexpected.create({ fixture: true });
+  await assert.rejects(step('stage-game-state'), /projected document count differs.+purchases/);
+  await unexpected.delete();
+  await transaction.update({ 'source.updatedBalance': 1000 });
+  await assert.rejects(step('stage-game-state'), /Projected values differ/);
+  assert.equal((await runRecord.get()).get('gameState'), 'staging');
+});
+
+test('Firestore admin adjustment restores campaign and daily progress and records coins once', { skip: !emulator }, async (context) => {
+  const { adjustFirestorePlayer } = await import('../dist/server/src/modules/players/firestore-admin-adjustment.js');
+  const { readFirestorePlayerCloudSnapshot } = await import('../dist/server/src/modules/players/firestore-cloud-snapshot.js');
+  const app = initializeApp({ projectId }, randomUUID());
+  const database = getFirestore(app);
+  context.after(async () => { await database.terminate(); await deleteApp(app); });
+  const game = database.collection('rehearsalGames').doc(randomUUID());
+  const uid = randomUUID();
+  const legacyId = new BSON.ObjectId().toHexString();
+  const playerId = 'verified-player';
+  const player = game.collection('players').doc(uid);
+  const state = player.collection('state');
+  await player.set({ uid, legacyId, source: { _id: legacyId, publicId: playerId, status: 'active', accountType: 'linked' } });
+  await state.doc('reportedProgress').set({ uid, legacyId, source: { playerId: legacyId, unlockedLevel: 24, hints: 7, dailyCompletedDates: ['2026-10-02'] } });
+  await state.doc('wallet').set({ uid, legacyId, source: { playerId: legacyId, balance: 40, debtBalance: 12, revision: 4 } });
+  const request = { playerId, adminId: 'admin-support', idempotencyKey: randomUUID(), reason: 'Restore from verified records', campaignLevel: 31, dailyCompletion: '2026-10-04', coinDelta: 20 };
+  const result = await Promise.all([adjustFirestorePlayer(game, request), adjustFirestorePlayer(game, request)]);
+  assert.equal(result.filter(({ duplicate }) => duplicate).length, 1);
+  assert.equal(result[0].balance, 48);
+  assert.equal(result[0].debtBalance, 0);
+  const save = await readFirestorePlayerCloudSnapshot(game, uid, legacyId);
+  assert.equal(save.progress.unlockedLevel, 31);
+  assert.equal(save.progress.hints, 7);
+  assert.deepEqual(save.progress.dailyCompletedDates, ['2026-10-02', '2026-10-04']);
+  assert.deepEqual(save.wallet, { balance: 48, debtBalance: 0, revision: 5, authority: 'server' });
+  assert.equal((await state.doc('reportedProgress').get()).get('source.adminRestoredLevel'), 31);
+  assert.equal((await game.collection('auditLogs').count().get()).data().count, 1);
+  const coinTransaction = (await game.collection('coinTransactions').get()).docs[0];
+  assert.equal(coinTransaction.get('source.grossAmount'), 20);
+  assert.equal(coinTransaction.get('source.debtApplied'), 12);
+  assert.equal(coinTransaction.get('source.amount'), 8);
+
+  await assert.rejects(adjustFirestorePlayer(game, { ...request, coinDelta: 21 }), { code: 'IDEMPOTENCY_CONFLICT' });
+  await assert.rejects(adjustFirestorePlayer(game, { ...request, idempotencyKey: randomUUID(), dailyCompletion: '2026-02-30' }), { code: 'VALIDATION_ERROR' });
+  await assert.rejects(adjustFirestorePlayer(game, { ...request, idempotencyKey: randomUUID(), playerId: 'unknown-player' }), { code: 'PLAYER_NOT_FOUND' });
+  const second = await adjustFirestorePlayer(game, { ...request, idempotencyKey: randomUUID(), campaignLevel: 20, coinDelta: -5 });
+  assert.equal(second.unlockedLevel, 31);
+  assert.equal(second.dailyCompletionAdded, false);
+  assert.equal(second.balance, 43);
+});
+
 test('Firestore rules reject direct access to the private archive', { skip: !emulator }, async () => {
   requireEmulator(projectId, emulator);
   const path = 'http://' + emulator + '/v1/projects/' + projectId + '/databases/(default)/documents/migrationRecords/example';
@@ -296,6 +410,26 @@ test('an authenticated Firebase client cannot inspect or write migration records
 });
 
 const mongo = process.env.ARROWS_MIGRATION_TEST_MONGO_URI;
+test('MongoDB restore rehearsal verifies original BSON, indexes and views', { skip: !mongo }, async (context) => {
+  assert.match(mongo, /^mongodb:\/\/127\.0\.0\.1:\d+\//);
+  const client = new MongoClient(mongo, { serverSelectionTimeoutMS: 10000 });
+  const db = client.db('arrows_test_restore_' + randomUUID().replaceAll('-', ''));
+  context.after(async () => { await db.dropDatabase(); await client.close(); });
+  const directory = join(await tempArchive(context), 'snapshot');
+  await db.collection('players').insertOne({ _id: new BSON.ObjectId(), publicId: 'original', value: BSON.Long.fromString('9007199254740993') });
+  await db.collection('players').createIndex({ publicId: 1 }, { name: 'publicId_1', unique: true });
+  await db.createCollection('player_view', { viewOn: 'players', pipeline: [{ $project: { publicId: 1 } }] });
+  const source = await snapshotSource(client, db, 'arrows', directory);
+
+  const endpoint = 'mongodb://' + new URL(mongo).host;
+  const result = await checkSnapshotRestore(directory, endpoint);
+  assert.equal(result.records, source.records);
+  assert.equal(result.restore, 'verified');
+  assert.equal(await db.collection('players').countDocuments(), 1);
+  const { databases } = await client.db('admin').admin().listDatabases({ nameOnly: true });
+  assert.ok(databases.every(({ name }) => !name.startsWith('restore_check_')));
+});
+
 test('MongoDB snapshot preserves collection metadata and original documents', { skip: !mongo }, async (context) => {
   assert.match(mongo, /^mongodb:\/\/127\.0\.0\.1:\d+\//);
   const client = new MongoClient(mongo, { serverSelectionTimeoutMS: 10000 });

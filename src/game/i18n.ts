@@ -290,6 +290,8 @@ export interface Translations {
     purchasePending: string;
     purchaseNotNative: string;
     billingUnavailable: string;
+    purchasesPaused: string;
+    purchasesPausedShort: string;
     purchaseError: string;
     restoreSuccess: string;
     restoreNone: string;
@@ -615,6 +617,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchaseNotNative:
         'Remove Ads purchase runs via Google Play in the Android app.',
       billingUnavailable: 'Google Play Billing is unavailable on this device.',
+      purchasesPaused: 'In-game purchases are temporarily paused.',
+      purchasesPausedShort: 'Paused',
       purchaseError: 'Purchase could not be completed. Try again.',
       restoreSuccess: 'Remove Ads purchase restored!',
       restoreNone: 'No previous Remove Ads purchase found.',
@@ -949,6 +953,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchaseNotNative:
         'विज्ञापन हटाने की खरीदारी Android ऐप में Google Play से होती है।',
       billingUnavailable: 'इस डिवाइस पर Google Play Billing उपलब्ध नहीं है।',
+      purchasesPaused: 'गेम में खरीदारी अस्थायी रूप से बंद है।',
+      purchasesPausedShort: 'बंद',
       purchaseError: 'खरीदारी पूरी नहीं हो सकी। कृपया पुनः प्रयास करें।',
       restoreSuccess: 'विज्ञापन हटाने की खरीदारी पुनर्स्थापित हो गई!',
       restoreNone: 'कोई पिछली विज्ञापन-मुक्त खरीदारी नहीं मिली।',
@@ -1282,6 +1288,8 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       purchaseNotNative:
         'જાહેરાતો દૂર કરવાની ખરીદી Android એપમાં Google Play દ્વારા થાય છે.',
       billingUnavailable: 'આ ઉપકરણ પર Google Play Billing ઉપલબ્ધ નથી.',
+      purchasesPaused: 'ગેમમાં ખરીદી હાલ પૂરતી બંધ છે.',
+      purchasesPausedShort: 'બંધ',
       purchaseError: 'ખરીદી પૂર્ણ થઈ શકી નહીં. ફરી પ્રયાસ કરો.',
       restoreSuccess: 'જાહેરાત-મુક્ત ખરીદી પુનઃસ્થાપિત થઈ ગઈ!',
       restoreNone: 'કોઈ અગાઉની જાહેરાત-મુક્ત ખરીદી મળી નથી.',

@@ -207,6 +207,102 @@ export async function verifyArchive(directory) {
   return summary(manifest);
 }
 
+export async function checkSnapshotRestore(directory, endpoint) {
+  if (!endpoint) throw new Error('Set ARROWS_RESTORE_CHECK_MONGO_URI to an isolated, local MongoDB instance.');
+  const target = new URL(endpoint);
+  if (target.protocol !== 'mongodb:' || !['127.0.0.1', '[::1]'].includes(target.hostname)
+      || (target.pathname && target.pathname !== '/') || target.username || target.password || target.search || target.hash) {
+    throw new Error('Restore checks require a plain loopback MongoDB URL without credentials, options or a database name.');
+  }
+  const { manifest } = await readManifest(directory);
+  await validateContent(directory, manifest);
+  for (const entry of manifest.collections) {
+    if (!['view', 'collection'].includes(entry.type) || typeof entry.options !== 'string'
+        || (entry.type === 'collection' && typeof entry.indexes !== 'string')) {
+      throw new Error('Restore rehearsal needs complete collection or view metadata for ' + entry.name + '.');
+    }
+  }
+
+  const client = new MongoClient(target.href, { directConnection: true, retryWrites: false, serverSelectionTimeoutMS: 5000 });
+  const scratchName = 'restore_check_' + randomUUID().replaceAll('-', '');
+  const database = client.db(scratchName);
+  const viewCatalog = manifest.collections.find(({ name }) => name === 'system.views');
+  let scratchConfirmedEmpty = false;
+  try {
+    if ((await database.listCollections({}, { nameOnly: true }).toArray()).length) throw new Error('The generated restore database already exists.');
+    scratchConfirmedEmpty = true;
+    for (const entry of manifest.collections) {
+      if (entry.type !== 'collection' || entry.name === 'system.views') continue;
+      const collection = await database.createCollection(entry.name, BSON.EJSON.parse(entry.options));
+      let batch = [];
+      let batchBytes = 0;
+      await scanCollection(directory, entry, async (_record, bytes) => {
+        if (batchBytes + bytes.length > 8 * 1024 * 1024 && batch.length) {
+          await collection.insertMany(batch);
+          batch = [];
+          batchBytes = 0;
+        }
+        batch.push(BSON.deserialize(bytes, { promoteValues: false, bsonRegExp: true }));
+        batchBytes += bytes.length;
+      });
+      if (batch.length) await collection.insertMany(batch);
+
+      const restored = collection.find({}, { raw: true, sort: { _id: 1 }, batchSize: 100 });
+      try {
+        await scanCollection(directory, entry, async (_record, bytes) => {
+          const actual = await restored.next();
+          if (!Buffer.isBuffer(actual) || !actual.equals(bytes)) {
+            throw new Error('Restored BSON differs from the snapshot for ' + entry.name + '.');
+          }
+        });
+        if (await restored.hasNext()) throw new Error('The restore contains extra documents in ' + entry.name + '.');
+      } finally { await restored.close(); }
+
+      // Verify document contents before enabling TTL indexes on historical data.
+      const indexes = BSON.EJSON.parse(entry.indexes);
+      const secondaryIndexes = indexes.filter((index) => index.name !== '_id_').map(({ ns: _namespace, ...index }) => index);
+      if (secondaryIndexes.length) await collection.createIndexes(secondaryIndexes);
+      const actualIndexes = await collection.indexes();
+      if (indexes.length !== actualIndexes.length || indexes.some((index) => {
+        const actual = actualIndexes.find(({ name }) => name === index.name);
+        return !actual || Object.entries(index).some(([field, value]) => field !== 'ns' && !isDeepStrictEqual(actual[field], value));
+      })) throw new Error('Restored indexes differ from the snapshot for ' + entry.name + '.');
+    }
+
+    for (const entry of manifest.collections.filter(({ type }) => type === 'view')) {
+      await database.createCollection(entry.name, BSON.EJSON.parse(entry.options));
+    }
+    if (viewCatalog) {
+      // MongoDB owns this collection. Creating views regenerates their catalog
+      // records with the scratch database prefix in each identifier.
+      const collection = database.collection(viewCatalog.name);
+      await scanCollection(directory, viewCatalog, async (_record, bytes) => {
+        const source = BSON.deserialize(bytes, { promoteValues: false, bsonRegExp: true });
+        const sourcePrefix = manifest.database + '.';
+        if (typeof source._id !== 'string' || !source._id.startsWith(sourcePrefix)) {
+          throw new Error('The archived view catalog contains an unexpected view identifier.');
+        }
+        const restoredId = scratchName + '.' + source._id.slice(sourcePrefix.length);
+        const actual = await collection.findOne({ _id: restoredId }, { raw: true });
+        if (!Buffer.isBuffer(actual) || !actual.equals(BSON.serialize({ ...source, _id: restoredId }))) {
+          throw new Error('Restored view definitions differ from the snapshot.');
+        }
+      });
+      if (await collection.countDocuments() !== viewCatalog.count) throw new Error('The restored view catalog count differs from the snapshot.');
+    }
+    const restoredCatalog = await database.listCollections({}, { nameOnly: false }).toArray();
+    if (restoredCatalog.length !== manifest.collections.length || manifest.collections.some((entry) => {
+      const actual = restoredCatalog.find(({ name }) => name === entry.name);
+      return !actual || actual.type !== entry.type || !isDeepStrictEqual(BSON.EJSON.parse(entry.options), actual.options ?? {});
+    })) throw new Error('Restored collection metadata differs from the snapshot.');
+    return { ...summary(manifest), restore: 'verified' };
+  } finally {
+    try {
+      if (scratchConfirmedEmpty) await database.dropDatabase();
+    } finally { await client.close(); }
+  }
+}
+
 export async function compareArchives(baselineDirectory, candidateDirectory) {
   const [{ manifest: baseline }, { manifest: candidate }] = await Promise.all([
     readManifest(baselineDirectory), readManifest(candidateDirectory),
@@ -424,6 +520,51 @@ const playerStateCollections = {
   entitlements: ['entitlements'],
 };
 
+const gameStateCollections = {
+  ...playerStateCollections,
+  analytics_consent: ['state', 'analyticsConsent'],
+  achievements: 'achievements',
+  ad_reward_sessions: 'adRewardSessions',
+  analytics_events: 'analyticsEvents',
+  audit_logs: 'auditLogs',
+  coin_packages: 'coinPackages',
+  coin_transactions: 'coinTransactions',
+  configuration_drafts: 'configurationDrafts',
+  configuration_versions: 'configurationVersions',
+  cosmetics: 'cosmetics',
+  daily_rewards: 'dailyRewards',
+  database_migrations: 'databaseMigrations',
+  game_configurations: 'configuration',
+  gameplay_completions: 'gameplayCompletions',
+  gameplay_risk_signals: 'gameplayRiskSignals',
+  giveaway_participants: 'giveawayParticipants',
+  giveaways: 'giveaways',
+  migration_records: 'legacyImportRecords',
+  play_billing_jobs: 'playBillingJobs',
+  play_notifications: 'playNotifications',
+  play_reconciliation_state: 'playReconciliationState',
+  play_voided_purchases: 'playVoidedPurchases',
+  player_email_identities: 'playerEmailIdentities',
+  player_email_otp_challenges: 'playerEmailChallenges',
+  player_email_otp_cooldowns: 'playerEmailCooldowns',
+  player_identities: 'legacyPlayerIdentities',
+  player_sessions: 'playerSessions',
+  purchases: 'purchases',
+  redeem_codes: 'redeemCodes',
+  redemptions: 'redemptions',
+  reward_claims: 'rewardClaims',
+  service_nonces: 'serviceNonces',
+  synchronization_events: 'synchronizationEvents',
+  system_settings: 'systemSettings',
+};
+
+function requireProjectionCoverage(manifest, destinations) {
+  const unsupported = manifest.collections.filter(({ name, type }) => type !== 'collection' || !Object.hasOwn(destinations, name));
+  if (unsupported.length) {
+    throw new Error('Resolve unsupported source collections before staging: ' + unsupported.map(({ name, type }) => `${name} (${type})`).join(', '));
+  }
+}
+
 function normalizeProjection(value, Timestamp) {
   if (value === null || ['string', 'boolean'].includes(typeof value)) return value;
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -451,10 +592,18 @@ async function verifyProjection(database, ref, expected) {
   }
 }
 
-async function stagePlayerState(directory, projectId) {
-  await stageOrReconcile(directory, projectId, false);
+async function verifyProjectionCount(collection, expected) {
+  const { count } = (await collection.count().get()).data();
+  if (count !== expected) throw new Error('The projected document count differs from the snapshot in ' + collection.id + '.');
+}
+
+async function stageArrowsState(directory, projectId, wholeGame) {
   const { manifest, manifestDigest } = await readManifest(directory);
-  if (manifest.scope !== 'arrows') throw new Error('Player state staging requires an Arrows snapshot.');
+  if (manifest.scope !== 'arrows') throw new Error('Game and player state staging require an Arrows snapshot.');
+  const destinations = wholeGame ? gameStateCollections : playerStateCollections;
+  const stateKey = wholeGame ? 'gameState' : 'playerState';
+  if (wholeGame) requireProjectionCoverage(manifest, destinations);
+  await stageOrReconcile(directory, projectId, false);
   const { Timestamp } = await import('firebase-admin/firestore');
   return withEmulator(projectId, async (database) => {
     const run = database.collection('migrationRecords').doc(manifest.snapshotId);
@@ -464,17 +613,26 @@ async function stagePlayerState(directory, projectId) {
           || snapshot.get('playerUidState') !== 'verified') {
         throw new Error('Verify the archive and seed player UIDs before staging player state.');
       }
-      tx.update(run, { playerState: 'staging' });
+      tx.update(run, { [stateKey]: 'staging' });
     });
     const game = run.collection('operationalGames').doc('arrows');
     const counts = {};
+    const nestedCounts = new Map();
     const uidsByLegacyId = new Map();
-    for (const [name, [section, key]] of Object.entries(playerStateCollections)) {
+    for (const [name, destination] of Object.entries(destinations)) {
       const entry = manifest.collections.find((item) => item.name === name && item.type === 'collection');
       if (!entry) continue;
       let count = 0;
-      await scanCollection(directory, entry, async ({ hash }, bytes) => {
+      await scanCollection(directory, entry, async ({ hash, key: recordKey }, bytes) => {
         const raw = BSON.deserialize(bytes);
+        const recordId = raw._id instanceof BSON.ObjectId ? raw._id.toHexString() : recordKey;
+        const source = normalizeProjection(raw, Timestamp);
+        if (typeof destination === 'string') {
+          await verifyProjection(database, game.collection(destination).doc(recordId), { legacyId: recordId, sourceHash: hash, source });
+          count += 1;
+          return;
+        }
+        const [section, key] = destination;
         const legacy = section ? raw.playerId : raw._id;
         if (!(legacy instanceof BSON.ObjectId)) throw new Error('Unexpected player reference in ' + name + '.');
         const legacyId = legacy.toHexString();
@@ -489,18 +647,32 @@ async function stagePlayerState(directory, projectId) {
         const uid = uidsByLegacyId.get(legacyId);
         if (!uid) throw new Error('Player state has no matching player in this snapshot.');
         const player = game.collection('players').doc(uid);
-        if (section && !key && !(raw._id instanceof BSON.ObjectId)) {
-          throw new Error('Unexpected record identifier in ' + name + '.');
-        }
-        const ref = section ? player.collection(section).doc(key ?? raw._id.toHexString()) : player;
-        const expected = { uid, legacyId, sourceHash: hash, source: normalizeProjection(raw, Timestamp) };
+        const ref = section ? player.collection(section).doc(key ?? recordId) : player;
+        const expected = { uid, legacyId, sourceHash: hash, source };
         await verifyProjection(database, ref, expected);
+        if (wholeGame && section) nestedCounts.set(ref.parent.path, (nestedCounts.get(ref.parent.path) ?? 0) + 1);
         count += 1;
       });
       counts[name] = count;
     }
-    await run.update({ playerState: 'verified', playerStateCounts: counts, playerStateVerifiedAt: new Date() });
-    return { snapshotId: manifest.snapshotId, projectId, playerState: counts };
+    if (wholeGame) {
+      await verifyProjectionCount(game.collection('players'), counts.players ?? 0);
+      for (const [name, destination] of Object.entries(destinations)) {
+        if (typeof destination === 'string') await verifyProjectionCount(game.collection(destination), counts[name] ?? 0);
+      }
+      const sections = new Set(Object.values(destinations).filter((destination) => Array.isArray(destination)).map(([section]) => section).filter(Boolean));
+      const { readFirestorePlayerCloudSnapshot } = await import('../dist/server/src/modules/players/firestore-cloud-snapshot.js');
+      for (const [legacyId, uid] of uidsByLegacyId) {
+        for (const section of sections) {
+          const collection = game.collection('players').doc(uid).collection(section);
+          await verifyProjectionCount(collection, nestedCounts.get(collection.path) ?? 0);
+        }
+        const save = await readFirestorePlayerCloudSnapshot(game, uid, legacyId);
+        if (!save) throw new Error('The game API could not read a projected player save.');
+      }
+    }
+    await run.update({ [stateKey]: 'verified', [stateKey + 'Counts']: counts, [stateKey + 'VerifiedAt']: new Date() });
+    return { snapshotId: manifest.snapshotId, projectId, [stateKey]: counts };
   });
 }
 
@@ -518,6 +690,7 @@ const adminStateCollections = {
 async function stageAdminState(directory, projectId) {
   const { manifest, manifestDigest } = await readManifest(directory);
   if (manifest.scope !== 'admin') throw new Error('Admin state staging requires an admin snapshot.');
+  requireProjectionCoverage(manifest, adminStateCollections);
   await stageOrReconcile(directory, projectId, false);
   const { Timestamp } = await import('firebase-admin/firestore');
   return withEmulator(projectId, async (database) => {
@@ -532,7 +705,6 @@ async function stageAdminState(directory, projectId) {
     const target = run.collection('operationalAdmin').doc('platform');
     const counts = {};
     for (const entry of manifest.collections) {
-      if (entry.type !== 'collection' || !Object.hasOwn(adminStateCollections, entry.name)) continue;
       let count = 0;
       const destination = target.collection(adminStateCollections[entry.name]);
       await scanCollection(directory, entry, async ({ hash, key }, bytes) => {
@@ -543,6 +715,9 @@ async function stageAdminState(directory, projectId) {
         count += 1;
       });
       counts[entry.name] = count;
+    }
+    for (const [name, collection] of Object.entries(adminStateCollections)) {
+      await verifyProjectionCount(target.collection(collection), counts[name] ?? 0);
     }
     await run.update({ adminState: 'verified', adminStateCounts: counts, adminStateVerifiedAt: new Date() });
     return { snapshotId: manifest.snapshotId, projectId, adminState: counts };
@@ -559,6 +734,7 @@ async function migrationStatus(snapshotId, projectId) {
       archive: snapshot.get('state') ?? 'pending',
       playerUids: { state: snapshot.get('playerUidState') ?? 'pending', count: snapshot.get('playerUidCount') ?? 0 },
       playerState: { state: snapshot.get('playerState') ?? 'pending', counts: snapshot.get('playerStateCounts') ?? {} },
+      gameState: { state: snapshot.get('gameState') ?? 'pending', counts: snapshot.get('gameStateCounts') ?? {} },
     };
     if (status.scope === 'admin') {
       return { snapshotId, projectId, scope: status.scope, archive: status.archive,
@@ -569,15 +745,17 @@ async function migrationStatus(snapshotId, projectId) {
 }
 
 async function main([command, first, second, ...rest]) {
-  if (rest.length || !first || !['audit', 'snapshot', 'verify', 'compare', 'relationships', 'stage', 'reconcile', 'seed-player-uids', 'stage-player-state', 'stage-admin-state', 'status'].includes(command)
-      || (['snapshot', 'compare', 'stage', 'reconcile', 'seed-player-uids', 'stage-player-state', 'stage-admin-state', 'status'].includes(command) !== Boolean(second))) {
-    throw new Error('Usage: audit <arrows|admin> | snapshot <arrows|admin> <directory> | verify|relationships <directory> | compare <baseline> <candidate> | stage|reconcile|seed-player-uids|stage-player-state|stage-admin-state <directory> <demo-project> | status <snapshot-id> <demo-project>');
+  const withSecondArgument = ['snapshot', 'compare', 'stage', 'reconcile', 'seed-player-uids', 'stage-player-state', 'stage-game-state', 'stage-admin-state', 'status'];
+  if (rest.length || !first || !['audit', 'verify', 'relationships', 'restore-check', ...withSecondArgument].includes(command)
+      || (withSecondArgument.includes(command) !== Boolean(second))) {
+    throw new Error('Usage: audit <arrows|admin> | snapshot <arrows|admin> <directory> | verify|relationships|restore-check <directory> | compare <baseline> <candidate> | stage|reconcile|seed-player-uids|stage-player-state|stage-game-state|stage-admin-state <directory> <demo-project> | status <snapshot-id> <demo-project>');
   }
   if (command === 'verify') return verifyArchive(resolve(first));
+  if (command === 'restore-check') return checkSnapshotRestore(resolve(first), process.env.ARROWS_RESTORE_CHECK_MONGO_URI);
   if (command === 'relationships') return auditRelationships(resolve(first));
   if (command === 'compare') return compareArchives(resolve(first), resolve(second));
   if (command === 'seed-player-uids') return seedPlayerUids(resolve(first), second);
-  if (command === 'stage-player-state') return stagePlayerState(resolve(first), second);
+  if (command === 'stage-player-state' || command === 'stage-game-state') return stageArrowsState(resolve(first), second, command === 'stage-game-state');
   if (command === 'stage-admin-state') return stageAdminState(resolve(first), second);
   if (command === 'status') return migrationStatus(first, second);
   if (command === 'stage' || command === 'reconcile') return stageOrReconcile(resolve(first), second, command === 'stage');

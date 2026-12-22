@@ -89,6 +89,8 @@ npm run db:firestore -- compare /private/arrows-snapshot /private/arrows-final-s
 
 The snapshot stream reads each database in a MongoDB snapshot session. It writes raw BSON and collection metadata, verifies document counts and fingerprints, and marks the snapshot complete only after successful collection export. Audit and snapshot operations have read-only access to MongoDB. Take and test a separate managed MongoDB backup for both databases and protect the existing backend encryption and session secrets in the deployed secret manager. [MongoDB backup documentation](https://www.mongodb.com/docs/database-tools/mongodump/)
 
+To verify that an exported archive can be used for recovery, point `ARROWS_RESTORE_CHECK_MONGO_URI` at an isolated local MongoDB instance, such as `mongodb://127.0.0.1:37043`, and run `npm run db:firestore -- restore-check /private/arrows-snapshot`. The command creates a randomly named scratch database, compares restored BSON, indexes and collection or view metadata, then removes the scratch database. It verifies document contents before enabling secondary indexes, including TTL indexes. Repeat for the admin archive. Use the Atlas restore procedure separately for the managed backups.
+
 Use the comparison report to count records inserted, changed or deleted between two snapshots, including unmodeled collections. Take a final snapshot after draining writers for the cutover rehearsal. The report verifies both archives and compares records without printing identity or document values. Changes between snapshots still require replay or a fresh import and application-level reconciliation.
 
 The relationship report counts MongoDB ObjectId references to players, purchases, giveaways, redeem codes and administrators. Compare unresolved, absent and invalid references against the existing data and account-deletion rules before the operational import. Some historical and optional references may legitimately be absent. The report leaves source records intact for review.
@@ -102,7 +104,7 @@ npm run db:firestore -- reconcile /private/arrows-snapshot demo-kenoratech-gamin
 npm run db:firestore -- reconcile /private/admin-snapshot demo-kenoratech-gaming
 npm run build
 npm run db:firestore -- seed-player-uids /private/arrows-snapshot demo-kenoratech-gaming
-npm run db:firestore -- stage-player-state /private/arrows-snapshot demo-kenoratech-gaming
+npm run db:firestore -- stage-game-state /private/arrows-snapshot demo-kenoratech-gaming
 npm run db:firestore -- stage-admin-state /private/admin-snapshot demo-kenoratech-gaming
 npm run db:firestore -- status <snapshot-id> demo-kenoratech-gaming
 ```
@@ -112,6 +114,8 @@ The Firestore staging namespace is `migrationRecords/{snapshotId}/sourceCollecti
 The UID rehearsal reads the verified Arrows snapshot and reserves one stable internal UID per legacy player. It validates the associated user records and can be retried. A reserved UID has no Play Games identity until the first link authorized by verified legacy ownership. This command is limited to a loopback Firestore emulator and a demo project.
 
 The player state rehearsal stages profiles, reported progress, verified progress, wallets, inventory, achievements and entitlements using those UIDs in a snapshot-specific namespace. It checks legacy IDs, timestamps, hint balances, wallet revisions and debt, entitlement status and the original purchase reference. It fails on missing player references, unhandled BSON types or conflicting records. The original raw snapshot retains all collections and values. The status command reports counts and verification state without disclosing player data.
+
+`stage-game-state` expands that rehearsal to all mapped Arrows collections, including purchase verification records, the coin ledger, game configuration, session credentials, reward claims and worker state. It records a `gameState` verification result and per-collection document counts. For each projected player, the rehearsal also reads a Firestore save through the game API's snapshot formatter and checks that the profile, progress, wallet, inventory and entitlements belong to the expected account. The full game and admin rehearsals verify destination counts and stop on unmapped collections, views or time-series collections so unexpected production data must be reviewed before cutover.
 
 The admin state rehearsal copies the eight modeled admin collections into a separate snapshot-specific namespace. It preserves owner designations, session references, encrypted settings and audit details. The same deny-by-default rules protect this data. The live admin panel still uses its existing MongoDB-backed APIs.
 
@@ -138,6 +142,8 @@ The Android build requests a Play Games authorization code and Play Integrity Ap
 
 The updated Android sign-in screen uses Play Games. An existing Android session can link its save from **Profile**, and a player on a fresh install can use **Recover an existing save**. A one-time code verifies the email on the old save and requires a verified Play Games profile to redeem it. Both options retain the existing player ID. The email sign-in endpoints remain available to older builds and web clients during the transition. To switch profiles, sign out in Arrows and change the account for Arrows in Play Games before signing in again.
 
+After the Play Games release reaches players and existing save recovery is verified, set `ARROWS_EMAIL_SIGN_IN_ENABLED=false` to turn off email-only session creation and email linking. Play Games recovery can still send and redeem a one-time ownership code; it always requires a verified Play Games profile to open the session. Keep the email delivery settings for that recovery flow.
+
 Point the internal build's `VITE_ARROWS_API_URL` at the isolated backend and confirm `/api/v1/player/auth/play-games/status` reports `enabled` and `gameplaySignIn`. Build a signed AAB with `npm run android:bundle` using the existing upload key. Play Games builds default to version code 2. Set `ARROWS_ANDROID_VERSION_CODE` higher than the highest version already uploaded to Play if needed. Then verify a new account, linking an existing save, restoring from a fresh install, offline retry, switching between profiles, and account deletion through the internal track. Compare the player ID, campaign unlocks, wallet, inventory and entitlements before and after linking. Keep MongoDB available throughout this rollout.
 
 ### Local verification
@@ -158,7 +164,8 @@ firebase emulators:exec --only firestore,auth --project demo-kenoratech-gaming "
 | Android with Firebase and Play Games dependencies | Debug APK build uses the supplied Games Services project ID `249704517758` |
 | Existing Arrows unit and player API integration tests | Passed against a disposable MongoDB replica set where required |
 | Existing centralized admin typecheck, contract and security tests | Passed |
-| BSON archive, concurrent UID claims, player state, admin state and Firestore rules | All 11 migration tests passed against isolated MongoDB and Firebase emulators |
+| BSON archive, concurrent UID claims, player state, full game projection, admin state and Firestore rules | Verified against isolated Firebase emulators |
+| BSON restore, unique indexes and views | Verified against a disposable local MongoDB replica set |
 | Real Play Games sign-in, App Check, migration recovery, reinstall and cross-device progress | Pending a configured Play internal test |
 | Both live source inventories, production backup and count reconciliation | Pending read-only access to the production databases |
 
@@ -167,6 +174,8 @@ The existing game and admin APIs still use MongoDB for live storage. The player-
 ## Manual campaign-level recovery
 
 Have the player verify the email on their existing Arrows account. Then open **Admin → Arrows → Players → Restore campaign levels**, enter that verified email, and confirm the player ID from the support request. Enter the highest campaign level supported by the previous save or backup and record the reason. The recovery allows play at that level after sync and keeps existing progress and wallet balances. Completion rewards apply when the player actually clears a level for the first time. The live recovery requires the existing Arrows API and an integration key scoped to `arrows.migrations.manage`.
+
+The Firestore adjustment repository locates an active account by its Arrows player ID. It applies a campaign unlock, a dated daily challenge completion, and a signed coin adjustment in one audited transaction. Coin changes use the existing wallet cap and refund-debt rules. Retried requests return the original result. Restoring progress records no extra coin or achievement reward. The repository is tested in the emulator while the live admin panel uses its existing backend until the authoritative datastore cutover.
 
 ## Production cutover and rollback
 

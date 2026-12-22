@@ -11,6 +11,12 @@ import { billingConfigured, COIN_PRODUCTS, obfuscatedPlayAccountId, REMOVE_ADS_P
 import { enqueuePlayBillingJob } from './jobs.js';
 
 export const billingRouter = Router();
+billingRouter.get('/billing/status', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const purchasesEnabled = env.ARROWS_PAID_PURCHASES_ENABLED && await billingConfigured();
+  res.json({ data: { purchasesEnabled } });
+});
+
 billingRouter.post('/billing/verify', requirePlayer, async (req, res) => {
   const parsed = z.object({ productId: z.string().min(1).max(100), purchaseToken: z.string().min(16).max(4096) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Purchase details are invalid.' } });

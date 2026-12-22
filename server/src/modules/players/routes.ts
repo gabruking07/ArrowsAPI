@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { Router, type Response } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
@@ -9,6 +9,7 @@ import { AdRewardSession, Entitlement, GameplayCompletion, GameplayRiskSignal, V
 import { EmailOtpChallenge, EmailOtpCooldown, LegacyPlayerIdentity, Player, PlayerEmailIdentity, PlayerProgress, PlayerSession } from '../../database/models/Player.js';
 import { hashPlayerCredential, isTrustedBrowserOrigin, requirePlayer } from '../../middleware/player.js';
 import { applyWalletDelta } from '../economy/wallet-ledger.js';
+import { buildPlayerCloudSnapshot } from './cloud-snapshot.js';
 import { mergeProgressSnapshot } from './progress.js';
 import { playGamesFirebase, playGamesIdentityStore } from './play-games-firebase.js';
 import { deletePlayGamesIdentity } from './play-games-identity.js';
@@ -189,12 +190,22 @@ const progressSchema = z.object({
 const credentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43,64}$/);
 const defaultCosmeticIds = new Set(['classic_ink', 'classic_dots', 'pure_white']);
 const browserCookieOptions = { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: env.NODE_ENV === 'production' ? 'none' as const : 'lax' as const, path: '/api/v1' };
+const requireEmailSignInEnabled: RequestHandler = (_req, res, next) => {
+  if (!env.ARROWS_EMAIL_SIGN_IN_ENABLED) {
+    return res.status(410).json({ error: { code: 'EMAIL_SIGN_IN_DISABLED', message: 'Use Play Games to sign in to Arrows.' } });
+  }
+  next();
+};
 
 playerRouter.get('/auth/status', (_req, res) => {
   const emailConfigured = emailOtpConfigured();
-  res.json({ data: { configured: emailConfigured, providers: emailConfigured ? ['email'] : [], emailOtpConfigured: emailConfigured } });
+  const providers = [];
+  const emailSignInEnabled = env.ARROWS_EMAIL_SIGN_IN_ENABLED && emailConfigured;
+  if (emailSignInEnabled) providers.push('email');
+  if (playGamesFirebase) providers.push('play-games');
+  res.json({ data: { configured: providers.length > 0, providers, emailOtpConfigured: emailConfigured, emailSignInEnabled } });
 });
-playerRouter.post('/auth/email/request', async (req, res) => {
+playerRouter.post('/auth/email/request', requireEmailSignInEnabled, async (req, res) => {
   const parsed = emailOtpRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
   try { await sendEmailOtp(normalizeEmail(parsed.data.email), 'sign-in', null); }
@@ -202,7 +213,7 @@ playerRouter.post('/auth/email/request', async (req, res) => {
   res.json({ data: { sent: true, expiresInSeconds: 600 } });
 });
 
-playerRouter.post('/auth/email/verify', async (req, res) => {
+playerRouter.post('/auth/email/verify', requireEmailSignInEnabled, async (req, res) => {
   const parsed = emailOtpVerifySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email and 6-digit code.' } });
   const email = normalizeEmail(parsed.data.email);
@@ -278,7 +289,7 @@ playerRouter.post('/auth/browser-session', requirePlayer, async (req, res) => {
   res.json({ data: { browserSession: true } });
 });
 
-playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) => {
+playerRouter.post('/auth/email/link/request', requireEmailSignInEnabled, requirePlayer, async (req, res) => {
   const parsed = emailOtpRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
   const email = normalizeEmail(parsed.data.email);
@@ -287,7 +298,7 @@ playerRouter.post('/auth/email/link/request', requirePlayer, async (req, res) =>
   res.json({ data: { sent: true, expiresInSeconds: 600 } });
 });
 
-playerRouter.post('/auth/email/link/verify', requirePlayer, async (req, res) => {
+playerRouter.post('/auth/email/link/verify', requireEmailSignInEnabled, requirePlayer, async (req, res) => {
   const parsed = emailOtpVerifySchema.omit({ platform: true }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email and 6-digit code.' } });
   const email = normalizeEmail(parsed.data.email);
@@ -314,32 +325,7 @@ async function playerCloudSnapshot(playerId: mongoose.Types.ObjectId | string) {
     Inventory.find({ playerId }).lean(), Entitlement.find({ playerId, active: true }).select('entitlement').lean(),
     VerifiedProgress.findOne({ playerId }).select('campaignUnlockedLevel verifiedCampaignClears').lean(),
   ]);
-  const progress = savedProgress ? {
-    unlockedLevel: savedProgress.unlockedLevel,
-    completedLevels: savedProgress.completedLevels,
-    totalCleared: savedProgress.totalCleared,
-    hints: savedProgress.hints,
-    loginStreakCount: savedProgress.loginStreakCount,
-    lastLoginClaimDate: savedProgress.lastLoginClaimDate,
-    perfectClears: savedProgress.perfectClears,
-    bestStreakAllTime: savedProgress.bestStreakAllTime,
-    challengesCompleted: savedProgress.challengesCompleted,
-    starsByLevel: savedProgress.starsByLevel,
-    bestMovesByLevel: savedProgress.bestMovesByLevel,
-    dailyCompletedDates: savedProgress.dailyCompletedDates,
-    unlockedCosmetics: savedProgress.unlockedCosmetics,
-    customLevels: savedProgress.customLevels,
-    settings: savedProgress.settings,
-    clientUpdatedAt: savedProgress.clientUpdatedAt?.toISOString(),
-  } : null;
-  return {
-    displayName: player?.displayName ?? 'Player',
-    progress,
-    inventory: inventory.map(({ cosmeticId, status }) => ({ cosmeticId, status })),
-    entitlements: entitlements.map(({ entitlement }) => ({ entitlement })),
-    wallet: { balance: wallet?.balance ?? 0, debtBalance: wallet?.debtBalance ?? 0, revision: wallet?.revision ?? 0, authority: 'server' as const },
-    verifiedProgress: { campaignUnlockedLevel: verifiedProgress?.campaignUnlockedLevel ?? 1, verifiedCampaignClears: verifiedProgress?.verifiedCampaignClears ?? 0, authority: 'server' as const },
-  };
+  return buildPlayerCloudSnapshot({ player, wallet, savedProgress, inventory, entitlements, verifiedProgress });
 }
 
 async function recordCosmeticClaims(playerId: mongoose.Types.ObjectId, ids: string[], source: string, session?: mongoose.ClientSession) {

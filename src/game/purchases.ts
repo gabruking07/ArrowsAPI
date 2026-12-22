@@ -4,7 +4,7 @@ import {
   PURCHASE_TYPE,
   Transaction,
 } from '@capgo/native-purchases';
-import { getCloudPurchaseAccountToken, verifyCloudPurchase } from './cloud';
+import { getCloudPurchaseAccountToken, getCloudPurchaseAvailability, verifyCloudPurchase } from './cloud';
 
 // Fallback when Play product details are unavailable; the Play Console price is used when available.
 export const REMOVE_ADS_PRODUCT_ID =
@@ -102,6 +102,7 @@ export function getCoinPackByProductId(
 
 export type RemoveAdsPurchaseOutcome =
   | { status: 'purchased' }
+  | { status: 'paused' }
   | { status: 'pending' }
   | { status: 'canceled' }
   | { status: 'not_native' }
@@ -110,6 +111,7 @@ export type RemoveAdsPurchaseOutcome =
 
 export type CoinPackPurchaseOutcome =
   | { status: 'purchased'; coins: number; balance: number; revision?: number; transactionKey: string }
+  | { status: 'paused' }
   | { status: 'pending' }
   | { status: 'canceled' }
   | { status: 'not_native' }
@@ -372,6 +374,7 @@ class PurchasesService {
       }
 
       const appAccountToken = await getCloudPurchaseAccountToken();
+      if (!await getCloudPurchaseAvailability()) return { status: 'paused' };
       const transaction = await NativePurchases.purchaseProduct({
         productIdentifier: REMOVE_ADS_PRODUCT_ID,
         productType: PURCHASE_TYPE.INAPP,
@@ -460,6 +463,7 @@ class PurchasesService {
       }
 
       const appAccountToken = await getCloudPurchaseAccountToken();
+      if (!await getCloudPurchaseAvailability()) return { status: 'paused' };
       const transaction = await NativePurchases.purchaseProduct({
         productIdentifier: pack.productId,
         productType: PURCHASE_TYPE.INAPP,

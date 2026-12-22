@@ -49,6 +49,7 @@ import {
   getCloudAnalyticsConsent,
   getCloudAuthStatus,
   getCloudIdentityInfo,
+  getCloudPurchaseAvailability,
   hasCachedVerifiedRemoveAds,
   hasPlayGamesSession,
   initializeCloudPlayer,
@@ -877,6 +878,25 @@ export default function App() {
   const [coinPackPrices, setCoinPackPrices] = useState<Record<string, string>>(
     () => getDefaultCoinPackPrices()
   );
+  const [paidPurchasesAvailable, setPaidPurchasesAvailable] = useState(false);
+  const purchaseAvailabilityRequest = useRef(0);
+  useEffect(() => {
+    if (!purchases.isNative() || (screen !== 'HOME' && screen !== 'COIN_STORE')) return;
+    const refreshAvailability = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const request = ++purchaseAvailabilityRequest.current;
+      const available = await getCloudPurchaseAvailability();
+      if (request === purchaseAvailabilityRequest.current) setPaidPurchasesAvailable(available);
+    };
+    void refreshAvailability();
+    document.addEventListener('visibilitychange', refreshAvailability);
+    window.addEventListener('online', refreshAvailability);
+    return () => {
+      purchaseAvailabilityRequest.current++;
+      document.removeEventListener('visibilitychange', refreshAvailability);
+      window.removeEventListener('online', refreshAvailability);
+    };
+  }, [screen]);
   const [iapBusy, setIapBusy] = useState<boolean>(false);
   const [coinIapBusyId, setCoinIapBusyId] = useState<string | null>(null);
   const [aboutPage, setAboutPage] = useState<AboutPage>('main');
@@ -1869,6 +1889,10 @@ export default function App() {
         showAdNotice(t.notices.purchaseNotNative);
       } else if (outcome.status === 'unavailable') {
         showAdNotice(t.notices.billingUnavailable);
+      } else if (outcome.status === 'paused') {
+        purchaseAvailabilityRequest.current++;
+        setPaidPurchasesAvailable(false);
+        showAdNotice(t.notices.purchasesPaused);
       } else if (outcome.status === 'error') {
         showAdNotice(t.notices.purchaseError);
       }
@@ -1898,6 +1922,10 @@ export default function App() {
           showAdNotice(t.notices.coinPackNotNative);
         } else if (outcome.status === 'unavailable') {
           showAdNotice(t.notices.billingUnavailable);
+        } else if (outcome.status === 'paused') {
+          purchaseAvailabilityRequest.current++;
+          setPaidPurchasesAvailable(false);
+          showAdNotice(t.notices.purchasesPaused);
         } else if (outcome.status === 'error') {
           showAdNotice(t.notices.purchaseError);
         }
@@ -2774,6 +2802,7 @@ export default function App() {
       <HomeScreen
         progress={progress}
         removeAdsPrice={removeAdsPrice}
+        paidPurchasesAvailable={paidPurchasesAvailable}
         iapBusy={iapBusy}
         entryAnim={homeEntryAnim}
         notificationRationaleOpen={notificationRationaleOpen}
@@ -2885,6 +2914,7 @@ export default function App() {
         <CoinStoreScreen
           progress={progress}
           packPrices={coinPackPrices}
+          paidPurchasesAvailable={paidPurchasesAvailable}
           busyProductId={coinIapBusyId}
           statusNotice={adNotice}
           onPurchasePack={(productId) => {

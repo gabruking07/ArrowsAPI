@@ -12,6 +12,11 @@
       "indexes": []
     },
     {
+      "collectionGroup": "players",
+      "fieldPath": "source.publicId",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
+    },
+    {
       "collectionGroup": "state",
       "fieldPath": "source",
       "indexes": []

@@ -221,6 +221,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 interface HomeScreenProps {
   progress: SavedProgress;
   removeAdsPrice: string;
+  paidPurchasesAvailable: boolean;
   iapBusy: boolean;
   entryAnim?: 'from-splash' | 'from-sub';
   statusNotice?: string | null;
@@ -245,6 +246,7 @@ interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   progress,
   removeAdsPrice,
+  paidPurchasesAvailable,
   iapBusy,
   entryAnim = 'from-splash',
   statusNotice = null,
@@ -622,7 +624,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {!progress.adsRemoved && (
               <button
                 type="button"
-                disabled={iapBusy}
+                disabled={iapBusy || !paidPurchasesAvailable}
+                title={paidPurchasesAvailable ? undefined : t.notices.purchasesPaused}
                 onClick={() => handleAction(onPurchaseRemoveAds)}
                 className="w-full h-11 px-5 rounded-full bg-gradient-to-r from-amber-50 to-orange-50/90 dark:from-amber-950/35 dark:to-orange-950/30 hover:brightness-95 disabled:opacity-60 border border-amber-200/90 dark:border-amber-800/60 shadow-[0_6px_16px_rgba(245,158,11,0.1)] flex items-center gap-3.5 transition-all cursor-pointer"
               >
@@ -631,7 +634,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   {t.removeAds}
                 </span>
                 <span className="ml-auto text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                  {iapBusy ? '...' : removeAdsPrice}
+                  {paidPurchasesAvailable ? (iapBusy ? '...' : removeAdsPrice) : t.notices.purchasesPausedShort}
                 </span>
               </button>
             )}

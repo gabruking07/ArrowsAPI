@@ -6,6 +6,7 @@ const testMongoUri = process.env.ARROWS_TEST_MONGODB_URI;
 const testPlayGames = Boolean(testMongoUri && process.env.FIRESTORE_EMULATOR_HOST);
 if (testPlayGames) {
   process.env.ARROWS_PLAY_GAMES_PILOT = 'true';
+  process.env.ARROWS_EMAIL_SIGN_IN_ENABLED = 'false';
   process.env.PLAY_GAMES_APPLICATION_ID = '123456789';
   process.env.PLAY_GAMES_SERVER_CLIENT_ID = 'arrows-test.apps.googleusercontent.com';
   process.env.PLAY_GAMES_SERVER_CLIENT_SECRET = 'local-test-secret';
@@ -15,6 +16,7 @@ if (testPlayGames) {
   process.env.EMAIL_OTP_FROM = 'tests@example.test';
 }
 process.env.NODE_ENV = 'test';
+process.env.ARROWS_PAID_PURCHASES_ENABLED = 'false';
 process.env.MONGODB_URI ||= testMongoUri || 'mongodb://127.0.0.1:27017/arrows_test';
 process.env.PLAYER_TOKEN_PEPPER ||= 'unit-test-player-pepper-not-production';
 process.env.ADMIN_SERVICE_SECRET ||= 'unit-test-admin-service-secret-not-production';
@@ -68,6 +70,15 @@ test('Play Games restores a verified legacy save and provisions only on request'
   await Wallet.create({ playerId: original._id, balance: 120 });
   const deviceId = randomUUID();
 
+  const authStatus = await (await request(`${base}/auth/status`)).json();
+  assert.deepEqual(authStatus.data.providers, ['play-games']);
+  assert.equal(authStatus.data.emailSignInEnabled, false);
+  assert.equal(authStatus.data.emailOtpConfigured, true);
+  const emailSignIn = await request(`${base}/auth/email/request`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+  });
+  assert.equal(emailSignIn.status, 410);
+  assert.equal((await emailSignIn.json()).error.code, 'EMAIL_SIGN_IN_DISABLED');
   assert.equal((await post('session', { code: proofCode, deviceId }, {})).status, 401);
   assert.equal((await post('session', { code: proofCode, deviceId })).status, 409);
   assert.equal(await Player.countDocuments(), 1);
@@ -150,6 +161,15 @@ test('linked player migration, offline retries, purchase validation and admin pl
     assert.equal(dailyFirst.data.balance, 10);
     assert.equal(dailyRetry.data.duplicate, true);
     assert.equal(dailyRetry.data.balance, 10);
+
+    const billingStatus = await fetch(`${base}/api/v1/billing/status`);
+    assert.equal(billingStatus.status, 200);
+    assert.equal(billingStatus.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await billingStatus.json(), { data: { purchasesEnabled: false } });
+
+    const restorePurchases = await fetch(`${base}/api/v1/billing/restore`, { headers: { authorization: `Bearer ${credential}` } });
+    assert.equal(restorePurchases.status, 200);
+    assert.deepEqual(await restorePurchases.json(), { data: { entitlements: [] } });
 
     const unsupportedPurchase = await fetch(`${base}/api/v1/billing/verify`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${credential}` }, body: JSON.stringify({ productId: 'unsupported_product', purchaseToken: 'a-valid-shaped-test-token' }) });
     assert.equal(unsupportedPurchase.status, 400);

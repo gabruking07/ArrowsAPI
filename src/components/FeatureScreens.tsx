@@ -804,6 +804,7 @@ export const CosmeticsShopScreen: React.FC<CosmeticsShopScreenProps> = ({
 interface CoinStoreScreenProps {
   progress: SavedProgress;
   packPrices: Record<string, string>;
+  paidPurchasesAvailable: boolean;
   busyProductId: string | null;
   statusNotice?: string | null;
   onPurchasePack: (productId: string) => void;
@@ -813,6 +814,7 @@ interface CoinStoreScreenProps {
 export const CoinStoreScreen: React.FC<CoinStoreScreenProps> = ({
   progress,
   packPrices,
+  paidPurchasesAvailable,
   busyProductId,
   statusNotice = null,
   onPurchasePack,
@@ -843,12 +845,18 @@ export const CoinStoreScreen: React.FC<CoinStoreScreenProps> = ({
               {t.coinStoreSubtitle}
             </h3>
           </div>
+          {!paidPurchasesAvailable && (
+            <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+              {t.notices.purchasesPaused}
+            </p>
+          )}
 
           <div className="flex flex-col gap-2.5">
             {COIN_PACKS.map((pack, index) => {
               const priceLabel = packPrices[pack.productId] ?? pack.defaultPrice;
               const isBusy = busyProductId === pack.productId;
               const anyBusy = busyProductId !== null;
+              const purchaseDisabled = anyBusy || !paidPurchasesAvailable;
               const isHighTier = index >= 4;
               const isBestValue = pack.badge === 'best_value';
               const isPopular = pack.badge === 'popular';
@@ -902,7 +910,7 @@ export const CoinStoreScreen: React.FC<CoinStoreScreenProps> = ({
 
                   <button
                     type="button"
-                    disabled={anyBusy}
+                    disabled={purchaseDisabled}
                     onClick={() => {
                       sound.unlockAndSyncMusic();
                       sound.playClick();
@@ -912,9 +920,9 @@ export const CoinStoreScreen: React.FC<CoinStoreScreenProps> = ({
                       isBestValue
                         ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white shadow-xs'
                         : 'bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-105 text-white shadow-xs'
-                    } ${anyBusy ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-[0.98]'}`}
+                    } ${purchaseDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-[0.98]'}`}
                   >
-                    {isBusy ? t.wait : priceLabel}
+                    {paidPurchasesAvailable ? (isBusy ? t.wait : priceLabel) : t.notices.purchasesPausedShort}
                   </button>
                 </div>
               );

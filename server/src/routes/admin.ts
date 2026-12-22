@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import mongoose from 'mongoose';
+import { RecordSession } from '../database/record-store.js';
+import { databaseReady } from '../database/firestore.js';
 import { z } from 'zod';
 import { Player, PlayerEmailIdentity } from '../database/models/Player.js';
 import { Wallet, CoinTransaction, Inventory, PlayerAchievement } from '../database/models/Economy.js';
@@ -27,7 +28,7 @@ eventLoopHistogram.enable();
 const recoveryEmail = z.string().trim().toLowerCase().max(254).email();
 const activeLinkedPlayer = { accountType: 'linked', status: 'active' } as const;
 
-async function settleCosmeticMigrationReview(playerId: string, cosmeticId: string, session?: mongoose.ClientSession) {
+async function settleCosmeticMigrationReview(playerId: string, cosmeticId: string, session?: RecordSession) {
   const query = MigrationRecord.findOne({ playerId });
   if (session) query.session(session);
   const migration = await query;
@@ -59,7 +60,7 @@ adminRouter.get('/health/diagnostics', async (_req, res) => {
     generatedAt: new Date().toISOString(), uptimeSeconds: Math.floor(process.uptime()),
     memoryBytes: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal },
     eventLoopDelayMs: { mean: Number.isFinite(eventLoopHistogram.mean) ? eventLoopHistogram.mean / 1e6 : 0, p95: eventLoopHistogram.percentile(95) / 1e6 },
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', purchaseFinalization: { pending: pendingBillingJobs, failed: failedBillingJobs },
+    database: await databaseReady() ? 'connected' : 'disconnected', purchaseFinalization: { pending: pendingBillingJobs, failed: failedBillingJobs },
   } });
 });
 
@@ -108,39 +109,48 @@ adminRouter.post('/players/recovery/lookup', async (req, res) => {
 adminRouter.patch('/players/:id/recovery', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const parsed = z.object({
-    email: recoveryEmail, level: z.number().int().min(2).max(TOTAL_LEVELS), reason: z.string().trim().min(8).max(500),
-  }).strict().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a verified email, a valid campaign level, and a reason of at least eight characters.' } });
-  const { email, level, reason } = parsed.data;
-  const session = await mongoose.startSession();
+    email: recoveryEmail.optional(),
+    level: z.number().int().min(2).max(TOTAL_LEVELS).optional(),
+    dailyCompletion: z.iso.date().optional(),
+    reason: z.string().trim().min(8).max(500),
+  }).strict().refine((value) => value.level !== undefined || value.dailyCompletion !== undefined).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid campaign level or daily challenge date and a reason of at least eight characters.' } });
+  const { email, level, dailyCompletion, reason } = parsed.data;
+  const session = new RecordSession();
   try {
     const result = await session.withTransaction(async () => {
-      const identity = await PlayerEmailIdentity.findOne({ email }).select('playerId').session(session).lean();
-      if (!identity) return null;
-      // Serialize recovery with account deletion and suspension.
-      const player = await Player.findOneAndUpdate(
-        { _id: identity.playerId, publicId: req.params.id, ...activeLinkedPlayer },
-        { $currentDate: { updatedAt: true } },
-        { session, timestamps: false, projection: { publicId: 1 } },
-      ).lean();
+      const identity = email ? await PlayerEmailIdentity.findOne({ email }).select('playerId').session(session).lean() : null;
+      if (email && !identity) return null;
+      const player = await Player.findOne({
+        ...(identity ? { _id: identity.playerId } : {}), publicId: req.params.id, ...activeLinkedPlayer,
+      }).select('publicId').session(session).lean();
       if (!player) return null;
 
       const filter = { playerId: player._id };
-      const before = await PlayerProgress.findOne(filter).select('unlockedLevel adminRestoredLevel').session(session).lean();
+      const before = await PlayerProgress.findOne(filter).select('unlockedLevel adminRestoredLevel dailyCompletedDates').session(session).lean();
       const previousUnlocked = before?.unlockedLevel ?? 1;
       const previousRestored = before?.adminRestoredLevel ?? 1;
-      if (level <= previousRestored) return { playerId: player.publicId, changed: false, unlockedLevel: previousUnlocked, restoredLevel: previousRestored };
-
-      const unlockedLevel = Math.max(level, previousUnlocked);
-      await PlayerProgress.updateOne(filter, { $max: { unlockedLevel: level, adminRestoredLevel: level }, $setOnInsert: { playerId: player._id } }, { session, upsert: true });
+      const dates = before?.dailyCompletedDates ?? [];
+      const dailyCompletionAdded = dailyCompletion !== undefined && !dates.includes(dailyCompletion);
+      const campaignChanged = level !== undefined && (level > previousRestored || level > previousUnlocked);
+      const unlockedLevel = Math.max(level ?? 1, previousUnlocked);
+      const restoredLevel = Math.max(level ?? 1, previousRestored);
+      const result = { playerId: player.publicId, changed: campaignChanged || dailyCompletionAdded, unlockedLevel, restoredLevel,
+        ...(dailyCompletion ? { dailyCompletion, dailyCompletionAdded } : {}) };
+      if (!result.changed) return result;
+      await PlayerProgress.updateOne(filter, {
+        $setOnInsert: { playerId: player._id },
+        ...(campaignChanged ? { $max: { unlockedLevel, adminRestoredLevel: restoredLevel } } : {}),
+        ...(dailyCompletionAdded ? { $set: { dailyCompletedDates: [...dates, dailyCompletion].slice(-5_000) } } : {}),
+      }, { session, upsert: true });
       await ArrowsAudit.create([{
-        adminId: req.serviceAdmin!.id, action: 'player.progress.restore_level', target: player.publicId, reason,
-        before: { unlockedLevel: previousUnlocked, restoredLevel: before?.adminRestoredLevel ?? null },
-        after: { unlockedLevel, restoredLevel: level }, requestId: req.requestId,
+        adminId: req.serviceAdmin!.id, action: campaignChanged ? 'player.progress.restore_level' : 'player.progress.restore_daily', target: player.publicId, reason,
+        before: { unlockedLevel: previousUnlocked, restoredLevel: before?.adminRestoredLevel ?? null, ...(dailyCompletion ? { dailyCompletionRecorded: !dailyCompletionAdded } : {}) },
+        after: { unlockedLevel, restoredLevel, ...(dailyCompletion ? { dailyCompletion, dailyCompletionAdded } : {}) }, requestId: req.requestId,
       }], { session });
-      return { playerId: player.publicId, changed: true, unlockedLevel, restoredLevel: level };
+      return result;
     });
-    if (!result) return res.status(404).json({ error: { code: 'RECOVERY_PLAYER_NOT_FOUND', message: 'The verified email no longer matches this active player. Find the account again.' } });
+    if (!result) return res.status(404).json({ error: { code: 'RECOVERY_PLAYER_NOT_FOUND', message: 'No active player matched the recovery request.' } });
     res.json({ data: result });
   } finally {
     await session.endSession();
@@ -150,7 +160,7 @@ adminRouter.patch('/players/:id/recovery', async (req, res) => {
 adminRouter.patch('/players/:id', async (req, res) => {
   const parsed = z.object({ status: z.enum(['active','suspended']), reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a status and an eight character reason.' } });
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let updated: { playerId: string; status: string } | undefined;
   try {
     await session.withTransaction(async () => {
@@ -199,7 +209,7 @@ adminRouter.patch('/players/:id/migration', async (req, res) => {
     const wallet = await Wallet.findOne({ playerId: player._id }).select('balance').lean();
     return res.json({ data: { reviewed: true, duplicate: true, coinReviewStatus: migration.coinReviewStatus, claimedCoins: migration.claimedCoins, walletChanged: false, balance: wallet?.balance ?? 0, reason: migration.coinReviewReason, reviewedAt: migration.coinReviewedAt } });
   }
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let response: { balance: number; duplicate: boolean } | undefined;
   try {
     await session.withTransaction(async () => {

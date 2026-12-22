@@ -28,7 +28,7 @@ export const PRIVACY_POLICY_CONTENT = {
     },
     {
       title: 'Service providers',
-      body: 'The game uses Render and MongoDB Atlas to operate the game service and database, Resend to deliver sign-in emails, and Google for advertising and Google Play purchases. We do not sell your email address. Information may be disclosed if required by law or needed to protect the game, players or payment integrity.',
+      body: 'The game uses Render to operate the game service, Google Cloud Firestore to store game data, Resend to deliver account recovery emails, and Google for Play Games sign-in, advertising and Google Play purchases. We do not sell your email address. Information may be disclosed if required by law or needed to protect the game, players or payment integrity.',
     },
     {
       title: 'Retention and account deletion',

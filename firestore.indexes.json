@@ -1,6 +1,13 @@
 {
   "indexes": [],
   "fieldOverrides": [
+    { "collectionGroup": "ad_reward_sessions", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "analytics_events", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "player_email_otp_challenges", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "player_email_otp_cooldowns", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "player_sessions", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "recordKeys", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "service_nonces", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
     {
       "collectionGroup": "bsonChunks",
       "fieldPath": "bytes",

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../database/record-store.js';
 import { z } from 'zod';
 import { AnalyticsConsent, AnalyticsEvent } from '../database/models/Content.js';
 import { requirePlayer } from '../middleware/player.js';
@@ -23,7 +23,7 @@ analyticsRouter.post('/analytics/consent', requirePlayer, async (req, res) => {
   const parsed = z.object({ consent: z.boolean() }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Analytics consent must be true or false.' } });
   const updatedAt = new Date();
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     await session.withTransaction(async () => {
       await AnalyticsConsent.updateOne({ playerId: req.player!.id }, { $set: { consent: parsed.data.consent, updatedAt }, $setOnInsert: { playerId: req.player!.id } }, { upsert: true, session });
@@ -42,7 +42,7 @@ analyticsRouter.post('/analytics/events/batch', requirePlayer, async (req, res) 
     const operations = parsed.data.events.map((event) => {
       const properties = Object.fromEntries(Object.entries(event.properties).filter(([key]) => !restrictedKeyParts.some((part) => key.replace(/_/g, '').includes(part))));
       if (Object.keys(properties).length > 20 || Buffer.byteLength(JSON.stringify(properties), 'utf8') > 2_048) throw Object.assign(new Error('Event properties are too large.'), { status: 400, code: 'ANALYTICS_PROPERTIES_INVALID' });
-      const playerId = new mongoose.Types.ObjectId(req.player!.id);
+      const playerId = req.player!.id;
       const now = new Date();
       return { updateOne: { filter: { playerId, eventId: event.eventId }, update: { $setOnInsert: { playerId, eventId: event.eventId, schemaVersion: event.schemaVersion, eventType: event.eventType, properties, occurredAt: event.occurredAt ? new Date(event.occurredAt) : now, createdAt: now } }, upsert: true } };
     });

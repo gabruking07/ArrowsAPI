@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { Redemption, RedeemCode } from '../../database/models/Content.js';
 import { Inventory } from '../../database/models/Economy.js';
@@ -15,7 +15,7 @@ redeemRouter.post('/redeem', requirePlayer, async (req, res) => {
   const parsed = z.object({ code: z.string().trim().min(3).max(64).transform((value) => value.toUpperCase()) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid code.' } });
   const now = new Date();
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     let reward: { type: string; amount: number; cosmeticId?: string; balance?: number; revision?: number } | undefined;
     await session.withTransaction(async () => {

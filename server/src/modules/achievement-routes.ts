@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../database/record-store.js';
 import { z } from 'zod';
 import { Achievement, PlayerAchievement, RewardClaim, Wallet } from '../database/models/Economy.js';
 import { ArrowsAudit } from '../database/models/Operations.js';
@@ -57,7 +57,7 @@ achievementRouter.get('/achievements/me', requirePlayer, async (req, res) => {
 achievementRouter.post('/achievements/:achievementId/claim', requirePlayer, async (req, res) => {
   const achievementId = String(req.params.achievementId || '');
   if (!/^[a-z0-9_-]{1,80}$/.test(achievementId)) return res.status(404).json({ error: { code: 'ACHIEVEMENT_NOT_FOUND', message: 'Achievement was not found.' } });
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let result: { claimed: boolean; duplicate: boolean; legacyGranted: boolean; amount: number; balance: number; revision: number } | undefined;
   try {
     await session.withTransaction(async () => {

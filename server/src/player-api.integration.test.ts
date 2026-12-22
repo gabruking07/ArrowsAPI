@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { strict as assert } from 'node:assert';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
-const testMongoUri = process.env.ARROWS_TEST_MONGODB_URI;
-const testPlayGames = Boolean(testMongoUri && process.env.FIRESTORE_EMULATOR_HOST);
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+const testPlayGames = Boolean(emulator && /^127\.0\.0\.1:\d+$/.test(emulator) && process.env.FIREBASE_AUTH_EMULATOR_HOST);
 if (testPlayGames) {
   process.env.ARROWS_PLAY_GAMES_PILOT = 'true';
   process.env.ARROWS_EMAIL_SIGN_IN_ENABLED = 'false';
@@ -16,15 +16,23 @@ if (testPlayGames) {
   process.env.EMAIL_OTP_FROM = 'tests@example.test';
 }
 process.env.NODE_ENV = 'test';
+process.env.ARROWS_DATA_NAMESPACE = `test-${randomUUID()}`;
 process.env.ARROWS_PAID_PURCHASES_ENABLED = 'false';
-process.env.MONGODB_URI ||= testMongoUri || 'mongodb://127.0.0.1:27017/arrows_test';
 process.env.PLAYER_TOKEN_PEPPER ||= 'unit-test-player-pepper-not-production';
+process.env.CONFIG_ENCRYPTION_KEY ||= 'unit-test-config-encryption-key-not-production';
 process.env.ADMIN_SERVICE_SECRET ||= 'unit-test-admin-service-secret-not-production';
-process.env.ADMIN_SERVICE_LEGACY_PERMISSIONS = 'arrows.players.read,arrows.players.suspend,arrows.inventory.manage,arrows.migrations.manage';
+process.env.ADMIN_SERVICE_LEGACY_PERMISSIONS = 'arrows.players.read,arrows.players.suspend,arrows.inventory.manage,arrows.migrations.manage,arrows.coins.manage';
+
+after(async () => {
+  if (!testPlayGames) return;
+  const { database, gameData } = await import('./database/firestore.js');
+  await database.recursiveDelete(gameData);
+  await database.terminate();
+});
 
 test('Play Games restores a verified legacy save and provisions only on request', { skip: !testPlayGames }, async (context) => {
-  const [{ app }, { default: mongoose }, { getAppCheck }, { OAuth2Client }, { playGamesFirebase, playGamesIdentityStore }] = await Promise.all([
-    import('./app.js'), import('mongoose'), import('firebase-admin/app-check'), import('google-auth-library'), import('./modules/players/play-games-firebase.js'),
+  const [{ app }, { getAppCheck }, { OAuth2Client }, { playGamesFirebase, playGamesIdentityStore }] = await Promise.all([
+    import('./app.js'), import('firebase-admin/app-check'), import('google-auth-library'), import('./modules/players/play-games-firebase.js'),
   ]);
   const { Player, PlayerEmailIdentity, PlayerProgress } = await import('./database/models/Player.js');
   const { Wallet } = await import('./database/models/Economy.js');
@@ -32,12 +40,9 @@ test('Play Games restores a verified legacy save and provisions only on request'
   const proofCode = `old-save-${testId}`;
   const newProfile = `new-save-${testId}`;
   const firestore = playGamesIdentityStore().firestore;
-  await mongoose.connect(testMongoUri!, { dbName: `arrows_play_games_${testId.replaceAll('-', '')}` });
   const server = app.listen(0, '127.0.0.1');
   context.after(async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
     await firestore.terminate();
   });
   await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -103,18 +108,27 @@ test('Play Games restores a verified legacy save and provisions only on request'
   assert.equal(created.playerId, retried.playerId);
   assert.notEqual(created.playerId, original.publicId);
   assert.equal(await Player.countDocuments(), 2);
+
+  await Player.deleteOne({ _id: original._id });
+  const missing = await post('session', { code: proofCode, deviceId: randomUUID() });
+  assert.equal(missing.status, 409);
+  const provisioned = await post('session', { code: proofCode, deviceId: randomUUID(), create: true });
+  assert.equal(provisioned.status, 200);
+  assert.equal((await provisioned.json()).data.uid, recovered.uid);
+  assert.ok(await Player.exists({ _id: original._id }));
 });
 
-test('linked player migration, offline retries, purchase validation and admin player reads', { skip: !testMongoUri }, async () => {
-  const [{ app }, mongoose] = await Promise.all([import('./app.js'), import('mongoose')]);
-  const dbName = `arrows_test_${randomUUID().replaceAll('-', '')}`;
-  await mongoose.default.connect(testMongoUri!, { dbName, serverSelectionTimeoutMS: 10_000 });
+test('linked player migration, offline retries, purchase validation and admin player reads', { skip: !testPlayGames }, async () => {
+  const { app } = await import('./app.js');
   const server = app.listen(0, '127.0.0.1');
   try {
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
     const base = `http://127.0.0.1:${address.port}`;
+    const health = await fetch(`${base}/health/ready`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).datastore, 'firestore');
     const credential = randomBytes(32).toString('base64url');
     assert.equal((await fetch(`${base}/api/v1/player/guest`, { method: 'POST' })).status, 404);
     const [playerModels, playerMiddleware, economyModels] = await Promise.all([
@@ -244,6 +258,25 @@ test('linked player migration, offline retries, purchase validation and admin pl
     assert.equal(audits.length, 1);
     assert.equal(audits[0]?.reason, payload.reason);
 
+    const dailyAdjustment = { dailyCompletion: '2026-11-12', reason: 'Restore confirmed daily clear' };
+    assert.equal((await adminRequest('PATCH', recovery, { ...dailyAdjustment, dailyCompletion: '2026-02-30' })).status, 400);
+    const adjusted = await adminRequest('PATCH', recovery, dailyAdjustment);
+    assert.equal(adjusted.status, 200);
+    assert.equal((await adjusted.json()).data.dailyCompletionAdded, true);
+    const adjustedAgain = await adminRequest('PATCH', recovery, dailyAdjustment);
+    assert.equal((await adjustedAgain.json()).data.changed, false);
+    assert.ok((await PlayerProgress.findOne({ playerId: player._id }).lean())?.dailyCompletedDates.includes(dailyAdjustment.dailyCompletion));
+    assert.equal(await RewardClaim.countDocuments({ playerId: player._id }), claimsBefore);
+
+    const coinAdjustment = { playerId: player.publicId, amount: -3, reason: 'Correct confirmed coin balance', idempotencyKey: randomUUID() };
+    const adjustCoins = () => adminRequest('POST', '/transactions', coinAdjustment, 'arrows.coins.manage');
+    const coinResults = await Promise.all([adjustCoins(), adjustCoins()]);
+    assert.deepEqual(coinResults.map((response) => response.status), [201, 201]);
+    const coinChanges = await Promise.all(coinResults.map(async (response) => (await response.json()).data));
+    assert.equal(coinChanges[0].transactionId, coinChanges[1].transactionId);
+    assert.equal(coinChanges[0].balance, 7);
+    assert.equal(await ArrowsAudit.countDocuments({ action: 'wallet.adjust', target: player.publicId }), 1);
+
     const completion = { playerId: String(player._id), mode: 'campaign' as const, eventId: randomUUID(), payloadHash: 'verified-fixture', reward: 0 };
     await assert.rejects(commitVerifiedCompletion({ ...completion, puzzleKey: 'campaign:26' }), { code: 'LEVEL_NOT_UNLOCKED' });
     await commitVerifiedCompletion({ ...completion, puzzleKey: 'campaign:25' });
@@ -253,7 +286,5 @@ test('linked player migration, offline retries, purchase validation and admin pl
 
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    await mongoose.default.connection.dropDatabase();
-    await mongoose.default.disconnect();
   }
 });

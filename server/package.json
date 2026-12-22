@@ -15,13 +15,7 @@
     "start": "node dist/server/src/server.js",
     "bootstrap:admin-key": "tsx src/scripts/generate-service-key.ts",
     "seed:catalog": "tsx src/scripts/seed-catalog.ts",
-    "db:check-indexes": "tsx src/scripts/check-indexes.ts",
-    "db:audit-wallets": "tsx src/scripts/audit-wallets.ts",
-    "db:migrate-safe": "tsx src/scripts/migrate-wallet-debt.ts",
-    "db:firestore": "node scripts/firestore-migration.mjs",
-    "test:firestore": "node --test scripts/firestore-migration.test.mjs",
-    "db:migrate-backend-v2": "tsx src/scripts/migrate-backend-v2.ts",
-    "delete:guest-accounts": "node dist/scripts/delete-guest-accounts.js"
+    "db:audit-wallets": "tsx src/scripts/audit-wallets.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -31,7 +25,6 @@
     "firebase-admin": "14.7.0",
     "google-auth-library": "^10.3.0",
     "helmet": "^8.1.0",
-    "mongoose": "^8.24.11",
     "zod": "^4.1.5"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../database/record-store.js';
 import { z } from 'zod';
 import { Cosmetic, GameConfig, Giveaway, GiveawayParticipant } from '../database/models/Content.js';
 import { Inventory, Wallet } from '../database/models/Economy.js';
@@ -39,7 +39,7 @@ giveawayRouter.post('/giveaways/:giveawayId/join', requirePlayer, async (req, re
   const config = await GameConfig.findOne({ key: 'active' }).select('values.giveawayAvailable').lean();
   const enabled = Boolean((config?.values as { giveawayAvailable?: unknown } | undefined)?.giveawayAvailable);
   if (!enabled) return res.status(404).json({ error: { code: 'GIVEAWAY_UNAVAILABLE', message: 'This giveaway is not available.' } });
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let duplicate = false;
   try {
     await session.withTransaction(async () => {
@@ -62,7 +62,7 @@ giveawayRouter.post('/giveaways/:giveawayId/join', requirePlayer, async (req, re
 });
 
 giveawayRouter.post('/giveaways/:giveawayId/claim', requirePlayer, async (req, res) => {
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let result: { claimed: boolean; duplicate: boolean; balance: number; revision: number } | undefined;
   try {
     await session.withTransaction(async () => {

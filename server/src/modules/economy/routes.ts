@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { CoinPackage, CoinTransaction, Inventory, Wallet } from '../../database/models/Economy.js';
 import { Cosmetic } from '../../database/models/Content.js';
@@ -26,7 +26,7 @@ economyRouter.post('/shop/purchase', requirePlayer, async (req, res) => {
   if (!input.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Purchase request is invalid.' } });
   const cosmetic = await Cosmetic.findOne({ cosmeticId: input.data.cosmeticId, available: true }).lean();
   if (!cosmetic) return res.status(404).json({ error: { code: 'ITEM_UNAVAILABLE', message: 'This cosmetic is not available.' } });
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     let result: { balance: number; revision: number } | undefined;
     await session.withTransaction(async () => {
@@ -61,7 +61,7 @@ economyRouter.post('/wallet/spend', requirePlayer, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Coin spending request is invalid.' } });
   const operation = parsed.data.operation;
   const { cost, quantity } = spendOperations[operation];
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     let balance = 0;
     let revision = 0;
@@ -113,7 +113,7 @@ adminEconomyRouter.post('/transactions', async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.issues.map((i) => i.message).join(' ') } });
   const player = await Player.findOne({ publicId: parsed.data.playerId });
   if (!player) return res.status(404).json({ error: { code: 'PLAYER_NOT_FOUND', message: 'Player was not found.' } });
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     let transactionId = '';
     await session.withTransaction(async () => {

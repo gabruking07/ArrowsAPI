@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { DAILY_CHALLENGE_START_DATE, generateCampaignLevel, generateSingleDailyChallenge } from '../../../../src/game/puzzleGenerator.js';
 import { RewardClaim, Wallet } from '../../database/models/Economy.js';
@@ -59,7 +59,7 @@ export async function commitVerifiedCompletion(input: {
   generatorVersion?: string;
   puzzleSeed?: string;
 }) {
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let balance = 0;
   let revision = 0;
   let duplicate = false;

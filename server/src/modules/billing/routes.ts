@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { Entitlement, PlayVoidedPurchase, Purchase } from '../../database/models/Operations.js';
@@ -45,7 +45,7 @@ billingRouter.post('/billing/verify', requirePlayer, async (req, res) => {
     if (verified.obfuscatedExternalAccountId && verified.obfuscatedExternalAccountId !== obfuscatedPlayAccountId(req.player!.publicId)) {
       return res.status(409).json({ error: { code: 'PURCHASE_ACCOUNT_MISMATCH', message: 'This Google Play purchase is associated with another Arrows account.' } });
     }
-    const session = await mongoose.startSession();
+    const session = new RecordSession();
     try {
       await session.withTransaction(async () => {
         if (await PlayVoidedPurchase.exists({ tokenHash }).session(session)) throw Object.assign(new Error('Google Play reported this purchase as voided.'), { status: 409, code: 'PURCHASE_REVOKED' });

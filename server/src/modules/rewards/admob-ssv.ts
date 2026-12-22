@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { AdRewardSession } from '../../database/models/Operations.js';
 import { GameConfig } from '../../database/models/Content.js';
@@ -102,7 +102,7 @@ admobSsvRouter.get('/ssv', async (req, res) => {
   if (adSession.adUnitId !== adUnit) return res.status(400).json({ error: { code: 'AD_SSV_AD_UNIT_INVALID', message: 'Reward verification ad unit is invalid.' } });
   if (rewardAmount !== adSession.amount) return res.status(400).json({ error: { code: 'AD_SSV_REWARD_MISMATCH', message: 'Reward verification amount does not match the configured reward.' } });
 
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     await session.withTransaction(async () => {
       const current = await AdRewardSession.findOne({ sessionId, playerId: player._id }).session(session);

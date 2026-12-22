@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
+import { recordId } from '../../database/record-schema.js';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth } from 'firebase-admin/auth';
 import { OAuth2Client } from 'google-auth-library';
@@ -89,11 +90,10 @@ async function gameplaySession(res: Response, link: LegacyIdentityLink, deviceId
 }
 
 async function provisionPlayer(link: LegacyIdentityLink) {
-  if (!link.pendingPlayerCreation) return;
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   try {
     await session.withTransaction(async () => {
-      const id = new mongoose.Types.ObjectId(link.legacyPlayerId);
+      const id = link.legacyPlayerId;
       const player = await Player.findById(id).select('status').session(session).lean();
       if (player) return;
       await Player.create([{ _id: id, publicId: randomBytes(12).toString('base64url'), platform: 'android' }], { session });
@@ -102,8 +102,10 @@ async function provisionPlayer(link: LegacyIdentityLink) {
   } catch (error) {
     if ((error as { code?: number }).code !== 11000 || !await Player.exists({ _id: link.legacyPlayerId })) throw error;
   } finally { await session.endSession(); }
-  const { firestore, namespace } = identityStore();
-  await finishPlayGamesPlayer(firestore, link, namespace);
+  if (link.pendingPlayerCreation) {
+    const { firestore, namespace } = identityStore();
+    await finishPlayGamesPlayer(firestore, link, namespace);
+  }
 }
 
 playGamesRouter.post('/link', requirePlayer, async (req, res) => {
@@ -127,13 +129,16 @@ playGamesRouter.post('/session', async (req, res) => {
   try {
     const { firestore, namespace } = identityStore();
     let link = await readIdentityLink(firestore, profile, namespace);
-    if (link && await Player.exists({ _id: link.legacyPlayerId, status: 'deleted' })) {
+    const player = link ? await Player.findById(link.legacyPlayerId).select('status').lean() : null;
+    if (link && player?.status === 'deleted') {
       await deletePlayGamesIdentity(firestore, link.legacyPlayerId, namespace);
       link = null;
     }
-    if (!link && parsed.data.create) link = await reservePlayGamesPlayer(firestore, profile, new mongoose.Types.ObjectId().toHexString(), namespace);
-    if (!link) return res.status(409).json({ error: { code: 'PLAY_GAMES_SETUP_REQUIRED', message: 'Recover an existing save or create a new player for this Play Games profile.' } });
-    await provisionPlayer(link);
+    if (!link && parsed.data.create) link = await reservePlayGamesPlayer(firestore, profile, recordId(), namespace);
+    if (!link || (!player && !link.pendingPlayerCreation && !parsed.data.create)) {
+      return res.status(409).json({ error: { code: 'PLAY_GAMES_SETUP_REQUIRED', message: 'Recover an existing save or create a new player for this Play Games profile.' } });
+    }
+    if (link.pendingPlayerCreation || !player) await provisionPlayer(link);
     return await gameplaySession(res, link, parsed.data.deviceId);
   } catch (error) { return identityError(res, error); }
 });

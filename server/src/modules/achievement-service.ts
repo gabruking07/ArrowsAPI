@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import { RecordSession } from '../database/record-store.js';
 import { Achievement, PlayerAchievement, RewardClaim } from '../database/models/Economy.js';
 import { GameplayCompletion } from '../database/models/Operations.js';
 
@@ -6,9 +6,9 @@ const supportedKinds = ['campaign_levels', 'daily_completions', 'challenge_compl
 type AchievementKind = typeof supportedKinds[number];
 type Rule = { kind?: string; threshold?: number; rewardCoins?: number };
 
-export async function evaluateServerAchievements(playerId: string, session: mongoose.ClientSession) {
+export async function evaluateServerAchievements(playerId: string, session: RecordSession) {
   const counts = await GameplayCompletion.aggregate([
-    { $match: { playerId: new mongoose.Types.ObjectId(playerId), status: 'verified' } },
+    { $match: { playerId: playerId, status: 'verified' } },
     { $group: { _id: '$mode', count: { $sum: 1 } } },
   ]).session(session);
   const countByKind: Record<AchievementKind, number> = {

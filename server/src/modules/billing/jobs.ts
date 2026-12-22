@@ -1,16 +1,16 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { PlayBillingJob, Purchase } from '../../database/models/Operations.js';
 import { decryptConfigurationSecret, encryptConfigurationSecret } from '../../security/configuration-crypto.js';
 import { acknowledgeProductPurchase, consumeProductPurchase, verifyProductPurchase } from './google-play.js';
 
 export async function enqueuePlayBillingJob(input: {
   type: 'consume' | 'acknowledge';
-  purchaseId: string | mongoose.Types.ObjectId;
+  purchaseId: string;
   productId: string;
   tokenHash: string;
   purchaseToken: string;
-  session?: mongoose.ClientSession;
+  session?: RecordSession;
 }) {
   const jobKey = `play:${input.type}:${input.tokenHash}`;
   const options = input.session ? { session: input.session } : {};
@@ -42,7 +42,7 @@ export async function processOneBillingJob() {
     const verified = await verifyProductPurchase(job.productId, token);
     if (job.type === 'consume' && verified.consumptionState !== 1) await consumeProductPurchase(job.productId, token);
     if (job.type === 'acknowledge' && verified.acknowledgementState !== 1) await acknowledgeProductPurchase(job.productId, token);
-    const session = await mongoose.startSession();
+    const session = new RecordSession();
     try {
       await session.withTransaction(async () => {
         const completed = await PlayBillingJob.updateOne({ _id: job._id, status: 'running', lockOwner }, { $set: { status: 'complete', completedAt: new Date(), lockedAt: null, lockOwner: '', encryptedPurchaseToken: '' } }, { session });

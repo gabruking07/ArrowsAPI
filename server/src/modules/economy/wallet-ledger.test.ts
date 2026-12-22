@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateWalletApplication } from './wallet-ledger.js';
+import { calculateWalletApplication } from './wallet-rules.js';
 
 test('wallet credits repay refund debt before increasing spendable balance', () => {
   assert.deepEqual(calculateWalletApplication({ amount: 80, balance: 20, debtBalance: 60, type: 'reward' }), {

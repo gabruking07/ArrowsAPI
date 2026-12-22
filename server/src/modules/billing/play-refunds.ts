@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { env } from '../../config/env.js';
 import { Wallet } from '../../database/models/Economy.js';
 import { Entitlement, PlayReconciliationState, PlayVoidedPurchase, Purchase } from '../../database/models/Operations.js';
@@ -23,7 +23,7 @@ export async function applyPlayPurchaseRefund(input: {
   voidedTimeMillis?: string;
   voidedReason?: number;
 }) {
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let result: { matched: boolean; duplicate: boolean; amountReversed: number; recoveryShortfall: number } = { matched: false, duplicate: false, amountReversed: 0, recoveryShortfall: 0 };
   try {
     await session.withTransaction(async () => {

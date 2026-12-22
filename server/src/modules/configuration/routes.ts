@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { z } from 'zod';
 import { ConfigVersion, ConfigurationDraft, GameConfig } from '../../database/models/Content.js';
 import { ArrowsAudit } from '../../database/models/Operations.js';
@@ -97,7 +97,7 @@ adminConfigRouter.post('/configuration/rollback/:version', async (req, res) => {
 });
 
 async function publishConfiguration(values: z.infer<typeof configurationSchema>, adminId: string, action: string, requestId: string, reason = '', restoredFromVersion?: number, expectedVersion?: number) {
-  const session = await mongoose.startSession();
+  const session = new RecordSession();
   let result: { configuration: unknown; version: number; publishedAt: Date } | undefined;
   try {
     await session.withTransaction(async () => {
@@ -107,6 +107,7 @@ async function publishConfiguration(values: z.infer<typeof configurationSchema>,
       const publishedAt = new Date();
       await ConfigVersion.create([{ version, values, adminId }], { session });
       const doc = await GameConfig.findOneAndUpdate({ key: 'active' }, { $set: { values, version, publishedAt, updatedBy: adminId }, $setOnInsert: { key: 'active' } }, { upsert: true, new: true, runValidators: true, session });
+      if (!doc) throw new Error('Unable to persist game configuration.');
       await ArrowsAudit.create([{ adminId, action, target: `version:${version}`, reason, after: { version, ...(restoredFromVersion ? { restoredFromVersion } : {}) }, requestId }], { session });
       await ConfigurationDraft.deleteOne({ key: 'active' }, { session });
       result = { configuration: publicProjection(doc.values), version: doc.version, publishedAt: doc.publishedAt ?? publishedAt };

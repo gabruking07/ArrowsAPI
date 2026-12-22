@@ -1,11 +1,11 @@
-import mongoose from 'mongoose';
+import { RecordSession } from '../../database/record-store.js';
 import { CoinTransaction, Wallet } from '../../database/models/Economy.js';
 import { calculateWalletApplication, MAX_WALLET_BALANCE } from './wallet-rules.js';
 
 export { calculateWalletApplication, MAX_WALLET_BALANCE } from './wallet-rules.js';
 
 export async function applyWalletDelta(input: {
-  playerId: mongoose.Types.ObjectId | string;
+  playerId: string;
   amount: number;
   debtChange?: number;
   type: 'earn' | 'purchase' | 'spend' | 'reward' | 'refund' | 'adjustment' | 'reversal';
@@ -14,7 +14,7 @@ export async function applyWalletDelta(input: {
   idempotencyKey: string;
   reason?: string;
   adminId?: string | null;
-  session: mongoose.ClientSession;
+  session: RecordSession;
 }) {
   const debtChange = input.debtChange ?? 0;
   if (!Number.isSafeInteger(input.amount) || input.amount > MAX_WALLET_BALANCE || input.amount < -MAX_WALLET_BALANCE || !Number.isSafeInteger(debtChange) || Math.abs(debtChange) > MAX_WALLET_BALANCE || (input.amount === 0 && debtChange === 0) || (input.amount !== 0 && debtChange !== 0)) {

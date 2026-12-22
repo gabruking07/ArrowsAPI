@@ -9,7 +9,7 @@ dotenv.config({
 const parsed = z.object({
   NODE_ENV: z.enum(['development','test','production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4100),
-  MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+  ARROWS_DATA_NAMESPACE: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/).default(process.env.NODE_ENV === 'production' ? 'production' : 'development'),
   PLAYER_TOKEN_PEPPER: z.string().min(32, 'PLAYER_TOKEN_PEPPER must be at least 32 characters'),
   CONFIG_ENCRYPTION_KEY: z.string().min(32, 'CONFIG_ENCRYPTION_KEY must be at least 32 characters'),
   ADMIN_SERVICE_SECRET: z.string().min(32).optional(),
@@ -19,7 +19,7 @@ const parsed = z.object({
   ARROWS_PAID_PURCHASES_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   ARROWS_PLAY_GAMES_PILOT: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   ARROWS_PLAY_GAMES_SIGN_IN: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
-  ARROWS_EMAIL_SIGN_IN_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  ARROWS_EMAIL_SIGN_IN_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   PLAY_GAMES_APPLICATION_ID: z.string().regex(/^\d{1,30}$/).optional(),
   PLAY_GAMES_SERVER_CLIENT_ID: z.string().endsWith('.apps.googleusercontent.com').optional(),
   PLAY_GAMES_SERVER_CLIENT_SECRET: z.string().min(1).optional(),
@@ -35,23 +35,19 @@ const parsed = z.object({
 }).safeParse(process.env);
 if (!parsed.success) throw new Error(`Invalid Arrows API environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
 export const env = parsed.data;
-if (!env.ARROWS_EMAIL_SIGN_IN_ENABLED && !env.ARROWS_PLAY_GAMES_PILOT && !env.ARROWS_PLAY_GAMES_SIGN_IN) {
+if (env.NODE_ENV === 'production' && !env.ARROWS_EMAIL_SIGN_IN_ENABLED && !env.ARROWS_PLAY_GAMES_PILOT && !env.ARROWS_PLAY_GAMES_SIGN_IN) {
   throw new Error('Enable Play Games before disabling email sign-in.');
 }
 if (env.ARROWS_PLAY_GAMES_PILOT || env.ARROWS_PLAY_GAMES_SIGN_IN) {
-  const database = decodeURIComponent(new URL(env.MONGODB_URI).pathname.slice(1));
   if (!env.PLAY_GAMES_APPLICATION_ID || !env.PLAY_GAMES_SERVER_CLIENT_ID || !env.PLAY_GAMES_SERVER_CLIENT_SECRET || !env.FIREBASE_ANDROID_APP_ID) {
     throw new Error('Play Games sign-in requires the Play Games and Firebase app credentials.');
   }
-  if (env.ARROWS_PLAY_GAMES_PILOT && (env.NODE_ENV === 'production' || !database || database === 'arrows_prod')) {
+  if (env.ARROWS_PLAY_GAMES_PILOT && (env.NODE_ENV === 'production' || env.ARROWS_DATA_NAMESPACE === 'production')) {
     throw new Error('The Play Games pilot requires an isolated test or development database.');
   }
 }
-if (env.NODE_ENV === 'production') {
-  let databaseName = '';
-  try { databaseName = decodeURIComponent(new URL(env.MONGODB_URI).pathname.replace(/^\//, '')); }
-  catch { throw new Error('MONGODB_URI must be a valid MongoDB connection URI.'); }
-  if (databaseName !== 'arrows_prod') throw new Error('Production MONGODB_URI must select the dedicated arrows_prod database.');
+if (env.NODE_ENV === 'production' && (env.ARROWS_DATA_NAMESPACE !== 'production' || process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST)) {
+  throw new Error('Production must use the production namespace and deployed Firebase services.');
 }
 type AdminServiceKey = { secret: string; permissions: string[] };
 let adminServiceKeys: Record<string, AdminServiceKey> = {};

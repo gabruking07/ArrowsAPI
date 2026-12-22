@@ -10,7 +10,19 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: MONGODB_URI
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: FIREBASE_PROJECT_ID
+        value: kenoratech-gaming
+      - key: ARROWS_PLAY_GAMES_SIGN_IN
+        value: 'true'
+      - key: PLAY_GAMES_APPLICATION_ID
+        value: '249704517758'
+      - key: PLAY_GAMES_SERVER_CLIENT_ID
+        sync: false
+      - key: PLAY_GAMES_SERVER_CLIENT_SECRET
+        sync: false
+      - key: FIREBASE_ANDROID_APP_ID
         sync: false
       - key: PLAYER_TOKEN_PEPPER
         sync: false

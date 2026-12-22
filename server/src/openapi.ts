@@ -1,7 +1,7 @@
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export const API_ROUTES: Array<{ method: Method; path: string; summary: string; tag: string }> = [
   ['post','/api/v1/admin/players/recovery/lookup','Find an active player by their verified Arrows email','Admin'],
-  ['patch','/api/v1/admin/players/:id/recovery','Restore a campaign unlock with an audit reason','Admin'],
+  ['patch','/api/v1/admin/players/:id/recovery','Restore a campaign unlock or daily challenge with an audit reason','Admin'],
   ['get','/api/v1/player/auth/play-games/status','Read Play Games sign-in availability','Authentication'],
   ['post','/api/v1/player/auth/play-games/link','Link a verified Play Games profile to an authenticated legacy account','Authentication'],
   ['post','/api/v1/player/auth/play-games/restore','Restore Firebase identity for a verified Play Games profile','Authentication'],
@@ -32,7 +32,7 @@ const bearerOnly = new Set(['/api/v1/player/auth/browser-session','/api/v1/playe
 
 const requestSchemas: Record<string, unknown> = {
   'POST /api/v1/admin/players/recovery/lookup': { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email', maxLength: 254 } }, additionalProperties: false },
-  'PATCH /api/v1/admin/players/:id/recovery': { type: 'object', required: ['email', 'level', 'reason'], properties: { email: { type: 'string', format: 'email', maxLength: 254 }, level: { type: 'integer', minimum: 2, maximum: 2000 }, reason: { type: 'string', minLength: 8, maxLength: 500 } }, additionalProperties: false },
+  'PATCH /api/v1/admin/players/:id/recovery': { type: 'object', required: ['reason'], anyOf: [{ required: ['level'] }, { required: ['dailyCompletion'] }], properties: { email: { type: 'string', format: 'email', maxLength: 254 }, level: { type: 'integer', minimum: 2, maximum: 2000 }, dailyCompletion: { type: 'string', format: 'date' }, reason: { type: 'string', minLength: 8, maxLength: 500 } }, additionalProperties: false },
   ['POST ' + playGamesLink]: { type: 'object', required: ['code'], properties: { ...playGamesProof, ...playGamesDevice }, additionalProperties: false },
   ['POST ' + playGamesPath + 'restore']: { type: 'object', required: ['code'], properties: playGamesProof, additionalProperties: false },
   ['POST ' + playGamesPath + 'session']: { type: 'object', required: ['code', 'deviceId'], properties: { ...playGamesProof, ...playGamesDevice, create: { type: 'boolean' } }, additionalProperties: false },

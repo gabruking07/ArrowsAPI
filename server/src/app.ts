@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import mongoose from 'mongoose';
+import { databaseReady } from './database/firestore.js';
 import { env } from './config/env.js';
 import { createPrivacyPolicyHtml } from './legal/privacy-policy.js';
 import { adminRouter } from './routes/admin.js';
@@ -84,9 +84,9 @@ app.get('/health/live', (_req, res) => {
 });
 
 async function sendReadiness(_req: express.Request, res: express.Response) {
-  const databaseConnected = mongoose.connection.readyState === 1;
-  const billing = await billingConfigured().catch(() => false);
-  res.status(databaseConnected ? 200 : 503).json({ status: databaseConnected ? 'ok' : 'degraded', service: 'arrows-api', database: databaseConnected ? 'connected' : 'disconnected', billing: billing ? 'configured' : 'unconfigured', timestamp: new Date().toISOString() });
+  const databaseConnected = await databaseReady();
+  const billing = databaseConnected && await billingConfigured();
+  res.status(databaseConnected ? 200 : 503).json({ status: databaseConnected ? 'ok' : 'degraded', service: 'arrows-api', database: databaseConnected ? 'connected' : 'disconnected', datastore: 'firestore', billing: billing ? 'configured' : 'unconfigured', timestamp: new Date().toISOString() });
 }
 app.get('/health/ready', sendReadiness);
 // Keep the existing Render and client health-check path as a readiness alias.

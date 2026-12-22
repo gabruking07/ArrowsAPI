@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 
-process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27017/arrows_test';
 process.env.PLAYER_TOKEN_PEPPER ||= 'unit-test-player-pepper-not-production';
+process.env.CONFIG_ENCRYPTION_KEY ||= 'unit-test-config-encryption-key-not-production';
 process.env.ADMIN_SERVICE_SECRET ||= 'unit-test-admin-service-secret-not-production';
 const { obfuscatedPlayAccountId, validateProductPurchaseResponse } = await import('./google-play.js');
 

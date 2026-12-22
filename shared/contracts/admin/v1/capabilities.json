@@ -51,7 +51,9 @@
       "status": "supported",
       "operations": [
         "GET /players/{playerId}",
-        "PATCH /players/{playerId}/migration"
+        "PATCH /players/{playerId}/migration",
+        "POST /players/recovery/lookup",
+        "PATCH /players/{playerId}/recovery"
       ]
     },
     {

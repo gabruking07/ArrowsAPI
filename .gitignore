@@ -21,6 +21,7 @@ android/.gradle-user-home/
 android/.android-user-home/
 android/.kotlin/
 android/local.properties
+android/app/google-services.json
 android/**/build/
 android/.idea/
 .gradle-apk-home/

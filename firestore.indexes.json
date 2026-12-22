@@ -1,0 +1,20 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "bsonChunks",
+      "fieldPath": "bytes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "players",
+      "fieldPath": "source",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "state",
+      "fieldPath": "source",
+      "indexes": []
+    }
+  ]
+}

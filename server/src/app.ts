@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { createPrivacyPolicyHtml } from './legal/privacy-policy.js';
 import { adminRouter } from './routes/admin.js';
 import { playerRouter } from './modules/players/routes.js';
+import { playGamesRouter } from './modules/players/play-games-routes.js';
 import { economyRouter } from './modules/economy/routes.js';
 import { cosmeticRouter } from './modules/cosmetics/routes.js';
 import { redeemRouter } from './modules/redeem-codes/routes.js';
@@ -58,7 +59,7 @@ app.use((req, res, next) => {
   if (origin && !isTrustedBrowserOrigin(origin)) return res.status(403).json({ error: { code: 'CORS_ORIGIN_DENIED', message: 'Request origin is not allowed.' } });
   next();
 });
-app.use(cors({ origin: (origin, callback) => callback(null, !origin || isTrustedBrowserOrigin(origin)), credentials: true, methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Arrows-Client','X-Kt-Key-Id','X-Kt-Timestamp','X-Kt-Nonce','X-Kt-Admin','X-Kt-Permission','X-Kt-App','X-Kt-Signature'], maxAge: 600 }));
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || isTrustedBrowserOrigin(origin)), credentials: true, methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Request-Id','X-Arrows-Client','X-Kt-Key-Id','X-Kt-Timestamp','X-Kt-Nonce','X-Kt-Admin','X-Kt-Permission','X-Kt-App','X-Kt-Signature','X-Firebase-AppCheck'], maxAge: 600 }));
 app.use(express.json({ limit: '128kb', strict: true }));
 app.use('/api/v1', (req, res, next) => {
   if (env.NODE_ENV === 'production' && !req.secure) return res.status(426).json({ error: { code: 'HTTPS_REQUIRED', message: 'Use the HTTPS API endpoint.' } });
@@ -68,6 +69,7 @@ app.use('/api/v1', rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: tr
 app.use('/api/v1/player/auth/email/request', rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/player/auth/email/verify', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/player/auth/email/link', rateLimit({ windowMs: 15 * 60_000, limit: 12, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/v1/player/auth/play-games', rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/redeem', rateLimit({ windowMs: 60_000, limit: 8, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/billing', rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/v1/gameplay', rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false }));
@@ -98,6 +100,7 @@ app.get('/delete-account', (_req, res) => {
   });
   res.type('html').send(accountDeletionHtml);
 });
+app.use('/api/v1/player/auth/play-games', playGamesRouter);
 app.use('/api/v1/player', playerRouter);
 app.use('/api/v1', economyRouter);
 app.use('/api/v1', gameplayRouter);

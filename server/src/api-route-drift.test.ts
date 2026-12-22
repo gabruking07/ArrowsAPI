@@ -7,7 +7,7 @@ import { getDocumentedRouteKeys } from './openapi.js';
 
 const sourceRoot = dirname(fileURLToPath(import.meta.url));
 const mounts: Record<string, string> = {
-  app: '', playerRouter: '/api/v1/player', economyRouter: '/api/v1', cosmeticRouter: '/api/v1/shop', redeemRouter: '/api/v1',
+  app: '', playerRouter: '/api/v1/player', playGamesRouter: '/api/v1/player/auth/play-games', economyRouter: '/api/v1', cosmeticRouter: '/api/v1/shop', redeemRouter: '/api/v1',
   billingRouter: '/api/v1', googlePlayRtdnRouter: '/api/v1', configRouter: '/api/v1', gameplayRouter: '/api/v1',
   admobSsvRouter: '/api/v1/ad-rewards', achievementRouter: '/api/v1', analyticsRouter: '/api/v1', giveawayRouter: '/api/v1',
   adminRouter: '/api/v1/admin', adminEconomyRouter: '/api/v1/admin', adminCosmeticRouter: '/api/v1/admin',
@@ -30,9 +30,10 @@ test('registered HTTP route methods and paths are present in OpenAPI', () => {
   const routePattern = /(\w+)\.(get|post|patch|delete|put)\(\s*(['"])([^'"]+)\3/g;
   for (const file of sourceFiles(sourceRoot)) {
     const source = readFileSync(file, 'utf8');
+    const declaredRouters = new Set([...source.matchAll(/\bconst\s+(\w+)\s*=\s*(?:Router|express)\s*\(/g)].map((match) => match[1]));
     for (const match of source.matchAll(routePattern)) {
       const router = match[1]!;
-      if (router === 'req' || router === 'res' || router === 'next') continue;
+      if (!declaredRouters.has(router)) continue;
       const base = mounts[router];
       if (base === undefined) { unknownRouters.add(`${router} in ${resolve(file)}`); continue; }
       actual.add(`${match[2]!.toUpperCase()} ${normalized(router === 'app' ? match[4]! : joinRoute(base, match[4]!))}`);

@@ -7,12 +7,12 @@
   "bundleDirectory": "shared/contracts/admin/v1",
   "files": {
     "capabilities.json": {
-      "sha256": "adb46ceadfc7cb3fc4d0c8173d53965248b8157e2193d6c2665df9eab79ab695",
-      "size": 4442
+      "sha256": "bde29391bea08493f13e941a0adeddaa6b9f377cadc5022667b3932a5dba7957",
+      "size": 4529
     },
     "openapi.json": {
-      "sha256": "9abd5c3a7df912822e41ace1fecc01265f9e5ef55273c0482ad4e57eeae5a590",
-      "size": 51788
+      "sha256": "032e2002b9b318b25be9498d7cb1555461b7789f429ded3fa50f0cf9b0161b86",
+      "size": 53707
     },
     "permissions.json": {
       "sha256": "20382ba8f0200baba9cdb9bac98515ede3fcf19a1ef71b8e152307deefaf30ec",
@@ -35,5 +35,5 @@
       "size": 7022
     }
   },
-  "sha256": "06fea334945c72d6ba2faca76681eaa65aefa10c8ac78c945cb4d4e1577771ed"
+  "sha256": "6df18dddb7dd637bb978550a6284fc0186028bc40b178b9041f20bf0810807dd"
 }

@@ -18,6 +18,8 @@
     "db:check-indexes": "tsx src/scripts/check-indexes.ts",
     "db:audit-wallets": "tsx src/scripts/audit-wallets.ts",
     "db:migrate-safe": "tsx src/scripts/migrate-wallet-debt.ts",
+    "db:firestore": "node scripts/firestore-migration.mjs",
+    "test:firestore": "node --test scripts/firestore-migration.test.mjs",
     "db:migrate-backend-v2": "tsx src/scripts/migrate-backend-v2.ts",
     "delete:guest-accounts": "node dist/scripts/delete-guest-accounts.js"
   },
@@ -26,6 +28,7 @@
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "express-rate-limit": "^8.1.0",
+    "firebase-admin": "14.7.0",
     "google-auth-library": "^10.3.0",
     "helmet": "^8.1.0",
     "mongoose": "^8.24.11",

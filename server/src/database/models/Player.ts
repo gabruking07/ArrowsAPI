@@ -47,8 +47,9 @@ export const PlayerEmailIdentity = mongoose.model('PlayerEmailIdentity', PlayerE
 const EmailOtpChallengeSchema = new Schema({
   email: { type: String, required: true, lowercase: true, trim: true, index: true },
   codeHash: { type: String, required: true, select: false },
-  action: { type: String, enum: ['sign-in', 'link'], required: true },
+  action: { type: String, enum: ['sign-in', 'link', 'play-games-recovery'], required: true },
   playerId: { type: Schema.Types.ObjectId, default: null },
+  playGamesProfile: String,
   attempts: { type: Number, default: 0 },
   expiresAt: { type: Date, required: true },
   consumedAt: { type: Date, default: null },
@@ -64,6 +65,7 @@ export const EmailOtpCooldown = mongoose.model('EmailOtpCooldown', EmailOtpCoold
 const ProgressSchema = new Schema({
   playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   unlockedLevel: { type: Number, min: 1, max: 100_000, default: 1 },
+  adminRestoredLevel: { type: Number, min: 1 },
   completedLevels: { type: Number, min: 0, default: 0 },
   totalCleared: { type: Number, min: 0, default: 0 },
   hints: { type: Number, min: 0, default: 0 },

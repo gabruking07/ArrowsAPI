@@ -10,6 +10,8 @@ import { EmailOtpChallenge, EmailOtpCooldown, LegacyPlayerIdentity, Player, Play
 import { hashPlayerCredential, isTrustedBrowserOrigin, requirePlayer } from '../../middleware/player.js';
 import { applyWalletDelta } from '../economy/wallet-ledger.js';
 import { mergeProgressSnapshot } from './progress.js';
+import { playGamesFirebase, playGamesIdentityStore } from './play-games-firebase.js';
+import { deletePlayGamesIdentity } from './play-games-identity.js';
 
 export const playerRouter = Router();
 export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
@@ -19,9 +21,9 @@ const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().reg
 const emailOtpLifetimeMs = 10 * 60_000;
 const emailOtpCooldownMs = 60_000;
 const emailOtpMaxAttempts = 5;
-function normalizeEmail(value: string) { return value.trim().toLowerCase(); }
+export function normalizeEmail(value: string) { return value.trim().toLowerCase(); }
 function emailOtpHash(email: string, code: string) { return createHmac('sha256', env.PLAYER_TOKEN_PEPPER).update(`${email}\0${code}`).digest('hex'); }
-function emailOtpErrorResponse(res: Response, error: unknown) {
+export function emailOtpErrorResponse(res: Response, error: unknown) {
   const issue = error as { status?: unknown; code?: unknown; message?: unknown };
   const status = typeof issue?.status === 'number' && issue.status >= 400 && issue.status <= 599 ? issue.status : 500;
   const code = typeof issue?.code === 'string' ? issue.code : 'EMAIL_OTP_ERROR';
@@ -92,7 +94,7 @@ function buildEmailOtpMessage(code: string, action: 'sign-in' | 'link') {
   return { subject, text, html };
 }
 
-async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId: mongoose.Types.ObjectId | null) {
+export async function sendEmailOtp(email: string, action: 'sign-in' | 'link' | 'play-games-recovery', playerId: mongoose.Types.ObjectId | null, playGamesProfile?: string) {
   if (!emailOtpConfigured()) throw Object.assign(new Error('Email codes are not configured. Set RESEND_API_KEY and EMAIL_OTP_FROM on the server.'), { status: 503, code: 'EMAIL_OTP_UNCONFIGURED' });
   const now = new Date();
   const cooldownKey = hashPlayerCredential(`email-otp:${action}:${email}`);
@@ -104,8 +106,8 @@ async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId:
   }
 
   const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-  const challenge = await EmailOtpChallenge.create({ email, codeHash: emailOtpHash(email, code), action, playerId, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
-  const message = buildEmailOtpMessage(code, action);
+  const challenge = await EmailOtpChallenge.create({ email, codeHash: emailOtpHash(email, code), action, playerId, playGamesProfile, expiresAt: new Date(now.getTime() + emailOtpLifetimeMs) });
+  const message = buildEmailOtpMessage(code, action === 'play-games-recovery' ? 'link' : action);
   const configuredFrom = env.EMAIL_OTP_FROM!;
   const from = configuredFrom.includes('<') ? configuredFrom : `Arrows Logic Escape <${configuredFrom}>`;
   try {
@@ -128,10 +130,11 @@ async function sendEmailOtp(email: string, action: 'sign-in' | 'link', playerId:
   }
 }
 
-async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 'link', playerId?: string) {
+export async function consumeEmailOtp(email: string, code: string, action: 'sign-in' | 'link' | 'play-games-recovery', playerId?: string, playGamesProfile?: string) {
   const now = new Date();
   const filter: Record<string, unknown> = { email, action, consumedAt: null, expiresAt: { $gt: now } };
   if (playerId) filter.playerId = new mongoose.Types.ObjectId(playerId);
+  if (playGamesProfile) filter.playGamesProfile = playGamesProfile;
   const challenge = await EmailOtpChallenge.findOne(filter).sort({ createdAt: -1 }).select('+codeHash');
   if (!challenge || challenge.attempts >= emailOtpMaxAttempts) {
     throw Object.assign(new Error('That code is invalid or expired. Request a new code and try again.'), { status: 400, code: 'EMAIL_OTP_INVALID' });
@@ -245,13 +248,19 @@ playerRouter.post('/auth/email/verify', async (req, res) => {
   }
   const player = playerId ? await Player.findById(playerId).lean() : null;
   if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
+  const session = await openPlayerSession(player, parsed.data.platform, parsed.data.deviceId);
+  const identity = await loadLinkedIdentity(player._id);
+  res.json({ data: { ...session, providers: identity.providers, email } });
+});
+
+export async function openPlayerSession(player: { _id: mongoose.Types.ObjectId; publicId: string }, platform: 'android' | 'web' | 'windows' | 'unknown', deviceId = '') {
+  const cloud = await playerCloudSnapshot(player._id);
   const credential = randomBytes(32).toString('base64url');
   const now = new Date();
-  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform: parsed.data.platform, deviceId: parsed.data.deviceId ?? '', expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
-  await Player.updateOne({ _id: player._id }, { $set: { lastActiveAt: now, platform: parsed.data.platform, accountType: 'linked' } });
-  const [cloud, identity] = await Promise.all([playerCloudSnapshot(player._id), loadLinkedIdentity(player._id)]);
-  res.json({ data: { credential, playerId: player.publicId, providers: identity.providers, email, cloud } });
-});
+  await PlayerSession.create({ playerId: player._id, credentialHash: hashPlayerCredential(credential), platform, deviceId, expiresAt: new Date(now.getTime() + env.PLAYER_TOKEN_TTL_DAYS * 86_400_000), lastActiveAt: now });
+  await Player.updateOne({ _id: player._id, status: 'active' }, { $set: { lastActiveAt: now, platform, accountType: 'linked' } });
+  return { credential, playerId: player.publicId, cloud };
+}
 
 playerRouter.post('/auth/browser-session', requirePlayer, async (req, res) => {
   if (req.get('x-arrows-client') !== 'web' || !isTrustedBrowserOrigin(req.get('origin')) || !req.player!.currentSessionId) {
@@ -583,7 +592,7 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await LegacyPlayerIdentity.deleteMany({ playerId }, { session });
       await PlayerEmailIdentity.deleteMany({ playerId }, { session });
       await EmailOtpChallenge.deleteMany({ $or: [{ playerId }, { email: { $in: accountEmails } }] }, { session });
-      await EmailOtpCooldown.deleteMany({ key: { $in: accountEmails.flatMap((email) => ['sign-in', 'link'].map((action) => hashPlayerCredential(`email-otp:${action}:${email}`))) } }, { session });
+      await EmailOtpCooldown.deleteMany({ key: { $in: accountEmails.flatMap((email) => ['sign-in', 'link', 'play-games-recovery'].map((action) => hashPlayerCredential(`email-otp:${action}:${email}`))) } }, { session });
       await PlayerProgress.deleteMany({ playerId }, { session });
       await Inventory.deleteMany({ playerId }, { session });
       await Entitlement.updateMany({ playerId, active: true }, { $set: { active: false, revokedAt: new Date() } }, { session });
@@ -604,6 +613,12 @@ playerRouter.post('/me/delete', requirePlayer, async (req, res) => {
       await AdRewardSession.updateMany({ playerId, status: 'pending' }, { $set: { status: 'expired' } }, { session });
     });
   } finally { await session.endSession(); }
+  if (playGamesFirebase) {
+    const { firestore, namespace } = playGamesIdentityStore();
+    // The deleted MongoDB record blocks all sessions even if Firestore cleanup
+    // needs to be retried when the player next presents the verified profile.
+    await deletePlayGamesIdentity(firestore, req.player!.id, namespace).catch(() => undefined);
+  }
   res.clearCookie('arrows_session', browserCookieOptions);
   res.json({ data: { deleted: true } });
 });

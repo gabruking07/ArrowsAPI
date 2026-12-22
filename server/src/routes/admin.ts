@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { Player } from '../database/models/Player.js';
+import { Player, PlayerEmailIdentity } from '../database/models/Player.js';
 import { Wallet, CoinTransaction, Inventory, PlayerAchievement } from '../database/models/Economy.js';
 import { Cosmetic, RedeemCode, Redemption, MigrationRecord, SynchronizationEvent } from '../database/models/Content.js';
 import { PlayerProgress, PlayerSession } from '../database/models/Player.js';
@@ -18,11 +18,14 @@ import { applyWalletDelta } from '../modules/economy/wallet-ledger.js';
 import { adminAchievementRouter } from '../modules/achievement-routes.js';
 import { adminAnalyticsRouter } from '../modules/analytics-routes.js';
 import { adminGiveawayRouter } from '../modules/giveaway-routes.js';
+import { TOTAL_LEVELS } from '../../../src/game/types.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdminService);
 const eventLoopHistogram = monitorEventLoopDelay({ resolution: 20 });
 eventLoopHistogram.enable();
+const recoveryEmail = z.string().trim().toLowerCase().max(254).email();
+const activeLinkedPlayer = { accountType: 'linked', status: 'active' } as const;
 
 async function settleCosmeticMigrationReview(playerId: string, cosmeticId: string, session?: mongoose.ClientSession) {
   const query = MigrationRecord.findOne({ playerId });
@@ -91,6 +94,59 @@ adminRouter.get('/players/:id', async (req, res) => {
   ]);
   res.json({ data: { player, progress, wallet, inventory, purchases, transactions: { items: transactions, page, limit, total: transactionCount }, redemptions, entitlements, migration, achievements, syncStatus: { lastSyncAt: syncEvents[0]?.receivedAt ?? progress?.syncedAt ?? null, recentEvents: syncEvents, sessions } } });
 });
+adminRouter.post('/players/recovery/lookup', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const parsed = z.object({ email: recoveryEmail }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter the player’s verified Arrows email.' } });
+  const identity = await PlayerEmailIdentity.findOne({ email: parsed.data.email }).select('playerId').lean();
+  const player = identity && await Player.findOne({ _id: identity.playerId, ...activeLinkedPlayer }).select('publicId displayName').lean();
+  if (!player) return res.status(404).json({ error: { code: 'RECOVERY_PLAYER_NOT_FOUND', message: 'No active Arrows account has verified that email.' } });
+  const progress = await PlayerProgress.findOne({ playerId: player._id }).select('unlockedLevel adminRestoredLevel').lean();
+  res.json({ data: { playerId: player.publicId, displayName: player.displayName, unlockedLevel: progress?.unlockedLevel ?? 1, restoredLevel: progress?.adminRestoredLevel ?? null, maxLevel: TOTAL_LEVELS } });
+});
+
+adminRouter.patch('/players/:id/recovery', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const parsed = z.object({
+    email: recoveryEmail, level: z.number().int().min(2).max(TOTAL_LEVELS), reason: z.string().trim().min(8).max(500),
+  }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a verified email, a valid campaign level, and a reason of at least eight characters.' } });
+  const { email, level, reason } = parsed.data;
+  const session = await mongoose.startSession();
+  try {
+    const result = await session.withTransaction(async () => {
+      const identity = await PlayerEmailIdentity.findOne({ email }).select('playerId').session(session).lean();
+      if (!identity) return null;
+      // Serialize recovery with account deletion and suspension.
+      const player = await Player.findOneAndUpdate(
+        { _id: identity.playerId, publicId: req.params.id, ...activeLinkedPlayer },
+        { $currentDate: { updatedAt: true } },
+        { session, timestamps: false, projection: { publicId: 1 } },
+      ).lean();
+      if (!player) return null;
+
+      const filter = { playerId: player._id };
+      const before = await PlayerProgress.findOne(filter).select('unlockedLevel adminRestoredLevel').session(session).lean();
+      const previousUnlocked = before?.unlockedLevel ?? 1;
+      const previousRestored = before?.adminRestoredLevel ?? 1;
+      if (level <= previousRestored) return { playerId: player.publicId, changed: false, unlockedLevel: previousUnlocked, restoredLevel: previousRestored };
+
+      const unlockedLevel = Math.max(level, previousUnlocked);
+      await PlayerProgress.updateOne(filter, { $max: { unlockedLevel: level, adminRestoredLevel: level }, $setOnInsert: { playerId: player._id } }, { session, upsert: true });
+      await ArrowsAudit.create([{
+        adminId: req.serviceAdmin!.id, action: 'player.progress.restore_level', target: player.publicId, reason,
+        before: { unlockedLevel: previousUnlocked, restoredLevel: before?.adminRestoredLevel ?? null },
+        after: { unlockedLevel, restoredLevel: level }, requestId: req.requestId,
+      }], { session });
+      return { playerId: player.publicId, changed: true, unlockedLevel, restoredLevel: level };
+    });
+    if (!result) return res.status(404).json({ error: { code: 'RECOVERY_PLAYER_NOT_FOUND', message: 'The verified email no longer matches this active player. Find the account again.' } });
+    res.json({ data: result });
+  } finally {
+    await session.endSession();
+  }
+});
+
 adminRouter.patch('/players/:id', async (req, res) => {
   const parsed = z.object({ status: z.enum(['active','suspended']), reason: z.string().trim().min(8).max(500) }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a status and an eight character reason.' } });

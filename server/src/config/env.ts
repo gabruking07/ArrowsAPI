@@ -16,6 +16,13 @@ const parsed = z.object({
   ADMIN_SERVICE_LEGACY_PERMISSIONS: z.string().default(''),
   ADMIN_SERVICE_KEYS: z.string().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().default('com.arrowslogicescape.game'),
+  ARROWS_PLAY_GAMES_PILOT: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  ARROWS_PLAY_GAMES_SIGN_IN: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  PLAY_GAMES_APPLICATION_ID: z.string().regex(/^\d{1,30}$/).optional(),
+  PLAY_GAMES_SERVER_CLIENT_ID: z.string().endsWith('.apps.googleusercontent.com').optional(),
+  PLAY_GAMES_SERVER_CLIENT_SECRET: z.string().min(1).optional(),
+  FIREBASE_PROJECT_ID: z.string().default('kenoratech-gaming'),
+  FIREBASE_ANDROID_APP_ID: z.string().regex(/^1:\d+:android:[a-f0-9]+$/).optional(),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().optional(),
   GOOGLE_PUBSUB_PUSH_AUDIENCE: z.string().url().optional(),
   GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL: z.string().email().optional(),
@@ -26,6 +33,15 @@ const parsed = z.object({
 }).safeParse(process.env);
 if (!parsed.success) throw new Error(`Invalid Arrows API environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
 export const env = parsed.data;
+if (env.ARROWS_PLAY_GAMES_PILOT || env.ARROWS_PLAY_GAMES_SIGN_IN) {
+  const database = decodeURIComponent(new URL(env.MONGODB_URI).pathname.slice(1));
+  if (!env.PLAY_GAMES_APPLICATION_ID || !env.PLAY_GAMES_SERVER_CLIENT_ID || !env.PLAY_GAMES_SERVER_CLIENT_SECRET || !env.FIREBASE_ANDROID_APP_ID) {
+    throw new Error('Play Games sign-in requires the Play Games and Firebase app credentials.');
+  }
+  if (env.ARROWS_PLAY_GAMES_PILOT && (env.NODE_ENV === 'production' || !database || database === 'arrows_prod')) {
+    throw new Error('The Play Games pilot requires an isolated test or development database.');
+  }
+}
 if (env.NODE_ENV === 'production') {
   let databaseName = '';
   try { databaseName = decodeURIComponent(new URL(env.MONGODB_URI).pathname.replace(/^\//, '')); }

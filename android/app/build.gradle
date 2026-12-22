@@ -1,5 +1,19 @@
 apply plugin: 'com.android.application'
 
+def playGamesApplicationId = System.getenv('ARROWS_PLAY_GAMES_APPLICATION_ID')?.trim()
+def playGamesClientId = System.getenv('ARROWS_PLAY_GAMES_SERVER_CLIENT_ID')?.trim()
+def enablePlayGamesPilot = playGamesApplicationId || playGamesClientId
+if (enablePlayGamesPilot && (!(playGamesApplicationId ==~ /\d{1,30}/) ||
+        !(playGamesClientId ==~ /[A-Za-z0-9.-]+\.apps\.googleusercontent\.com/) ||
+        !file('google-services.json').isFile())) {
+    throw new GradleException('The Play Games pilot needs the Play Console game project ID, web client ID and google-services.json.')
+}
+def configuredVersionCode = System.getenv('ARROWS_ANDROID_VERSION_CODE')?.trim()
+if (configuredVersionCode && (!(configuredVersionCode ==~ /[1-9]\d{0,9}/) ||
+        configuredVersionCode.toLong() > 2100000000 || (enablePlayGamesPilot && configuredVersionCode.toLong() < 2))) {
+    throw new GradleException('Use a valid Android version code of at least 2 for Play Games builds.')
+}
+
 def arrowsUploadKeyPath = System.getenv('ARROWS_UPLOAD_KEYSTORE_PATH')?.trim()
 def arrowsUploadKeyStorePassword = System.getenv('ARROWS_UPLOAD_KEYSTORE_PASSWORD')
 def arrowsUploadKeyAlias = System.getenv('ARROWS_UPLOAD_KEY_ALIAS')?.trim()
@@ -14,12 +28,17 @@ def arrowsReleaseSigningConfigured = [
 android {
     namespace = "com.arrowslogicescape.game"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig = true }
+    sourceSets.main.java.srcDir(enablePlayGamesPilot ? 'src/playGamesPilot/java' : 'src/playGamesDisabled/java')
     defaultConfig {
         applicationId "com.arrowslogicescape.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode configuredVersionCode ? configuredVersionCode.toInteger() : (enablePlayGamesPilot ? 2 : 1)
+        versionName enablePlayGamesPilot ? '1.1' : '1.0'
+        resValue 'string', 'arrows_play_games_application_id', playGamesApplicationId ?: '0'
+        buildConfigField 'boolean', 'ARROWS_PLAY_GAMES_PILOT', enablePlayGamesPilot ? 'true' : 'false'
+        buildConfigField 'String', 'ARROWS_PLAY_GAMES_SERVER_CLIENT_ID', '"' + (playGamesClientId ?: '') + '"'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -74,6 +93,11 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    if (enablePlayGamesPilot) {
+        implementation 'com.google.android.gms:play-services-games-v2:22.1.0'
+        implementation platform('com.google.firebase:firebase-bom:35.3.0')
+        implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+    }
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -82,3 +106,4 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 apply from: 'native-legal-notices.gradle'
+if (enablePlayGamesPilot) apply plugin: 'com.google.gms.google-services'

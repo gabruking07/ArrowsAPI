@@ -57,7 +57,7 @@ import {
 } from '../game/puzzleGenerator';
 import { getTranslations } from '../game/i18n';
 import { claimCloudGiveaway, getCloudAchievements, getCloudGiveawayEntries, getCloudGiveaways, joinCloudGiveaway, type CloudAchievement, type CloudGiveaway, type CloudGiveawayEntry } from '../game/cloud';
-import type { CloudAuthStatus, CloudIdentityInfo } from '../game/cloud';
+import type { CloudAuthStatus, CloudEmailAction, CloudIdentityInfo } from '../game/cloud';
 import { sound } from '../game/sound';
 import type { NotificationDeviceStatus, NotificationPreferences, NotificationPreferenceKey } from '../game/notifications/NotificationTypes';
 import {
@@ -1874,8 +1874,11 @@ interface ProfileScreenProps {
   loginRequired: boolean;
   onLoadAuthStatus: () => Promise<CloudAuthStatus>;
   onLoadLinkedAuth: () => Promise<CloudIdentityInfo>;
-  onSendEmailCode: (email: string, action: 'link' | 'sign-in') => Promise<void>;
-  onConfirmEmailCode: (email: string, code: string, action: 'link' | 'sign-in') => Promise<{ identity?: CloudIdentityInfo }>;
+  usesPlayGames: boolean;
+  playGamesLinked: boolean;
+  onPlayGamesSignIn: (mode: 'restore' | 'create' | 'link') => Promise<void>;
+  onSendEmailCode: (email: string, action: CloudEmailAction) => Promise<void>;
+  onConfirmEmailCode: (email: string, code: string, action: CloudEmailAction) => Promise<{ identity?: CloudIdentityInfo }>;
   onBack: () => void;
 }
 
@@ -1888,6 +1891,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   loginRequired,
   onLoadAuthStatus,
   onLoadLinkedAuth,
+  usesPlayGames,
+  playGamesLinked,
+  onPlayGamesSignIn,
   onSendEmailCode,
   onConfirmEmailCode,
   onBack,
@@ -1902,11 +1908,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [cloudMessage, setCloudMessage] = useState('');
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
+  const [playGamesSetupRequired, setPlayGamesSetupRequired] = useState(false);
+  const [recoveringSave, setRecoveringSave] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [emailCodeSent, setEmailCodeSent] = useState(false);
-  const [emailAuthMode, setEmailAuthMode] = useState<'link' | 'sign-in' | null>(null);
+  const [emailAuthMode, setEmailAuthMode] = useState<CloudEmailAction | null>(null);
   useEffect(() => {
     if (loginRequired) {
       setDraftName('');
@@ -1941,7 +1949,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   useEffect(() => {
     let current = true;
-    if (!cloudIdentityLinked) {
+    if (!cloudIdentityLinked || usesPlayGames) {
       setLinkedProviders([]);
       setEmail('');
       return () => { current = false; };
@@ -1952,9 +1960,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmail(identity.email ?? '');
     }).catch(() => {});
     return () => { current = false; };
-  }, [cloudIdentityLinked, onLoadLinkedAuth]);
+  }, [cloudIdentityLinked, onLoadLinkedAuth, usesPlayGames]);
 
-  const requestEmailCode = async (action: 'link' | 'sign-in') => {
+  const handlePlayGamesSignIn = async (mode: 'restore' | 'create' | 'link') => {
+    sound.playClick();
+    setCloudBusy(true);
+    setAuthMessage('');
+    setSyncingProgress(true);
+    try {
+      await onPlayGamesSignIn(mode);
+      setPlayGamesSetupRequired(false);
+      setRecoveringSave(false);
+      if (mode === 'link') setAuthMessage('Your save is linked to your Play Games profile.');
+    } catch (error) {
+      setPlayGamesSetupRequired((error as { code?: string })?.code === 'PLAY_GAMES_SETUP_REQUIRED' || mode === 'create');
+      setAuthMessage(error instanceof Error ? error.message : 'Play Games could not sign in. Try again.');
+    } finally {
+      setCloudBusy(false);
+      setSyncingProgress(false);
+    }
+  };
+
+  const requestEmailCode = async (action: CloudEmailAction) => {
     if ((action === 'sign-in' && cloudIdentityLinked) || (action === 'link' && linkedProviders.includes('email'))) return;
     sound.playClick();
     setCloudBusy(true);
@@ -1964,7 +1991,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmailAuthMode(action);
       setEmailCode('');
       setEmailCodeSent(true);
-      setAuthMessage(`A one-time code was sent to ${email.trim()}.`);
+      setAuthMessage(action === 'recover' ? 'If this email matches an existing save, a recovery code will arrive shortly.' : `A one-time code was sent to ${email.trim()}.`);
     } catch (error) {
       setAuthMessage(error instanceof Error ? error.message : 'The email code could not be sent. Please try again.');
     } finally { setCloudBusy(false); }
@@ -1974,7 +2001,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     if (!emailAuthMode) return;
     sound.playClick();
     const startedAt = Date.now();
-    const isSigningIn = emailAuthMode === 'sign-in';
+    const isSigningIn = emailAuthMode !== 'link';
     setCloudBusy(true);
     if (isSigningIn) {
       setSyncElapsedSeconds(0);
@@ -1988,7 +2015,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmailCode('');
       setEmailAuthMode(null);
       const elapsed = Math.max(1, Math.ceil((Date.now() - startedAt) / 1000));
-      setAuthMessage(emailAuthMode === 'link'
+      setRecoveringSave(false);
+      setAuthMessage(emailAuthMode === 'recover' ? 'Your save was restored and linked to Play Games.' : emailAuthMode === 'link'
         ? 'Email linked. This device’s current save is now attached to that email.'
         : `Signed in. This email’s save is active (synced in ${elapsed}s).`);
     } catch (error) {
@@ -2086,7 +2114,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {loginRequired && (
           <p className="w-full max-w-sm text-center text-xs font-semibold text-violet-700 dark:text-violet-300">
-            Sign in with email before starting a game.
+            {usesPlayGames ? 'Sign in with Play Games before starting a game.' : 'Sign in with email before starting a game.'}
           </p>
         )}
 
@@ -2149,14 +2177,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 : progress.language === 'Gujarati' && !loginRequired
                   ? 'પ્રગતિ આ ઉપકરણમાં સેવ રહે છે અને સાઇન ઇન કર્યા પછી ઇન્ટરનેટ ઉપલબ્ધ થાય ત્યારે આપમેળે સિંક થાય છે.'
                   : loginRequired
-                    ? 'Enter your email to sign in or create your account. You need an account before playing.'
+                    ? (usesPlayGames ? 'Use your Play Games profile to open your saved progress.' : 'Enter your email to sign in or create your account. You need an account before playing.')
                     : 'Progress stays saved on this device and syncs automatically when you are signed in and the internet is available.'}
             </p>
             <div id="sign-in-methods" className="rounded-xl border border-violet-100 dark:border-slate-700 bg-violet-50/60 dark:bg-slate-950/50 p-3 flex flex-col gap-2.5">
+              {usesPlayGames && (
+                <>
+                  {cloudIdentityLinked && playGamesLinked ? (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300">Signed in with Play Games</p>
+                  ) : (
+                    <button type="button" disabled={cloudBusy} onClick={() => void handlePlayGamesSignIn(cloudIdentityLinked ? 'link' : 'restore')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
+                      {cloudIdentityLinked ? 'Link this save to Play Games' : 'Sign in with Play Games'}
+                    </button>
+                  )}
+                  {!cloudIdentityLinked && playGamesSetupRequired && (
+                    <div className="flex flex-col gap-2">
+                      <button type="button" disabled={cloudBusy} onClick={() => setRecoveringSave(true)} className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-slate-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50">Recover an existing save</button>
+                      {!recoveringSave && <button type="button" disabled={cloudBusy} onClick={() => void handlePlayGamesSignIn('create')} className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50">Start a new game account</button>}
+                    </div>
+                  )}
+                </>
+              )}
+              {(!usesPlayGames || (recoveringSave && !cloudIdentityLinked)) && <>
               <div>
-                <strong className="text-xs text-slate-900 dark:text-white">Sign-in methods</strong>
+                <strong className="text-xs text-slate-900 dark:text-white">{recoveringSave ? 'Verify your previous account' : 'Sign-in methods'}</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Sign in loads the save for your email. If you are new, signing in creates your account.
+                  {recoveringSave ? 'Use a one-time code sent to the email on your old save to link it to Play Games.' : 'Sign in loads the save for your email. If you are new, signing in creates your account.'}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -2172,7 +2218,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode('sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">Sign in / create account with email</button>
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode(recoveringSave ? 'recover' : 'sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">{recoveringSave ? 'Send recovery code' : 'Sign in / create account with email'}</button>
                     </div>
                   )
                 ) : (
@@ -2190,6 +2236,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </div>
               {linkedProviders.includes('email') && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Email linked</p>}
               {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
+              {recoveringSave && <button type="button" disabled={cloudBusy} onClick={() => { setRecoveringSave(false); setEmailCodeSent(false); setEmailCode(''); setEmailAuthMode(null); setAuthMessage(''); }} className="text-xs text-slate-500 disabled:opacity-50 cursor-pointer">Cancel recovery</button>}
+              </>}
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
               {syncingProgress && (
                 <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
@@ -2244,7 +2292,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     ? 'क्लाउड सिंक के लिए ईमेल कोड से साइन इन करें। तब तक सेव इसी डिवाइस पर रहेगा।'
                     : progress.language === 'Gujarati' && !loginRequired
                       ? 'ક્લાઉડ સિંક માટે ઇમેઇલ કોડથી સાઇન ઇન કરો. ત્યાં સુધી સેવ આ ઉપકરણમાં રહેશે.'
-                      : 'Sign in with an email code to restore your account and play. Guest play is unavailable.'}
+                      : (usesPlayGames ? 'Choose an account for Arrows in your Play Games settings if you need to switch profiles.' : 'Sign in with an email code to restore your account and play. Guest play is unavailable.')}
                 </p>
               </div>
             )}

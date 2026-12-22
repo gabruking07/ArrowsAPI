@@ -11,8 +11,8 @@ export const PRIVACY_POLICY_CONTENT = {
       body: 'If you sign in or use cloud synchronization, the game service handles your email address, generated player identifier, display name, active sign-in sessions, and the progress and settings you synchronize. It also processes gameplay completion, level or puzzle identifiers, reward claims, inventory, achievements, coin balance and purchase status to synchronize your account and verify game rewards.',
     },
     {
-      title: 'Email sign-in',
-      body: 'Email sign-in codes are sent through Resend. The game stores your email address for sign-in and account linking. Verification codes are stored as protected hashes and expire after 10 minutes. Do not share a verification code with anyone.',
+      title: 'Play Games sign-in and save recovery',
+      body: 'Android versions with Play Games sign-in use your Play Games profile to open your Arrows account. The server verifies that profile with Google and retains a protected profile identifier so it can restore your save. Older versions use email codes. You may receive a one-time code through Resend to verify ownership when linking an older save. Codes are stored as protected hashes and expire after 10 minutes. Do not share a verification code with anyone.',
     },
     {
       title: 'Optional gameplay analytics',

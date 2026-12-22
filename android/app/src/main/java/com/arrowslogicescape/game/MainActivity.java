@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FrameRatePlugin.class);
         registerPlugin(NativeSharePlugin.class);
         registerPlugin(AppSupportPlugin.class);
+        PlayGamesPilotPlugin.register(this);
         super.onCreate(savedInstanceState);
     }
 }

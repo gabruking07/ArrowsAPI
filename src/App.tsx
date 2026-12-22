@@ -35,10 +35,12 @@ import {
 } from './components/SubScreens';
 import { admob } from './game/admob';
 import { PLAY_STORE_URL } from './game/appSupport';
+import { usesPlayGamesSignIn } from './game/playGamesPilot';
 import {
   claimCloudDailyReward,
   cacheVerifiedRemoveAds,
   claimCloudAchievement,
+  canAutomaticallyRestorePlayGames,
   cloudApiConfigured,
   deleteCloudAccount,
   createCloudAdRewardSession,
@@ -48,14 +50,17 @@ import {
   getCloudAuthStatus,
   getCloudIdentityInfo,
   hasCachedVerifiedRemoveAds,
+  hasPlayGamesSession,
   initializeCloudPlayer,
   logoutCloudPlayer,
   purchaseCloudCosmetic,
   requestCloudEmailOtp,
+  signInCloudPlayGames,
   spendCloudCoins,
   submitCloudGameplayCompletion,
   submitCloudAnalyticsEvent,
   setCloudAnalyticsConsent,
+  type CloudEmailAction,
   verifyCloudEmailOtp,
   type CloudIdentityInfo,
   type CloudIdentitySession,
@@ -751,9 +756,8 @@ export default function App() {
     if (!synced) throw new Error('Connect to the internet and make sure cloud sync is available before changing accounts.');
   }, []);
 
-  const applyCloudSession = useCallback((session: CloudIdentitySession) => {
-    // Email sign-in restores the selected account and supplies its credential.
-    const restored = mergeCloudProgress(DEFAULT_PROGRESS, session.cloud);
+  const applyCloudSession = useCallback((session: CloudIdentitySession, keepCurrentSave = false) => {
+    const restored = mergeCloudProgress(keepCurrentSave ? cloudProgressRef.current : DEFAULT_PROGRESS, session.cloud);
     cloudWalletRevisionRef.current = session.cloud.wallet.revision ?? -1;
     setCloudPlayerId(session.playerId);
     cloudPlayerIdRef.current = session.playerId;
@@ -762,7 +766,7 @@ export default function App() {
     if (purchases.isNative()) {
       admob.setEntitlementRestorePending(true);
       void purchases.syncRemoveAdsEntitlement().then((owned) => {
-        if (!owned) return;
+        if (!owned || cloudPlayerIdRef.current !== session.playerId) return;
         void cacheVerifiedRemoveAds();
         admob.setAdsRemoved(true);
         setProgress((current) => current.adsRemoved ? current : { ...current, adsRemoved: true });
@@ -770,12 +774,30 @@ export default function App() {
     }
   }, [storeCloudIdentityLinked]);
 
-  const handleEmailCodeSend = useCallback(async (email: string, action: 'link' | 'sign-in') => {
+  const handlePlayGamesSignIn = useCallback(async (mode: 'restore' | 'create' | 'link') => {
+    if (mode === 'link') await prepareCloudIdentityAction();
+    const session = await signInCloudPlayGames(mode);
+    if (mode === 'link' || cloudPlayerIdRef.current !== session.playerId) applyCloudSession(session, mode === 'link');
+    if (mode !== 'link') setScreen('HOME');
+  }, [applyCloudSession, prepareCloudIdentityAction]);
+
+  useEffect(() => {
+    if (cloudIdentityLinkedRef.current || !canAutomaticallyRestorePlayGames()) return;
+    let active = true;
+    void signInCloudPlayGames('restore', false).then((session) => {
+      if (!active || cloudPlayerIdRef.current === session.playerId) return;
+      applyCloudSession(session);
+      setScreen((current) => current === 'PROFILE' ? 'HOME' : current);
+    }).catch(() => { /* The sign-in screen offers an interactive retry. */ });
+    return () => { active = false; };
+  }, [applyCloudSession]);
+
+  const handleEmailCodeSend = useCallback(async (email: string, action: CloudEmailAction) => {
     if (action === 'link') await prepareCloudIdentityAction();
     await requestCloudEmailOtp(email, action);
   }, [prepareCloudIdentityAction]);
 
-  const handleEmailCodeConfirm = useCallback(async (email: string, code: string, action: 'link' | 'sign-in') => {
+  const handleEmailCodeConfirm = useCallback(async (email: string, code: string, action: CloudEmailAction) => {
     const result = await verifyCloudEmailOtp(email, code, action);
     if (action === 'link') {
       const identity = result as CloudIdentityInfo;
@@ -2982,6 +3004,9 @@ export default function App() {
         loginRequired={loginRequired}
         onLoadAuthStatus={getCloudAuthStatus}
         onLoadLinkedAuth={getCloudIdentityInfo}
+        usesPlayGames={usesPlayGamesSignIn()}
+        playGamesLinked={hasPlayGamesSession()}
+        onPlayGamesSignIn={handlePlayGamesSignIn}
         onSendEmailCode={handleEmailCodeSend}
         onConfirmEmailCode={handleEmailCodeConfirm}
         onBack={() => {

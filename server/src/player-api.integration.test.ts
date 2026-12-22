@@ -3,10 +3,96 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 
 const testMongoUri = process.env.ARROWS_TEST_MONGODB_URI;
+const testPlayGames = Boolean(testMongoUri && process.env.FIRESTORE_EMULATOR_HOST);
+if (testPlayGames) {
+  process.env.ARROWS_PLAY_GAMES_PILOT = 'true';
+  process.env.PLAY_GAMES_APPLICATION_ID = '123456789';
+  process.env.PLAY_GAMES_SERVER_CLIENT_ID = 'arrows-test.apps.googleusercontent.com';
+  process.env.PLAY_GAMES_SERVER_CLIENT_SECRET = 'local-test-secret';
+  process.env.FIREBASE_ANDROID_APP_ID = '1:123456789:android:abcd';
+  process.env.FIREBASE_PROJECT_ID = 'demo-kenoratech-gaming';
+  process.env.RESEND_API_KEY = 'local-test-key';
+  process.env.EMAIL_OTP_FROM = 'tests@example.test';
+}
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI ||= testMongoUri || 'mongodb://127.0.0.1:27017/arrows_test';
 process.env.PLAYER_TOKEN_PEPPER ||= 'unit-test-player-pepper-not-production';
 process.env.ADMIN_SERVICE_SECRET ||= 'unit-test-admin-service-secret-not-production';
+process.env.ADMIN_SERVICE_LEGACY_PERMISSIONS = 'arrows.players.read,arrows.players.suspend,arrows.inventory.manage,arrows.migrations.manage';
+
+test('Play Games restores a verified legacy save and provisions only on request', { skip: !testPlayGames }, async (context) => {
+  const [{ app }, { default: mongoose }, { getAppCheck }, { OAuth2Client }, { playGamesFirebase, playGamesIdentityStore }] = await Promise.all([
+    import('./app.js'), import('mongoose'), import('firebase-admin/app-check'), import('google-auth-library'), import('./modules/players/play-games-firebase.js'),
+  ]);
+  const { Player, PlayerEmailIdentity, PlayerProgress } = await import('./database/models/Player.js');
+  const { Wallet } = await import('./database/models/Economy.js');
+  const testId = randomUUID();
+  const proofCode = `old-save-${testId}`;
+  const newProfile = `new-save-${testId}`;
+  const firestore = playGamesIdentityStore().firestore;
+  await mongoose.connect(testMongoUri!, { dbName: `arrows_play_games_${testId.replaceAll('-', '')}` });
+  const server = app.listen(0, '127.0.0.1');
+  context.after(async () => {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+    await firestore.terminate();
+  });
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}/api/v1/player`;
+  const request = fetch;
+  let recoveryCode = '';
+  context.mock.method(getAppCheck(playGamesFirebase!), 'verifyToken', async () => ({ appId: '1:123456789:android:abcd' }));
+  context.mock.method(OAuth2Client.prototype, 'getToken', async (options: { code: string }) => ({ tokens: { access_token: options.code } }));
+  context.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    if (input.startsWith('https://games.googleapis.com/')) {
+      assert.match(input, /\/123456789\/verify$/);
+      const profile = new Headers(init?.headers).get('authorization')?.slice('Bearer '.length);
+      return Response.json({ kind: 'games#applicationVerifyResponse', player_id: profile });
+    }
+    if (input === 'https://api.resend.com/emails') {
+      recoveryCode = JSON.parse(String(init?.body)).text.match(/\n(\d{6})\n/)?.[1] ?? '';
+      return Response.json({ id: 'local-test-email' });
+    }
+    throw new Error('The test attempted to call an unexpected external service.');
+  });
+  const post = (path: string, body: object, headers: Record<string, string> = { 'X-Firebase-AppCheck': 'test-app-check' }) => request(`${base}/auth/play-games/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const original = await Player.create({ publicId: testId });
+  const email = `${testId}@example.test`;
+  await PlayerEmailIdentity.create({ playerId: original._id, email });
+  await PlayerProgress.create({ playerId: original._id, unlockedLevel: 28, hints: 7 });
+  await Wallet.create({ playerId: original._id, balance: 120 });
+  const deviceId = randomUUID();
+
+  assert.equal((await post('session', { code: proofCode, deviceId }, {})).status, 401);
+  assert.equal((await post('session', { code: proofCode, deviceId })).status, 409);
+  assert.equal(await Player.countDocuments(), 1);
+  assert.equal((await post('recovery/request', { code: proofCode, email })).status, 200);
+  assert.match(recoveryCode, /^\d{6}$/);
+  assert.equal((await post('recovery/verify', { code: newProfile, email, recoveryCode, deviceId })).status, 400);
+  const recovery = await post('recovery/verify', { code: proofCode, email, recoveryCode, deviceId });
+  assert.equal(recovery.status, 200);
+  const recovered = (await recovery.json()).data;
+  assert.equal(recovered.playerId, original.publicId);
+  assert.equal(recovered.cloud.progress.unlockedLevel, 28);
+  assert.equal(recovered.cloud.progress.hints, 7);
+  assert.equal(recovered.cloud.wallet.balance, 120);
+  assert.equal((await post('recovery/verify', { code: proofCode, email, recoveryCode, deviceId })).status, 400);
+  const restored = (await (await post('session', { code: proofCode, deviceId: randomUUID() })).json()).data;
+  assert.equal(restored.playerId, recovered.playerId);
+  assert.equal(restored.uid, recovered.uid);
+  assert.equal((await request(`${base}/me`, { headers: { Authorization: `Bearer ${restored.credential}` } })).status, 200);
+  const newAccountBody = { code: newProfile, deviceId, create: true };
+  const created = (await (await post('session', newAccountBody)).json()).data;
+  const retried = (await (await post('session', newAccountBody)).json()).data;
+  assert.equal(created.playerId, retried.playerId);
+  assert.notEqual(created.playerId, original.publicId);
+  assert.equal(await Player.countDocuments(), 2);
+});
 
 test('linked player migration, offline retries, purchase validation and admin player reads', { skip: !testMongoUri }, async () => {
   const [{ app }, mongoose] = await Promise.all([import('./app.js'), import('mongoose')]);
@@ -83,6 +169,67 @@ test('linked player migration, offline retries, purchase validation and admin pl
     assert.equal(adminBody.data.items.length, 1);
     assert.equal('credentialHash' in adminBody.data.items[0]!, false);
     assert.equal('purchaseToken' in adminBody.data.items[0]!, false);
+
+    const { PlayerEmailIdentity, LegacyPlayerIdentity, PlayerProgress } = playerModels;
+    const { ArrowsAudit, GameplayCompletion, VerifiedProgress } = await import('./database/models/Operations.js');
+    const { RewardClaim } = economyModels;
+    const { commitVerifiedCompletion } = await import('./modules/gameplay/routes.js');
+    await PlayerEmailIdentity.create({ playerId: player._id, email: 'verified-player@example.test' });
+    const differentPlayer = await Player.create({ publicId: randomUUID(), accountType: 'linked', platform: 'android' });
+    await LegacyPlayerIdentity.create({ playerId: differentPlayer._id, email: 'legacy-only@example.test' });
+    const adminRequest = (method: string, path: string, payload: Record<string, unknown>, scope = 'arrows.migrations.manage') => {
+      const originalUrl = '/api/v1/admin' + path;
+      const body = JSON.stringify(payload);
+      const digest = createHash('sha256').update(body).digest('hex');
+      const at = String(Date.now());
+      const nonce = randomBytes(18).toString('base64url');
+      const signature = createHmac('sha256', process.env.ADMIN_SERVICE_SECRET!)
+        .update(['legacy', at, nonce, method, originalUrl, adminId, scope, service, digest].join('\n')).digest('hex');
+      return fetch(base + originalUrl, { method, body, headers: {
+        'content-type': 'application/json', 'x-kt-key-id': 'legacy', 'x-kt-timestamp': at, 'x-kt-nonce': nonce,
+        'x-kt-admin': adminId, 'x-kt-permission': scope, 'x-kt-app': service, 'x-kt-signature': signature,
+      } });
+    };
+    const lookup = '/players/recovery/lookup';
+    const recovery = '/players/' + player.publicId + '/recovery';
+    const payload = { email: 'verified-player@example.test', level: 25, reason: 'Confirmed old campaign save' };
+    assert.equal((await adminRequest('POST', lookup + '/', payload, 'arrows.inventory.manage')).status, 401);
+    assert.equal((await adminRequest('PATCH', recovery + '/', payload, 'arrows.players.suspend')).status, 401);
+    assert.equal((await adminRequest('POST', lookup, { email: 'legacy-only@example.test' })).status, 404);
+    const found = await adminRequest('POST', lookup, { email: ' VERIFIED-PLAYER@EXAMPLE.TEST ' });
+    assert.equal(found.status, 200);
+    assert.equal(found.headers.get('cache-control'), 'no-store');
+    const identity = (await found.json()).data;
+    assert.equal(identity.playerId, player.publicId);
+    assert.equal(identity.unlockedLevel, 17);
+    assert.equal('email' in identity, false);
+    assert.equal((await adminRequest('PATCH', '/players/' + differentPlayer.publicId + '/recovery', payload)).status, 404);
+    assert.equal((await adminRequest('PATCH', recovery, { ...payload, level: 2001 })).status, 400);
+
+    const claimsBefore = await RewardClaim.countDocuments({ playerId: player._id });
+    const applied = await adminRequest('PATCH', recovery, payload);
+    assert.equal(applied.status, 200);
+    assert.deepEqual((await applied.json()).data, { playerId: player.publicId, changed: true, unlockedLevel: 25, restoredLevel: 25 });
+    const repeat = await adminRequest('PATCH', recovery, { ...payload, level: 20 });
+    assert.equal(repeat.status, 200);
+    assert.equal((await repeat.json()).data.changed, false);
+    const recovered = await PlayerProgress.findOne({ playerId: player._id }).lean();
+    assert.equal(recovered?.completedLevels, 12);
+    assert.equal(recovered?.hints, 2);
+    assert.equal(recovered?.unlockedLevel, 25);
+    assert.equal(await RewardClaim.countDocuments({ playerId: player._id }), claimsBefore);
+    assert.equal(await GameplayCompletion.countDocuments({ playerId: player._id }), 0);
+    assert.equal((await Wallet.findOne({ playerId: player._id }).lean())?.balance, 10);
+    const audits = await ArrowsAudit.find({ action: 'player.progress.restore_level', target: player.publicId }).lean();
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0]?.reason, payload.reason);
+
+    const completion = { playerId: String(player._id), mode: 'campaign' as const, eventId: randomUUID(), payloadHash: 'verified-fixture', reward: 0 };
+    await assert.rejects(commitVerifiedCompletion({ ...completion, puzzleKey: 'campaign:26' }), { code: 'LEVEL_NOT_UNLOCKED' });
+    await commitVerifiedCompletion({ ...completion, puzzleKey: 'campaign:25' });
+    const verified = await VerifiedProgress.findOne({ playerId: player._id }).lean();
+    assert.equal(verified?.campaignUnlockedLevel, 26);
+    assert.equal(verified?.verifiedCampaignClears, 1);
 
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

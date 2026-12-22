@@ -6,6 +6,8 @@ import { ServiceNonce } from '../database/models/Operations.js';
 const permissionFor = (method: string, resource: string, path: string) => {
   if (resource === 'overview' && method === 'GET') return 'arrows.overview.read';
   if (resource === 'health' && method === 'GET') return 'arrows.health.read';
+  if (method === 'POST' && /^\/players\/recovery\/lookup\/?$/i.test(path)) return 'arrows.migrations.manage';
+  if (method === 'PATCH' && /^\/players\/[^/]+\/recovery\/?$/i.test(path)) return 'arrows.migrations.manage';
   if (resource === 'players' && path.endsWith('/migration') && method === 'PATCH') return 'arrows.migrations.manage';
   if (resource === 'players' && path.includes('/inventory') && ['POST', 'PATCH'].includes(method)) return 'arrows.inventory.manage';
   if (resource === 'players' && method === 'GET') return 'arrows.players.read';

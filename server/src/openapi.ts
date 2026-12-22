@@ -1,5 +1,13 @@
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export const API_ROUTES: Array<{ method: Method; path: string; summary: string; tag: string }> = [
+  ['post','/api/v1/admin/players/recovery/lookup','Find an active player by their verified Arrows email','Admin'],
+  ['patch','/api/v1/admin/players/:id/recovery','Restore a campaign unlock with an audit reason','Admin'],
+  ['get','/api/v1/player/auth/play-games/status','Read Play Games sign-in availability','Authentication'],
+  ['post','/api/v1/player/auth/play-games/link','Link a verified Play Games profile to an authenticated legacy account','Authentication'],
+  ['post','/api/v1/player/auth/play-games/restore','Restore Firebase identity for a verified Play Games profile','Authentication'],
+  ['post','/api/v1/player/auth/play-games/session','Open a gameplay session for a verified Play Games profile','Authentication'],
+  ['post','/api/v1/player/auth/play-games/recovery/request','Send a legacy ownership code for Play Games recovery','Authentication'],
+  ['post','/api/v1/player/auth/play-games/recovery/verify','Link a verified old save and open its Play Games session','Authentication'],
   ['get','/health/live','Liveness probe','Health'], ['get','/health/ready','Readiness probe','Health'], ['get','/health','Legacy readiness alias','Health'], ['get','/privacy-policy','Read public privacy policy page','Legal'], ['get','/delete-account','Read public account deletion instructions','Legal'], ['get','/api/v1/openapi.json','OpenAPI contract','Health'],
   ['get','/api/v1/player/auth/status','Email authentication availability','Authentication'], ['post','/api/v1/player/auth/email/request','Request sign-in email code','Authentication'], ['post','/api/v1/player/auth/email/verify','Verify sign-in email code','Authentication'], ['post','/api/v1/player/auth/browser-session','Exchange bearer for secure browser session cookie','Authentication'], ['post','/api/v1/player/auth/email/link/request','Request email-link code','Authentication'], ['post','/api/v1/player/auth/email/link/verify','Link email identity','Authentication'],
   ['get','/api/v1/player/identity','Read linked identity','Player'], ['get','/api/v1/player/sessions','List active sessions','Sessions'], ['delete','/api/v1/player/sessions/:sessionId','Revoke one session','Sessions'], ['post','/api/v1/player/logout','Revoke current session','Sessions'], ['post','/api/v1/player/logout-all','Revoke all sessions','Sessions'], ['get','/api/v1/player/me','Read account snapshot','Player'], ['post','/api/v1/player/me/report','Record unverified legacy progress','Progress'], ['post','/api/v1/player/migrate','Submit legacy migration for review','Migration'], ['post','/api/v1/player/sync','Synchronize account progress','Synchronization'], ['get','/api/v1/player/daily-reward/history','Read daily login reward history','Rewards'], ['post','/api/v1/player/daily-reward/claim','Claim daily login reward','Rewards'], ['post','/api/v1/player/me/delete','Delete player account','Player'],
@@ -14,10 +22,22 @@ export const API_ROUTES: Array<{ method: Method; path: string; summary: string; 
 ].map(([method, path, summary, tag]) => ({ method: method as Method, path: path as string, summary: summary as string, tag: tag as string }));
 
 const bearerSecurity = [{ PlayerBearer: [] }];
+const playGamesPath = '/api/v1/player/auth/play-games/';
+const playGamesLink = playGamesPath + 'link';
+const playGamesProof = { code: { type: 'string', minLength: 12, maxLength: 4096 } };
+const playGamesDevice = { deviceId: { type: 'string', format: 'uuid' } };
+const recoveryEmail = { email: { type: 'string', format: 'email', maxLength: 254 } };
 const adminSecurity = [{ KtKeyId: [], KtTimestamp: [], KtNonce: [], KtAdmin: [], KtPermission: [], KtApp: [], KtSignature: [] }];
 const bearerOnly = new Set(['/api/v1/player/auth/browser-session','/api/v1/player/sessions','/api/v1/player/sessions/:sessionId','/api/v1/player/logout','/api/v1/player/logout-all','/api/v1/player/identity','/api/v1/player/me','/api/v1/player/me/report','/api/v1/player/migrate','/api/v1/player/sync','/api/v1/player/daily-reward/history','/api/v1/player/daily-reward/claim','/api/v1/player/me/delete','/api/v1/wallet','/api/v1/wallet/spend','/api/v1/shop/purchase','/api/v1/redeem','/api/v1/gameplay/complete','/api/v1/gameplay/complete/batch','/api/v1/gameplay/custom-complete','/api/v1/ad-rewards/session','/api/v1/ad-rewards/sessions/pending','/api/v1/ad-rewards/session/:sessionId','/api/v1/billing/verify','/api/v1/billing/restore','/api/v1/achievements/me','/api/v1/achievements/:achievementId/claim','/api/v1/analytics/consent','/api/v1/analytics/events/batch','/api/v1/giveaways/me','/api/v1/giveaways/:giveawayId/join','/api/v1/giveaways/:giveawayId/claim']);
 
 const requestSchemas: Record<string, unknown> = {
+  'POST /api/v1/admin/players/recovery/lookup': { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email', maxLength: 254 } }, additionalProperties: false },
+  'PATCH /api/v1/admin/players/:id/recovery': { type: 'object', required: ['email', 'level', 'reason'], properties: { email: { type: 'string', format: 'email', maxLength: 254 }, level: { type: 'integer', minimum: 2, maximum: 2000 }, reason: { type: 'string', minLength: 8, maxLength: 500 } }, additionalProperties: false },
+  ['POST ' + playGamesLink]: { type: 'object', required: ['code'], properties: { ...playGamesProof, ...playGamesDevice }, additionalProperties: false },
+  ['POST ' + playGamesPath + 'restore']: { type: 'object', required: ['code'], properties: playGamesProof, additionalProperties: false },
+  ['POST ' + playGamesPath + 'session']: { type: 'object', required: ['code', 'deviceId'], properties: { ...playGamesProof, ...playGamesDevice, create: { type: 'boolean' } }, additionalProperties: false },
+  ['POST ' + playGamesPath + 'recovery/request']: { type: 'object', required: ['code', 'email'], properties: { ...playGamesProof, ...recoveryEmail }, additionalProperties: false },
+  ['POST ' + playGamesPath + 'recovery/verify']: { type: 'object', required: ['code', 'email', 'deviceId', 'recoveryCode'], properties: { ...playGamesProof, ...playGamesDevice, ...recoveryEmail, recoveryCode: { type: 'string', pattern: '^\\d{6}$' } }, additionalProperties: false },
   'POST /api/v1/player/auth/email/request': { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email' } }, additionalProperties: false },
   'POST /api/v1/player/auth/email/verify': { type: 'object', required: ['email','code'], properties: { email: { type: 'string', format: 'email' }, code: { type: 'string', pattern: '^\\d{6}$' }, deviceId: { type: 'string', maxLength: 100 } }, additionalProperties: false },
   'POST /api/v1/player/auth/browser-session': { type: 'object', properties: {}, additionalProperties: false },
@@ -41,7 +61,9 @@ function operation(route: typeof API_ROUTES[number]) {
       responses: { '200': { description: 'Public HTML page.', content: { 'text/html': { schema: { type: 'string' } } } } },
     };
   }
-  const security = route.path.startsWith('/api/v1/admin/') ? adminSecurity : bearerOnly.has(route.path) ? bearerSecurity : undefined;
+  const security = route.path === playGamesLink ? [{ PlayerBearer: [], FirebaseAppCheck: [] }]
+    : route.method === 'post' && route.path.startsWith(playGamesPath) ? [{ FirebaseAppCheck: [] }]
+    : route.path.startsWith('/api/v1/admin/') ? adminSecurity : bearerOnly.has(route.path) ? bearerSecurity : undefined;
   const parameters = [...route.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => ({ name: match[1], in: 'path', required: true, schema: { type: 'string' } }));
   const key = `${route.method.toUpperCase()} ${route.path}`;
   return {
@@ -60,6 +82,7 @@ export const OPENAPI_DOCUMENT = {
   servers: [{ url: '/' }], paths,
   components: { securitySchemes: {
     PlayerBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque session credential' },
+    FirebaseAppCheck: { type: 'apiKey', in: 'header', name: 'X-Firebase-AppCheck' },
     KtKeyId: { type: 'apiKey', in: 'header', name: 'X-Kt-Key-Id' }, KtTimestamp: { type: 'apiKey', in: 'header', name: 'X-Kt-Timestamp' }, KtNonce: { type: 'apiKey', in: 'header', name: 'X-Kt-Nonce' }, KtAdmin: { type: 'apiKey', in: 'header', name: 'X-Kt-Admin' }, KtPermission: { type: 'apiKey', in: 'header', name: 'X-Kt-Permission' }, KtApp: { type: 'apiKey', in: 'header', name: 'X-Kt-App' }, KtSignature: { type: 'apiKey', in: 'header', name: 'X-Kt-Signature', description: 'HMAC-SHA256 over the documented canonical request, including request body hash.' },
   }, schemas: { GeneratedCompletion: requestSchemas['POST /api/v1/gameplay/complete'], ApiResponse: { type: 'object', properties: { data: { type: 'object', additionalProperties: true }, error: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' } }, additionalProperties: false }, requestId: { type: 'string' } }, additionalProperties: true } } },
 };

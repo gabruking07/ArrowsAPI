@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Arrow, SavedProgress } from './types';
 import { storageRepository as localStorage } from './storage.mjs';
 import { jitteredRetryDelay } from './syncRetry.mjs';
+import { requestPlayGamesProof, usesPlayGamesSignIn } from './playGamesPilot';
 
 type SecureCredentialPlugin = {
   get(options: { key: string }): Promise<{ value: string | null }>;
@@ -16,6 +17,8 @@ const browserSessionKey = 'arrows_browser_session_v1';
 const activePlayerKey = 'arrows_active_player_id_v1';
 const removeAdsCachePrefix = 'arrows_verified_remove_ads_v1:';
 const deviceIdKey = 'arrows_device_id_v1';
+const playGamesPlayerKey = 'arrows_play_games_player_v1';
+const playGamesSignedOutKey = 'arrows_play_games_signed_out_v1';
 const migrationMarkerPrefix = 'arrows_cloud_migration_v1:';
 const pendingSyncPrefix = 'arrows_pending_sync_event_v1:';
 const pendingGameplayPrefix = 'arrows_pending_gameplay_v1:';
@@ -163,9 +166,11 @@ export type CloudSyncResult = {
 export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
 export type CloudAuthStatus = { emailOtpConfigured: boolean };
+export type CloudEmailAction = 'sign-in' | 'link' | 'recover';
 
 /** Signs out this device while preserving retry queues under their original player IDs. */
 export async function logoutCloudPlayer(): Promise<void> {
+  if (usesPlayGamesSignIn()) localStorage.setItem(playGamesSignedOutKey, 'true');
   const playerId = activeCloudPlayerId || localStorage.getItem(activePlayerKey) || '';
   const credential = await getCredential().catch(() => '');
   if (credential && apiBase && (typeof navigator === 'undefined' || navigator.onLine)) {
@@ -574,7 +579,7 @@ export async function getCloudIdentityInfo(): Promise<CloudIdentityInfo> {
   return payload.data;
 }
 
-export async function getCloudAuthStatus(): Promise<CloudAuthStatus> {
+async function getEmailCloudAuthStatus(): Promise<CloudAuthStatus> {
   if (!apiBase) return { emailOtpConfigured: false };
   try {
     const response = await fetch(`${apiBase}/api/v1/player/auth/status`, { signal: AbortSignal.timeout(8_000) });
@@ -586,7 +591,79 @@ export async function getCloudAuthStatus(): Promise<CloudAuthStatus> {
   }
 }
 
-export async function requestCloudEmailOtp(email: string, action: 'sign-in' | 'link'): Promise<void> {
+export function getCloudAuthStatus(): Promise<CloudAuthStatus> {
+  return getEmailCloudAuthStatus();
+}
+
+export function hasPlayGamesSession(): boolean {
+  const playerId = localStorage.getItem(activePlayerKey);
+  return Boolean(playerId && playerId === localStorage.getItem(playGamesPlayerKey));
+}
+
+export function canAutomaticallyRestorePlayGames(): boolean {
+  return usesPlayGamesSignIn() && !localStorage.getItem(playGamesSignedOutKey);
+}
+
+function getDeviceId(): string {
+  const deviceId = localStorage.getItem(deviceIdKey) || randomUuid();
+  localStorage.setItem(deviceIdKey, deviceId);
+  return deviceId;
+}
+
+async function requestPlayGames<T>(path: string, options: object, interactive: boolean, credential = ''): Promise<T> {
+  if (!usesPlayGamesSignIn() || !apiBase) throw new Error('Play Games sign-in is unavailable.');
+  const sessionVersion = cloudSessionVersion;
+  const { code, appCheckToken } = await requestPlayGamesProof(interactive);
+  if (sessionVersion !== cloudSessionVersion) throw new Error('Your game session changed. Try again from your current profile.');
+  const response = await request(`/api/v1/player/auth/play-games/${path}`, credential, {
+    method: 'POST', headers: { 'X-Firebase-AppCheck': appCheckToken }, body: JSON.stringify({ ...options, code }), redirect: 'error',
+  }, 20_000);
+  const result = await response.json().catch(() => null) as { data?: T; error?: { code?: string; message?: string } } | null;
+  if (sessionVersion !== cloudSessionVersion) throw new Error('Your game session changed. Try again from your current profile.');
+  if (!response.ok || !result?.data) {
+    throw Object.assign(new Error(result?.error?.message || 'Play Games sign-in failed. Try again.'), { code: result?.error?.code });
+  }
+  return result.data;
+}
+
+async function activatePlayGamesSession(session: CloudIdentitySession, keepCurrentSave = false) {
+  if (!session.credential || !session.playerId || !session.cloud || session.providers?.[0] !== 'play-games') throw new Error('Play Games could not open the game account.');
+  cloudSessionVersion += 1;
+  latestCloudProgress = null;
+  clearCloudRetry();
+  await saveCredential(session.credential);
+  activeCloudPlayerId = session.playerId;
+  localStorage.setItem(activePlayerKey, session.playerId);
+  localStorage.setItem(playGamesPlayerKey, session.playerId);
+  localStorage.removeItem(playGamesSignedOutKey);
+  if (!keepCurrentSave) localStorage.setItem(`${migrationMarkerPrefix}${session.playerId}`, 'play-games-restore');
+  return session;
+}
+
+let silentPlayGamesRestore: Promise<CloudIdentitySession> | null = null;
+export async function signInCloudPlayGames(mode: 'restore' | 'create' | 'link', interactive = true): Promise<CloudIdentitySession> {
+  if (interactive && silentPlayGamesRestore) {
+    const restored = await silentPlayGamesRestore.catch(() => null);
+    if (restored) return restored;
+  }
+  if (mode === 'link') {
+    const credential = await getCredential();
+    if (!credential) throw new Error('Your previous game session expired. Sign out and use Recover an existing save.');
+    const session = await requestPlayGames<CloudIdentitySession>('link', { deviceId: getDeviceId() }, true, credential);
+    return activatePlayGamesSession(session, true);
+  }
+  const restore = async () => activatePlayGamesSession(await requestPlayGames<CloudIdentitySession>('session', { deviceId: getDeviceId(), create: mode === 'create' }, interactive));
+  if (interactive) return restore();
+  silentPlayGamesRestore ??= restore().finally(() => { silentPlayGamesRestore = null; });
+  return silentPlayGamesRestore;
+}
+
+export async function requestCloudEmailOtp(email: string, action: CloudEmailAction): Promise<void> {
+  if (action === 'recover') {
+    await requestPlayGames('recovery/request', { email }, true);
+    return;
+  }
+  if (usesPlayGamesSignIn()) throw new Error('Use Play Games to sign in.');
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const path = action === 'link' ? '/api/v1/player/auth/email/link/request' : '/api/v1/player/auth/email/request';
   const credential = action === 'link' ? await getCredential() : '';
@@ -598,16 +675,16 @@ export async function requestCloudEmailOtp(email: string, action: 'sign-in' | 'l
   if (!response.ok) throw new Error(payload?.error?.message || 'Email code could not be sent. Please try again.');
 }
 
-export async function verifyCloudEmailOtp(email: string, code: string, action: 'sign-in' | 'link'): Promise<CloudIdentityInfo | CloudIdentitySession> {
+export async function verifyCloudEmailOtp(email: string, code: string, action: CloudEmailAction): Promise<CloudIdentityInfo | CloudIdentitySession> {
+  if (action === 'recover') {
+    const session = await requestPlayGames<CloudIdentitySession>('recovery/verify', { email, recoveryCode: code, deviceId: getDeviceId() }, true);
+    return activatePlayGamesSession(session);
+  }
+  if (usesPlayGamesSignIn()) throw new Error('Use Play Games to sign in.');
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
   const path = action === 'link' ? '/api/v1/player/auth/email/link/verify' : '/api/v1/player/auth/email/verify';
-  let deviceId = '';
-  if (action === 'sign-in') {
-    deviceId = localStorage.getItem(deviceIdKey) || randomUuid();
-    localStorage.setItem(deviceIdKey, deviceId);
-  }
-  const body = action === 'link' ? { email, code } : { email, code, platform, deviceId };
+  const body = action === 'link' ? { email, code } : { email, code, platform, deviceId: getDeviceId() };
   const credential = action === 'link' ? await getCredential() : '';
   if (action === 'link' && !credential) throw new Error('Sign in before linking an email.');
   const response = action === 'link'
@@ -831,6 +908,7 @@ export async function deleteCloudAccount(): Promise<void> {
   if (!credential) throw new Error('Sign in before deleting your account.');
   const response = await request('/api/v1/player/me/delete', credential, { method: 'POST', body: JSON.stringify({ confirm: true }) }, 12_000);
   if (!response.ok) throw new Error('Cloud account could not be deleted.');
+  if (usesPlayGamesSignIn()) localStorage.setItem(playGamesSignedOutKey, 'true');
   activeCloudPlayerId = null;
   cloudSessionVersion += 1;
   clearCloudRetry();

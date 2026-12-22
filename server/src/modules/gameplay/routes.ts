@@ -85,6 +85,7 @@ export async function commitVerifiedCompletion(input: {
         return;
       }
 
+      const progress = input.mode === 'custom' ? null : await PlayerProgress.findOne({ playerId: input.playerId }).session(session).lean();
       if (input.mode === 'campaign') {
         const levelNumber = Number(input.puzzleKey.slice('campaign:'.length));
         const verifiedProgress = await VerifiedProgress.findOne({ playerId: input.playerId }).session(session).lean();
@@ -97,7 +98,8 @@ export async function commitVerifiedCompletion(input: {
           verifiedUnlockedLevel = nextLevel;
           await VerifiedProgress.updateOne({ playerId: input.playerId }, { $setOnInsert: { playerId: input.playerId, campaignUnlockedLevel: nextLevel, verifiedCampaignClears: cleared.size } }, { upsert: true, session });
         }
-        if (levelNumber !== verifiedUnlockedLevel) throw Object.assign(new Error('Complete the next verified campaign level first.'), { status: 409, code: 'LEVEL_NOT_UNLOCKED' });
+        const nextPlayableLevel = Math.max(verifiedUnlockedLevel, progress?.adminRestoredLevel ?? 1);
+        if (levelNumber !== nextPlayableLevel) throw Object.assign(new Error('Complete the next verified campaign level first.'), { status: 409, code: 'LEVEL_NOT_UNLOCKED' });
       }
 
       const rewardClaimed = await RewardClaim.findOne({ playerId: input.playerId, rewardType: 'gameplay', rewardKey: input.puzzleKey }).session(session).lean();
@@ -116,7 +118,6 @@ export async function commitVerifiedCompletion(input: {
         await VerifiedProgress.updateOne({ playerId: input.playerId }, { $set: { updatedAt: new Date() }, $inc: { verifiedCampaignClears: 1 }, $max: { campaignUnlockedLevel: levelNumber + 1 } }, { upsert: true, session });
       }
 
-      const progress = await PlayerProgress.findOne({ playerId: input.playerId }).session(session).lean();
       const set: Record<string, unknown> = { syncedAt: new Date() };
       if (input.mode === 'campaign') {
         const levelNumber = Number(input.puzzleKey.slice('campaign:'.length));

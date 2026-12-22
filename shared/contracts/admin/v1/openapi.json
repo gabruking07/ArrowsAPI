@@ -342,6 +342,44 @@
         }
       }
     },
+    "/players/recovery/lookup": {
+      "post": {
+        "operationId": "lookupRecoveryPlayer",
+        "tags": ["Players"],
+        "summary": "Find an active player by their verified Arrows email.",
+        "x-kt-permission": "arrows.migrations.manage",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["email"], "additionalProperties": false, "properties": { "email": { "type": "string", "format": "email", "maxLength": 254 } } } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Json" },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/players/{playerId}/recovery": {
+      "parameters": [{ "$ref": "#/components/parameters/PlayerId" }],
+      "patch": {
+        "operationId": "restoreCampaignAccess",
+        "tags": ["Players"],
+        "summary": "Restore campaign level access with an audit reason.",
+        "x-kt-permission": "arrows.migrations.manage",
+        "x-requires-reason": true,
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["email", "level", "reason"], "additionalProperties": false, "properties": { "email": { "type": "string", "format": "email", "maxLength": 254 }, "level": { "type": "integer", "minimum": 2, "maximum": 2000 }, "reason": { "type": "string", "minLength": 8, "maxLength": 500 } } } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Json" },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/players/{playerId}/migration": {
       "parameters": [
         {

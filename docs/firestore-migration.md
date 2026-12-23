@@ -22,6 +22,8 @@ firebase emulators:exec --only firestore,auth --project demo-kenoratech-gaming "
 
 ## Manual player recovery
 
+In KenoraTech Admin, open **Arrows → Players**, find the player by their public ID, and select **Inspect**. Use **Restore player progress** to enter a campaign level, a completed daily challenge date, or both. Use **Arrows → Economy** and the same player ID to add or remove coins. Each operation requires an audit reason.
+
 The authenticated `PATCH /api/v1/admin/players/{id}/recovery` endpoint accepts the public Arrows player ID, a reason, and either a campaign `level`, a `dailyCompletion` calendar date, or both. A verified legacy email is optional. Daily challenge recovery records the completion without issuing a gameplay reward. Use the admin transactions endpoint for coin changes.
 
 KenoraTech Admin is a separate service. These changes preserve its Arrows proxy routes and service permissions. Its own accounts and configuration are outside the Arrows data namespace.

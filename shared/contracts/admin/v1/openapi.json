@@ -365,12 +365,12 @@
       "patch": {
         "operationId": "restoreCampaignAccess",
         "tags": ["Players"],
-        "summary": "Restore campaign level access with an audit reason.",
+        "summary": "Restore campaign access or a dated daily challenge completion with an audit reason.",
         "x-kt-permission": "arrows.migrations.manage",
         "x-requires-reason": true,
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["email", "level", "reason"], "additionalProperties": false, "properties": { "email": { "type": "string", "format": "email", "maxLength": 254 }, "level": { "type": "integer", "minimum": 2, "maximum": 2000 }, "reason": { "type": "string", "minLength": 8, "maxLength": 500 } } } } }
+          "content": { "application/json": { "schema": { "type": "object", "required": ["reason"], "anyOf": [{ "required": ["level"] }, { "required": ["dailyCompletion"] }], "additionalProperties": false, "properties": { "email": { "type": "string", "format": "email", "maxLength": 254 }, "level": { "type": "integer", "minimum": 2, "maximum": 2000 }, "dailyCompletion": { "type": "string", "format": "date" }, "reason": { "type": "string", "minLength": 8, "maxLength": 500 } } } } }
         },
         "responses": {
           "200": { "$ref": "#/components/responses/Json" },

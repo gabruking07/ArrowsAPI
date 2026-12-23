@@ -11,8 +11,8 @@
       "size": 4529
     },
     "openapi.json": {
-      "sha256": "032e2002b9b318b25be9498d7cb1555461b7789f429ded3fa50f0cf9b0161b86",
-      "size": 53707
+      "sha256": "cd57d37ba0efde0da43ce93a48da5c0bf0f6a804fe0442cac4f1382402531f9d",
+      "size": 53855
     },
     "permissions.json": {
       "sha256": "20382ba8f0200baba9cdb9bac98515ede3fcf19a1ef71b8e152307deefaf30ec",
@@ -35,5 +35,5 @@
       "size": 7022
     }
   },
-  "sha256": "6df18dddb7dd637bb978550a6284fc0186028bc40b178b9041f20bf0810807dd"
+  "sha256": "8c0343c7d8f5f6c329dd83a53960306a72f60cf6c4331fa1ca653c2b718046e8"
 }

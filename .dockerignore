@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!server/
+!server/package.json
+!server/package-lock.json
+!server/tsconfig.json
+!server/src/
+!server/src/**/
+!server/src/**/*.ts
+!src/
+!src/game/
+!src/game/puzzleGenerator.ts
+!src/game/types.ts
+!shared/
+!shared/privacy-policy.ts

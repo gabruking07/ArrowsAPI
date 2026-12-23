@@ -4,9 +4,9 @@ The Android game keeps local state as the offline cache. Cloud sync is enabled b
 
 ## Identity and sign-in
 
-On first successful connection the API creates a random server-side player ID and zero-balance wallet. The app creates a 256-bit random bearer credential. Android stores that credential encrypted with an AES-GCM key held by Android Keystore through `SecureCredentialPlugin`; the APK contains no server, Atlas or admin secret. The credential is not derived from an Android ID.
+When a player creates a Play Games-linked Arrows account, the API creates a server-side player ID and zero-balance wallet. The API issues a session credential. Android stores it using `SecureCredentialPlugin` and Android Keystore.
 
-Players link an email address to their player account and sign in with a six-digit email code on another device. Email delivery uses the configured Resend sender. A successful sign-in returns the server's saved progress and wallet to the app; local progress is merged with that snapshot and syncing resumes.
+Players use the same linked Play Games profile to open their Arrows save on another device. A player recovering an older account first verifies Play Games, then confirms ownership of the old email address with a six-digit code. A successful sign-in returns the server save and wallet. [Player authentication](player-authentication.md)
 
 ## Sync behavior
 
@@ -24,4 +24,6 @@ Sync runs on initial registration, any saved progress or setting change, after t
 
 Existing Play purchases are restored with the installed billing flow. A paid reward is displayed only after the API verifies the token with the Google Play Developer API; an offline pending Play transaction is retried when connectivity returns.
 
-For endpoint request and response formats, see the generated API at `/api/v1/openapi.json` and the backend section of the root README.
+Returning players with a cached linked session can continue local gameplay while a free Render instance wakes. First sign-in and recovery need the API. [Render Free deployment](render-free-deployment.md)
+
+For endpoint request and response formats, see `/api/v1/openapi.json` on the Arrows API.

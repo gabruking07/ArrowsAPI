@@ -1,5 +1,7 @@
 # Final Implementation Report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md) and [Firestore cutover](firestore-migration.md).
+
 **Status:** This repository is not production-ready. The changes below improve the current codebase and export a tested Admin contract, while several requested systems remain incomplete or require infrastructure verification.
 
 ## Changes made

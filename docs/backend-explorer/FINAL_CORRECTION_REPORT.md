@@ -1,5 +1,7 @@
 # Final correction and production release audit
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 Snapshot: 2026-12-04. This report describes the current repository and executed local checks. It does not claim that a Play upload is ready.
 
 ## Current inventory

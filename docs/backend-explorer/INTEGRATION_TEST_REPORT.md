@@ -1,5 +1,7 @@
 # Integration Test Report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** BLOCKED.
 
 The Mongo-backed integration test is gated by ARROWS_TEST_MONGODB_URI and was skipped. No live database calls were made.

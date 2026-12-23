@@ -1,5 +1,7 @@
 # Complete backend pipeline
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 ## Startup
 
 server/src/server.ts connects Mongoose, runs insert-only catalog/reward/achievement seeders, starts HTTP, then starts Play fulfillment and voided-purchase workers. Readiness checks Mongoose connection state and reports billing configuration; it does not verify indexes.

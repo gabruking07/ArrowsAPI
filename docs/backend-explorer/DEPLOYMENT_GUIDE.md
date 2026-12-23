@@ -1,21 +1,9 @@
-# Deployment Guide
+# Arrows deployment guide
 
-**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
+Start with [Arrows deployment on Render Free](../render-free-deployment.md). It covers the Cloudflare health-check schedule, the 750-hour workspace allowance, the Firestore cutover, the live API checks and the Android bundle decision.
 
-Zod validates backend environment names and safe examples exist. Live provider config and deployment-side key rotation were not verified.
-
-## Source path
-
-server/src/config/env.ts:5; secret/server/.env.example; secret/frontend/.env.example
-
-## Current execution path
-
-~~~mermaid
-flowchart LR
-SecretStore[Deployment secret store] --> Env[Zod validation]
-Env --> API[Backend]
-ClientBuild[VITE_ARROWS_API_URL] --> Vite[Frontend build]
-Env --> Provider[Resend, Play and Pub/Sub]
-~~~
-
-For consolidated implementation status and known gaps, see [ENVIRONMENT REQUIREMENTS](./ENVIRONMENT_REQUIREMENTS.md).
+- [Cloudflare health-check setup](../../ops/render-health-check/README.md)
+- [Firestore cutover and verification](../firestore-migration.md)
+- [Arrows environment setup](ENVIRONMENT_SETUP_GUIDE.md)
+- [Android release builds](ANDROID_RELEASE_BUILD_GUIDE.md)
+- [KenoraTech Admin integration](../admin-integration.md)

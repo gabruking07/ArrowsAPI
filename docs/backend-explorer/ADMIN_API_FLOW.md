@@ -1,5 +1,7 @@
 # Admin Api Flow
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
 Admin API uses HMAC, timestamps, one-use nonces, exact permission mapping and mutation audits. The backend and versioned shared contract each contain 43 operations (v1.1.0). The external portal repository is outside scope. Route coverage is checked; payload and response compatibility is not complete.

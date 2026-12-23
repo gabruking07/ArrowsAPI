@@ -1,5 +1,7 @@
 # Complete game and backend data flow
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 ## Client and API boundary
 
 src/game/cloud.ts centralizes cloud fetches. The Android UI reaches it through Capacitor; native purchases and AdMob stay in src/game/purchases.ts and admob.ts. Puzzle generation remains local/shared; completion submits exit order, not per-arrow network events.

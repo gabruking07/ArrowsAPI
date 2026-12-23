@@ -1,5 +1,7 @@
 # Database integrity report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 - Current model inventory contains 41 mongoose.model exports across five model source files.
 - Wallet mutation uses balance/debt/revision checks and idempotent CoinTransaction creation in the caller transaction.
 - Multi-document transactions cover selected gameplay, rewards, migration review, redemption, billing, configuration and giveaway paths.

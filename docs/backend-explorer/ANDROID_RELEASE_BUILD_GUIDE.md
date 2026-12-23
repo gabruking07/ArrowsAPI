@@ -1,13 +1,13 @@
 # Android release build guide
 
-This guide builds an Android APK for local testing or a signed AAB for Play upload. It does not upload artifacts. Snapshot: 2026-12-04.
+Use the signed **1.1 (version code 4)** bundle for Play Games sign-in and the purchase pause if it is available in Play Console. The local artifact is `android/app/build/outputs/bundle/release/Arrows-Logic-Escape-1.1-vc4-Play-Games.aab`. Upload it to Internal testing if it is absent from the track. The Render Free health-check schedule and Firestore cutover use the same API URL and require no rebuild. [Arrows deployment on Render Free](../render-free-deployment.md)
 
 ## Environment requirements
 
-- JDK 21. The app and Capacitor modules compile Java source release 21. The current machine has JDK 17 only, so Gradle stops with `invalid source release: 21`.
+- JDK 21. The app and Capacitor modules compile Java source release 21.
 - Android SDK platform 36, build tools and licenses. A project-local SDK cache exists at `android/.gradle-user-home/local-android-sdk`; ignored `android/local.properties` points there.
 - Gradle wrapper 8.14.3 and Android Gradle Plugin 8.13.0 are present/cached.
-- A connected Android device or emulator for install/run checks. ADB starts here but reports no attached target.
+- A connected Android device or emulator for local checks, and a Play-installed build for Play Games sign-in testing.
 
 The project script uses the project Gradle cache when `GRADLE_USER_HOME` is not set. Set the real JDK path in the shell that launches the build; do not commit SDK/JDK paths.
 
@@ -41,10 +41,13 @@ ARROWS_UPLOAD_KEY_ALIAS
 ARROWS_UPLOAD_KEY_PASSWORD
 ```
 
-The keystore must be the existing upload key associated with the Play Console app. Do not create a replacement until the owner checks the existing Play App Signing setup. Then run:
+Use the existing upload key associated with the Play Console app. For a fresh Play Games AAB, set `VITE_ARROWS_API_URL=https://arrows-api.onrender.com`, provide the Firebase `android/app/google-services.json` for `com.arrowslogicescape.game`, then run:
 
 ```powershell
 $env:JAVA_HOME = '<JDK 21 home>'
+$env:ARROWS_PLAY_GAMES_APPLICATION_ID = '249704517758'
+$env:ARROWS_PLAY_GAMES_SERVER_CLIENT_ID = '<game server web OAuth client ID>'
+$env:ARROWS_ANDROID_VERSION_CODE = '<unused version code higher than current Play uploads>'
 npm.cmd run android:bundle
 ```
 
@@ -52,10 +55,10 @@ For a release APK instead, use `npm.cmd run android:release`. The Gradle guard r
 
 ## Before distribution
 
-1. Update `versionCode` and `versionName` in `android/app/build.gradle` after checking Play Console version history.
+1. Confirm `ARROWS_ANDROID_VERSION_CODE` is higher than the versions already uploaded before building a new release.
 2. Build a fresh artifact and verify timestamp, signature, package ID, version, target API 36 and production AdMob IDs.
 3. Run `bundletool validate`, inspect the AAB contents and confirm 16 KB page-size support.
 4. Install the debug build on representative API levels and test first launch, sign-in, logout, game progress, wallet, purchases/restores, ads/consent, account deletion, rotation, background/foreground and offline behavior.
 5. Complete Play Console forms and staged testing per [GOOGLE_PLAY_RELEASE_CHECKLIST](./GOOGLE_PLAY_RELEASE_CHECKLIST.md).
 
-No fresh APK/AAB exists from this audit. The APK currently found under `android/app/build/outputs/apk/debug/` is stale and excluded from distribution.
+The signed version code 4 bundle passed local package, version and upload certificate validation. Confirm the track state in Play Console and complete device testing before production promotion.

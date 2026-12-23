@@ -1,59 +1,7 @@
-# Arrows API and MongoDB Atlas setup
+# Legacy Arrows MongoDB deployment
 
-The API is an independent service under `server/`. It connects only to the Arrows database; it does not use or share the KenoraTech Admin database. The Android app talks to the API over HTTPS and never receives a MongoDB URI or server secret.
+The original Atlas setup applies to the previous Arrows API build. Follow [Arrows deployment on Render Free](render-free-deployment.md) and the [Firestore cutover guide](firestore-migration.md) for the current rollout.
 
-## Atlas
+The old Render revision needs `MONGODB_URI` until the Firestore replacement has been deployed and verified. Keep access to the old database and a verified backup for rollback. Commit `63b7f8f` contains the earlier Atlas setup and export tools.
 
-1. Create an Atlas project/cluster for Arrows and a database such as `arrows_prod`.
-2. Configure a database user with `readWrite` access only to `arrows_prod`.
-3. Add the API host's outbound IPs to Atlas Network Access. Keep the list as narrow as the hosting platform permits.
-4. Use an Atlas deployment that supports multi-document transactions. Economy purchases, rewards, migration and audited adjustments rely on transactions.
-5. Copy the driver connection URI and set its database path to `arrows_prod`. Percent-encode reserved characters in the database password.
-
-Never put the URI or credentials in the frontend environment, Android project, APK, or source control. Frontend settings belong in `secret/frontend/.env`, starting from `secret/frontend/.env.example`. For local API work, put server secrets in the ignored `secret/server/arrows.env` file. For Render, set them in the service's private environment configuration.
-
-## API environment
-
-Set these values in the API environment:
-
-| Variable | Purpose |
-| --- | --- |
-| `MONGODB_URI` | Arrows Atlas URI ending in `/arrows_prod` with retryable writes enabled. |
-| `PLAYER_TOKEN_PEPPER` | Random secret of at least 32 characters used to HMAC player credentials before storage. |
-| `CONFIG_ENCRYPTION_KEY` | Independent random secret of at least 32 characters for encrypting dashboard-managed billing credentials in MongoDB. Keep it stable and back it up securely; changing it makes saved credentials unreadable. |
-| `ADMIN_SERVICE_KEYS` | JSON map of scoped KenoraTech Admin service keys. Generate a key with `npm run bootstrap:admin-key` in `server/`. |
-| `GOOGLE_PLAY_PACKAGE_NAME` | Keep `com.arrows.puzzle`. |
-| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Private service-account JSON with Google Play Developer API access for purchase verification, acknowledgement and consumption. |
-| `RESEND_API_KEY` | Secret Resend API key used by the API to send email login codes. |
-| `EMAIL_OTP_FROM` | Sender address at a verified Resend domain. |
-| `CORS_ORIGINS` | Comma-separated trusted browser origins, including `https://admin.kenoratech.com` when the portal calls from a browser. |
-| `PLAYER_TOKEN_TTL_DAYS` | Optional linked-player session credential lifetime; defaults to 365 days. |
-
-Use the same scoped service key in the API secret store and in the KenoraTech Admin server secret store. Do not put it in portal JavaScript. The generated output is one JSON object suitable for an `ADMIN_SERVICE_KEYS` secret. Each key has its own permissions list.
-
-## Catalog and deploy
-
-From `server/`, run:
-
-```sh
-npm install
-npm run build
-npm run seed:catalog
-npm start
-```
-
-`seed:catalog` idempotently creates the Arrows cosmetic catalog, coin package catalog, and seven daily reward tiers. It does not create players or sample production data. Atlas must be configured before the seed runs. The API creates the database indexes from its Mongoose schemas. Monitor the first production index build before enabling player traffic.
-
-The repository's Render service definition builds and runs this API independently. Render must terminate TLS and forward HTTPS information; production API routes reject non-HTTPS requests. Set `VITE_ARROWS_API_URL` to the deployed HTTPS API origin before building the app. An empty value intentionally keeps the client offline-only.
-
-Google Play purchase verification stays disabled until the service-account JSON and Play Console products are configured. A KenoraTech Admin Super Admin can manage the package name and service-account JSON in the central Settings page; the Arrows API encrypts the JSON in its database using `CONFIG_ENCRYPTION_KEY` and never returns the private key. Keep that key stable. Environment values remain available as defaults until a dashboard value overrides or disables them. Without valid credentials, the API refuses to grant paid coins or Remove Ads entitlements. Purchase tokens are sent to Google Play from the API, stored only as keyed hashes, and never returned in admin responses.
-
-Player sign-in is owned by the Arrows API and uses email OTP through Resend. Phone and Google OAuth sign-in/link endpoints are not available. Google Play billing is a separate integration for purchase verification.
-
-## Verification
-
-Run the unit suite with `npm test` in `server/`. The database-backed API integration test runs only when `ARROWS_TEST_MONGODB_URI` points to a dedicated replica-set test deployment. It creates a random `arrows_test_*` database, verifies guest creation is unavailable, tests linked-player migration and sync retries, daily rewards and admin player reads, then drops only that test database. Do not point this variable at the production database.
-
-Legacy guest accounts and their records are retained. Do not run the `delete:guest-accounts` command against production as part of this upgrade. Any future cleanup needs a separate reviewed backup, migration plan, and explicit approval before production data changes.
-
-The real Google Play Publisher API path requires the production service account and a real Play purchase token; those external credentials are not present in this workspace.
+KenoraTech Admin uses a separate MongoDB connection for its own accounts and settings. Keep that connection available while the portal depends on Atlas.

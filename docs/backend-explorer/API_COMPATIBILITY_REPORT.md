@@ -1,5 +1,7 @@
 # Api Compatibility Report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** PARTIALLY IMPLEMENTED.
 
 The API manifest contains 93 registered method/path operations. Feature routers validate requests and coordinate model or transaction work. OpenAPI currently defines 12 detailed request bodies and a generic response envelope for most operations.

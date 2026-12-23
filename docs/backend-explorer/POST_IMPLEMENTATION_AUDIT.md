@@ -1,5 +1,7 @@
 # Post-implementation audit
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 > Historical audit baseline. The initial scope statement below describes the documentation-only audit before the final correction. The counts and findings have since been updated against current source; the detailed correction history and verification limits are in [FINAL CORRECTION REPORT](./FINAL_CORRECTION_REPORT.md).
 
 ## Scope and method

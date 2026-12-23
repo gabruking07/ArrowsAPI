@@ -1,5 +1,7 @@
 # Performance Audit
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md) and [Firestore cutover](firestore-migration.md).
+
 ## Scope and architecture
 
 The game is a React 19 and TypeScript single-page app built with Vite. Capacitor 8 packages the web app for Android, where the board is rendered in a WebView. Gameplay uses SVG paths and React-authoritative state, with transient effects updated directly in the SVG DOM; there is no native game engine, Canvas renderer, or WebGL renderer. The separate Express/Mongoose service handles account and progress sync, purchases, and catalog data.

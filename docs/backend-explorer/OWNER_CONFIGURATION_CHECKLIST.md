@@ -1,24 +1,25 @@
 # Owner configuration checklist
 
-This is the remaining work requiring owner credentials, policy decisions, external services, or a device. No secret values belong in this file. Snapshot: 2026-12-04.
+The [Render Free deployment guide](../render-free-deployment.md) describes the active rollout. Use this checklist for work that needs account access or a test device.
 
 ## Android build and signing
 
 - [ ] Install/select JDK 21 and build `npm.cmd run android:debug`.
 - [ ] Connect a representative Android device or emulator; install the fresh APK and complete the app smoke-test list.
-- [ ] In Play Console, verify app ID `com.arrows.puzzle`, App integrity, Play App Signing and the registered upload certificate.
+- [ ] In Play Console, verify app ID `com.arrowslogicescape.game`, App integrity, Play App Signing and the registered upload certificate.
 - [ ] Locate the existing upload keystore. Configure the four variables in [RELEASE_SIGNING_GUIDE](./RELEASE_SIGNING_GUIDE.md) through a protected local shell/CI secret store.
-- [ ] Check the current Play version code; increment `versionCode` and select the release `versionName` in `android/app/build.gradle`.
+- [ ] Check the Internal testing track for signed 1.1 (version code 4). Set `ARROWS_ANDROID_VERSION_CODE` only when building a newer AAB.
 - [ ] Resolve min API 24 vs. current Capacitor API 26+ support statement; decide the lowest supported device API and validate dependencies.
 - [ ] Build a signed AAB and confirm signature, version, target API 36 and 16 KB support.
 
 ## Backend and provider verification
 
-- [ ] Provision an isolated MongoDB replica-set test database and set `ARROWS_TEST_MONGODB_URI`; run integration, index creation, wallet/gameplay concurrency, account deletion and migration dry-run checks.
-- [ ] Review migration/index conflicts against a backup and the actual production schema before planning any deployment.
+- [ ] Check Render workspace capacity and deploy the [free Cloudflare health-check Worker](../../ops/render-health-check/README.md).
+- [ ] Verify the Firestore build in emulators and prepare the production records before marking the namespace ready. [Firestore cutover guide](../firestore-migration.md)
+- [ ] Confirm Play Games status, billing pause, save recovery and purchase restoration after the Firestore deployment.
 - [ ] Configure staging Resend, Play Developer API service account, RTDN/Pub/Sub and AdMob SSV values; verify email, purchase/restore, acknowledgements, refunds/voided purchases and rewarded-ad reconciliation.
 - [ ] Confirm retry jobs and multi-instance locking/recovery on staging.
-- [ ] Coordinate the 43-operation admin contract v1.1.0 with the external KenoraTech portal owner. The portal was not inspected or modified here.
+- [ ] Deploy and verify the KenoraTech Admin progress restoration and coin adjustment controls. [Admin integration](../admin-integration.md)
 
 ## Privacy and Play Console declarations
 

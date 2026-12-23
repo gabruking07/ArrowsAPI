@@ -1,5 +1,7 @@
 # Offline Reward Flow
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** PARTIALLY IMPLEMENTED.
 
 Offline gameplay events are stored in an account-keyed queue and generated completions are submitted in batches of up to 20. The server verifies each puzzle and awards only eligible rewards through the wallet ledger. Retry uses bounded jitter, from a one-second base to a five-minute cap. Logout preserves the account queue; confirmed account deletion removes it. The server wallet balance and revision remain authoritative.

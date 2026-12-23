@@ -1,5 +1,7 @@
 # Frontend integration report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 The React app and visual game remain in src/App.tsx; cloud API and persistence boundaries are in src/game/cloud.ts. Current frontend paths include the giveaway screen, achievement claims and confirmed account deletion.
 
 | Area | Current integration | Gap |

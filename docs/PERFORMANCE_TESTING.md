@@ -1,5 +1,7 @@
 # Performance Testing
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md) and [Firestore cutover](firestore-migration.md).
+
 ## Automated checks run
 
 | Check | Result |

@@ -1,5 +1,7 @@
 # Model And Schema Catalog
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** IMPLEMENTED BUT NOT FULLY TESTED.
 
 The current source exports 41 Mongoose models. Index comparison is read-only; db:migrate-backend-v2 defaults to dry-run and has test-database apply guards. Neither command was run against a database here.

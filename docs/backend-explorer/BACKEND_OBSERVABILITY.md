@@ -1,5 +1,7 @@
 # Backend Observability
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** PARTIALLY IMPLEMENTED.
 
 Startup seeds defaults and starts two Play workers; liveness/readiness and request-finish logs exist. Other job families, index verification and several requested metrics are absent.

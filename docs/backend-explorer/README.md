@@ -1,6 +1,8 @@
 # Arrows backend explorer and verification audit
 
-## Current architecture
+For current setup instructions, start with [Arrows deployment on Render Free](../render-free-deployment.md), [Firestore cutover](../firestore-migration.md), and the [Android release build guide](ANDROID_RELEASE_BUILD_GUIDE.md). The diagrams, status reports, and test results below describe the earlier audit.
+
+## Architecture at the time of the audit
 
 Arrows is a React + TypeScript + Vite game with a Capacitor Android shell, shared deterministic puzzle logic, and an Express + Mongoose modular monolith. The cloud client module owns game-facing HTTP calls; backend route modules validate requests and orchestrate Mongoose operations. Google Play, AdMob and Resend are server integrations. The external KenoraTech portal is outside this repository scope.
 

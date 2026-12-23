@@ -2,7 +2,7 @@
 
 The canonical versioned bundle is now [`shared/contracts/admin/v1/`](../shared/contracts/admin/v1/), with an OpenAPI document, JSON schemas, TypeScript types, exact permissions, capability status, synthetic HMAC test vector, and checksum manifest. See [`docs/integration/ADMIN_INTEGRATION.md`](integration/ADMIN_INTEGRATION.md) for the signing specification and [`docs/integration/ADMIN_HANDOFF.md`](integration/ADMIN_HANDOFF.md) for the separate Admin proxy changes required to route inventory and migration permissions correctly. This older file remains a concise operational summary.
 
-The Arrows repository contains the independent API and its server-only admin routes. It does not contain the centralized KenoraTech Admin portal source, so the portal page itself cannot be edited here. The routes below let the existing portal backend display and manage real Arrows MongoDB records without exposing an Arrows service secret in browser code. The API CORS allow-list includes `https://admin.kenoratech.com` when configured.
+The separate KenoraTech Admin portal calls the Arrows API for game data. The Firestore release handles those requests on the existing Render API origin. Store the Arrows service secret in the portal backend. Configure `https://admin.kenoratech.com` in `CORS_ORIGINS` as needed. [Render Free deployment](render-free-deployment.md)
 
 ## Signed service requests
 
@@ -27,6 +27,7 @@ Base URL: `https://<arrows-api-host>/api/v1/admin`.
 | `POST /players/:playerId/inventory` | `arrows.inventory.manage` | Audited cosmetic grant with `{ "cosmeticId": "...", "reason": "..." }`. |
 | `PATCH /players/:playerId/inventory/:cosmeticId` | `arrows.inventory.manage` | Approve a legacy claim with `{ "approve": true, "reason": "..." }`. |
 | `PATCH /players/:playerId/migration` | `arrows.migrations.manage` | Record a legacy coin-claim review with `{ "decision": "approve", "reason": "..." }` or `reject`. Approval records the decision but does not change the wallet; use a separate audited coin transaction if funds are approved. |
+| `PATCH /players/:playerId/recovery` | `arrows.migrations.manage` | Restore campaign access or a daily challenge completion using `level`, `dailyCompletion` in `YYYY-MM-DD` format, or both. Supply an audit `reason` and an optional verified legacy `email`. |
 | `POST /transactions` | `arrows.coins.manage` | Audited coin adjustment with a signed integer `amount` (positive grant, negative deduction), reason and idempotency key. Deductions cannot make the wallet negative. |
 | `GET /transactions?page=1&limit=25` | `arrows.coins.read` | Global paginated coin ledger. |
 | `GET /purchases?page=1&limit=25` | `arrows.purchases.read` | Verified Play purchase details without purchase tokens. |
@@ -34,3 +35,5 @@ Base URL: `https://<arrows-api-host>/api/v1/admin`.
 The existing API also provides admin catalog, redeem-code and game-configuration routes. A 409 means an idempotency key or nonce was already used; retry state-changing calls with the same transaction idempotency key and a new signed request nonce.
 
 Admin user identity and role checks remain the portal's responsibility. The API records the supplied authenticated portal admin ID on each audited change; only the portal server should be able to sign those requests.
+
+In the updated portal, use **Arrows → Players → Inspect** to restore progress and **Arrows → Economy** to adjust coins. KenoraTech Admin continues to use its own MongoDB connection for portal accounts and settings.

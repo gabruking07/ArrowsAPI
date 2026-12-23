@@ -1,5 +1,7 @@
 # Production readiness assessment
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 Status: NOT PRODUCTION READY. This is a source and local-check assessment, not a production acceptance.
 
 | Area | Current source state | Release condition |

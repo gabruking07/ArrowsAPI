@@ -1,0 +1,10 @@
+{
+  "name": "arrows-api-health-check",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["*/10 * * * *"]
+  }
+}

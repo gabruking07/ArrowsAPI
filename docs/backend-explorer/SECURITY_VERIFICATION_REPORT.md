@@ -1,5 +1,7 @@
 # Security verification report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 ## Controls observed
 
 - Zod validates environment at startup; production URI database name is constrained to arrows_prod.

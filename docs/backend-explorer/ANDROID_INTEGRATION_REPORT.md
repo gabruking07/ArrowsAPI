@@ -1,5 +1,7 @@
 # Android integration report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 - Capacitor app id and Android applicationId remain com.arrows.puzzle (capacitor.config.ts:4; android/app/build.gradle:4-8).
 - MainActivity registers SecureCredential and FrameRate native plugins. SecureCredential stores AES-GCM ciphertext in SharedPreferences with a 256-bit AndroidKeyStore key.
 - Native purchases use @capgo/native-purchases; AdMob uses @capacitor-community/admob. Transactions are backend-verified before UI marks purchase complete.

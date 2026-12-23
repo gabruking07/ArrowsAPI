@@ -1,5 +1,7 @@
 # Data Retention Policy
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** PARTIALLY IMPLEMENTED.
 
 This page replaces earlier architecture claims with the current source path and links to the canonical audit for complete findings and evidence.

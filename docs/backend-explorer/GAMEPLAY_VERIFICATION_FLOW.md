@@ -1,5 +1,7 @@
 # Gameplay Verification Flow
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
 For generated campaign, daily and challenge completions, the server validates puzzle identity and exit order, enforces the VerifiedProgress campaign gate, and commits the completion, wallet ledger, reward claim and progress in a transaction. Daily dates are limited to 2026-12-01 through the current UTC date. The batch route accepts up to 20 events and returns per-event outcomes. Custom completions are verified separately and grant no coins.

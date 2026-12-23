@@ -1,5 +1,7 @@
 # Current backend folder structure
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 The backend is a feature-oriented modular monolith, but it is not a fully separated controller/service/repository architecture. Most Express route handlers contain validation and orchestration inline.
 
 ~~~text

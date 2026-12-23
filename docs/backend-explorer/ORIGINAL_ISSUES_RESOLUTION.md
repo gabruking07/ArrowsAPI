@@ -1,5 +1,7 @@
 # Original issues and current source status
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 This maps prior game-facing reports to current code. It does not claim the fixes work against production accounts or the live store; no production service or database was called.
 
 | Reported issue | Current source path | Audit result | Verification limit |

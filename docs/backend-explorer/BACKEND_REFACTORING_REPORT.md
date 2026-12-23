@@ -1,5 +1,7 @@
 # Backend Refactoring Report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** PARTIALLY IMPLEMENTED.
 
 A modular monolith has feature routers, grouped models, middleware and external integrations. Dedicated controller/repository/data-access layers are not consistently separated.

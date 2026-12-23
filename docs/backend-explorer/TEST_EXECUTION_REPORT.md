@@ -1,5 +1,7 @@
 # Test execution report
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 Snapshot: 2026-12-04. Server test startup on this Node 26 Windows host required a temporary test-only preload for os.userInfo(); the shim was removed after execution and is not application code.
 
 | Command/check | Discovered | Passed | Failed | Skipped | Result |

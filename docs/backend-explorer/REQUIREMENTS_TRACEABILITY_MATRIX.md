@@ -1,5 +1,7 @@
 # Requirements traceability matrix
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 This is an archived matrix of rows from the earlier 26-section master prompt. Its original wording and per-row classifications have not been re-audited against the current source. Do not treat any row status, repeated evidence citation, or historical aggregate as verified current completion evidence.
 
 Source paths and function-level evidence are grouped by the relevant requirement section where one execution path supports multiple bullets. A feature's source presence is not counted as test evidence: rows say when there is no dedicated test, and TEST_EXECUTION_REPORT.md lists the exact executed commands and unverified workflows. The final issue cell also gives a recommended resolution for each row.

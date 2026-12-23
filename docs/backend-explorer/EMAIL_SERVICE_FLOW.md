@@ -1,5 +1,7 @@
 # Email Service Flow
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 **Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
 
 OTP request/verification, session issuance/revocation and bearer middleware are present. Resend delivery requires deployment configuration; OTP/session DB flows were not integration-tested.

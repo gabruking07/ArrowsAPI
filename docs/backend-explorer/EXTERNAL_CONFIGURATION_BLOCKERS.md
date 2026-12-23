@@ -1,5 +1,7 @@
 # External configuration blockers
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 These are activation or live-verification requirements. The audit does not print or copy secret values.
 
 | Integration | Source requirement | Current audit status | What deployment/admin must confirm |

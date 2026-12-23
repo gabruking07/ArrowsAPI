@@ -1,5 +1,7 @@
 # API contract verification
 
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+
 Snapshot: 2026-12-04.
 
 ## Counts

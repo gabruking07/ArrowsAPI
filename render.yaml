@@ -18,8 +18,8 @@ services:
         sync: false
       - key: ADMIN_SERVICE_SECRET
         sync: false
-      - key: ADMIN_SERVICE_LEGACY_PERMISSIONS
-        value: arrows.overview.read,arrows.players.read,arrows.players.suspend,arrows.inventory.manage,arrows.migrations.manage,arrows.coins.read,arrows.coins.manage,arrows.purchases.read,arrows.cosmetics.read,arrows.cosmetics.manage,arrows.redeem_codes.read,arrows.redeem_codes.create,arrows.config.read,arrows.config.manage
+      - key: ADMIN_SERVICE_KEYS
+        sync: false
       - key: GOOGLE_PLAY_PACKAGE_NAME
         value: com.arrowslogicescape.game
       - key: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON

@@ -16,6 +16,8 @@ def arrowsReleaseSigningConfigured = [
     arrowsUploadKeyAlias,
     arrowsUploadKeyPassword,
 ].every { it != null && !it.toString().isEmpty() }
+def playGamesProjectId = System.getenv('ARROWS_PLAY_GAMES_PROJECT_ID')?.trim() ?: '0'
+def playGamesWebClientId = System.getenv('ARROWS_PLAY_GAMES_WEB_CLIENT_ID')?.trim() ?: ''
 
 android {
     namespace = "com.arrowslogicescape.game"
@@ -27,6 +29,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode configuredVersionCode ? configuredVersionCode.toInteger() : 1
         versionName '1.0'
+        resValue 'string', 'arrows_play_games_application_id', playGamesProjectId
+        resValue 'string', 'arrows_play_games_web_client_id', playGamesWebClientId
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -85,6 +89,7 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+    implementation 'com.google.android.gms:play-services-games-v2:21.0.0'
 }
 
 apply from: 'capacitor.build.gradle'

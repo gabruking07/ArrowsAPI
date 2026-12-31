@@ -13,7 +13,9 @@ const cosmeticSchema = z.object({ cosmeticId: z.string().regex(/^[a-z0-9_-]{2,80
 export const adminCosmeticRouter = Router();
 adminCosmeticRouter.get('/cosmetics', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
-  const [items, total] = await Promise.all([Cosmetic.find().sort({ displayOrder: 1 }).skip((page - 1) * limit).limit(limit).lean(), Cosmetic.countDocuments()]);
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'name_asc';
+  const sortBy: Record<string, 1 | -1> = sort === 'za' ? { name: -1, _id: -1 } : sort === 'newest' ? { createdAt: -1, _id: -1 } : sort === 'oldest' ? { createdAt: 1, _id: 1 } : { name: 1, _id: 1 };
+  const [items, total] = await Promise.all([Cosmetic.find().sort(sortBy).skip((page - 1) * limit).limit(limit).lean(), Cosmetic.countDocuments()]);
   res.json({ data: { items, page, limit, total } });
 });
 adminCosmeticRouter.post('/cosmetics', async (req, res) => {

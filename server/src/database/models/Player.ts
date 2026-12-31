@@ -7,6 +7,7 @@ const PlayerSchema = new Schema({
   credentialHash: { type: String, unique: true, sparse: true, select: false },
   credentialExpiresAt: Date,
   displayName: { type: String, default: 'Player', maxlength: 32 },
+  playGamesPlayerId: { type: String, unique: true, sparse: true, select: false },
   accountType: { type: String, enum: ['linked'], default: 'linked', index: true },
   status: { type: String, enum: ['active', 'suspended', 'deleted'], default: 'active', index: true },
   platform: { type: String, enum: ['android', 'web', 'windows', 'unknown'], default: 'unknown' },

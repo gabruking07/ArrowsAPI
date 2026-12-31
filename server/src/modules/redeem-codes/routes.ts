@@ -54,7 +54,9 @@ redeemRouter.post('/redeem', requirePlayer, async (req, res) => {
 export const adminRedeemRouter = Router();
 adminRedeemRouter.get('/redeem-codes', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const [items, total] = await Promise.all([RedeemCode.find().sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), RedeemCode.countDocuments()]);
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+  const sortBy: Record<string, 1 | -1> = sort === 'az' ? { code: 1, _id: 1 } : sort === 'za' ? { code: -1, _id: -1 } : sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+  const [items, total] = await Promise.all([RedeemCode.find().sort(sortBy).skip((page - 1) * limit).limit(limit).lean(), RedeemCode.countDocuments()]);
   res.json({ data: { items, page, limit, total } });
 });
 adminRedeemRouter.post('/redeem-codes', async (req, res) => {

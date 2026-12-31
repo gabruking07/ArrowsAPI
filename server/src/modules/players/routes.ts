@@ -14,9 +14,31 @@ import { mergeProgressSnapshot } from './progress.js';
 
 export const playerRouter = Router();
 export function emailOtpConfigured() { return Boolean(env.RESEND_API_KEY && env.EMAIL_OTP_FROM); }
+function playGamesConfigured() { return Boolean(env.PLAY_GAMES_WEB_CLIENT_ID && env.PLAY_GAMES_WEB_CLIENT_SECRET); }
+
+async function verifyPlayGamesServerCode(code: string) {
+  if (!playGamesConfigured()) throw Object.assign(new Error('Google Play Games sign-in is not configured on the game server.'), { status: 503, code: 'PLAY_GAMES_UNCONFIGURED' });
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ code, client_id: env.PLAY_GAMES_WEB_CLIENT_ID!, client_secret: env.PLAY_GAMES_WEB_CLIENT_SECRET!, grant_type: 'authorization_code' }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) throw Object.assign(new Error('Google Play Games could not verify this sign-in. Try again.'), { status: 401, code: 'PLAY_GAMES_CODE_INVALID' });
+  const tokens = await response.json() as { access_token?: string };
+  if (!tokens.access_token) throw Object.assign(new Error('Google Play Games did not return an access token.'), { status: 401, code: 'PLAY_GAMES_CODE_INVALID' });
+  const playerResponse = await fetch('https://www.googleapis.com/games/v1/players/me', { headers: { authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(8_000) });
+  if (!playerResponse.ok) throw Object.assign(new Error('Google Play Games could not verify this player profile.'), { status: 401, code: 'PLAY_GAMES_PLAYER_INVALID' });
+  const player = await playerResponse.json() as { playerId?: string; displayName?: string };
+  if (!player.playerId) throw Object.assign(new Error('Google Play Games did not return a player profile.'), { status: 401, code: 'PLAY_GAMES_PLAYER_INVALID' });
+  return { playerId: player.playerId, displayName: (player.displayName || 'Player').trim().slice(0, 32) || 'Player' };
+}
 
 const emailOtpRequestSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
 const emailOtpVerifySchema = emailOtpRequestSchema.extend({ code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'web', 'windows', 'unknown']).default('unknown'), deviceId: z.string().uuid().optional() }).strict();
+const playGamesSessionSchema = z.object({ code: z.string().min(8).max(4096), deviceId: z.string().uuid().optional(), create: z.boolean().default(false) }).strict();
+const playGamesLinkSchema = z.object({ code: z.string().min(8).max(4096), deviceId: z.string().uuid().optional() }).strict();
+const playGamesRecoveryRequestSchema = z.object({ code: z.string().min(8).max(4096), email: z.string().trim().email().max(254) }).strict();
+const playGamesRecoveryVerifySchema = playGamesRecoveryRequestSchema.extend({ recoveryCode: z.string().regex(/^\d{6}$/), deviceId: z.string().uuid().optional() }).strict();
 const emailOtpLifetimeMs = 10 * 60_000;
 const emailOtpCooldownMs = 60_000;
 const emailOtpMaxAttempts = 5;
@@ -153,12 +175,13 @@ export async function consumeEmailOtp(email: string, code: string, action: 'sign
 }
 
 async function loadLinkedIdentity(playerId: mongoose.Types.ObjectId | string) {
-  const [emailIdentity, legacyIdentity] = await Promise.all([
+  const [emailIdentity, legacyIdentity, player] = await Promise.all([
     PlayerEmailIdentity.findOne({ playerId }).lean(),
     LegacyPlayerIdentity.findOne({ playerId }).select('+email').lean(),
+    Player.findById(playerId).select('+playGamesPlayerId').lean(),
   ]);
   const email = emailIdentity?.email ?? legacyIdentity?.email ?? null;
-  return { providers: email ? ['email'] : [], email };
+  return { providers: [...(player?.playGamesPlayerId ? ['play-games'] : []), ...(email ? ['email'] : [])], email };
 }
 
 const progressSchema = z.object({
@@ -196,11 +219,106 @@ const requireEmailSignInEnabled: RequestHandler = (_req, res, next) => {
 
 playerRouter.get('/auth/status', (_req, res) => {
   const emailConfigured = emailOtpConfigured();
-  const providers = [];
+  const providers: string[] = [];
   const emailSignInEnabled = env.ARROWS_EMAIL_SIGN_IN_ENABLED && emailConfigured;
+  if (playGamesConfigured()) providers.push('play-games');
   if (emailSignInEnabled) providers.push('email');
-  res.json({ data: { configured: providers.length > 0, providers, emailOtpConfigured: emailConfigured, emailSignInEnabled } });
+  res.json({ data: { configured: providers.length > 0, providers, playGamesConfigured: playGamesConfigured(), emailOtpConfigured: emailConfigured, emailSignInEnabled } });
 });
+playerRouter.post('/auth/play-games/session', async (req, res) => {
+  const parsed = playGamesSessionSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Play Games sign-in request is invalid.' } });
+  try {
+    const identity = await verifyPlayGamesServerCode(parsed.data.code);
+    let player = await Player.findOne({ playGamesPlayerId: identity.playerId }).select('+playGamesPlayerId');
+    if (!player && !parsed.data.create) return res.status(404).json({ error: { code: 'PLAY_GAMES_SETUP_REQUIRED', message: 'No Arrows account is linked to this Play Games profile yet.' } });
+    if (!player) {
+      try {
+        const dbSession = await mongoose.startSession();
+        try {
+          await dbSession.withTransaction(async () => {
+            player = await Player.findOne({ playGamesPlayerId: identity.playerId }).session(dbSession).select('+playGamesPlayerId');
+            if (player) return;
+            const [created] = await Player.create([{ publicId: randomBytes(12).toString('base64url'), displayName: identity.displayName, playGamesPlayerId: identity.playerId, accountType: 'linked', platform: 'android', lastActiveAt: new Date() }], { session: dbSession });
+            if (!created) throw new Error('Player account could not be created.');
+            player = created;
+            await Wallet.updateOne({ playerId: created._id }, { $setOnInsert: { playerId: created._id, balance: 0 } }, { upsert: true, session: dbSession });
+          });
+        } finally { await dbSession.endSession(); }
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        player = await Player.findOne({ playGamesPlayerId: identity.playerId }).select('+playGamesPlayerId');
+      }
+    }
+    if (!player || player.status !== 'active') return res.status(403).json({ error: { code: 'PLAYER_ACCOUNT_UNAVAILABLE', message: 'This player account is unavailable.' } });
+    const session = await openPlayerSession(player, 'android', parsed.data.deviceId);
+    const linked = await loadLinkedIdentity(player._id);
+    return res.json({ data: { ...session, providers: linked.providers, email: linked.email } });
+  } catch (error) {
+    const issue = error as { status?: number; code?: string; message?: string };
+    return res.status(issue.status || 503).json({ error: { code: issue.code || 'PLAY_GAMES_UNAVAILABLE', message: issue.status && issue.status < 500 ? issue.message : 'Google Play Games sign-in is temporarily unavailable.' } });
+  }
+});
+
+playerRouter.post('/auth/play-games/link', requirePlayer, async (req, res) => {
+  const parsed = playGamesLinkSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Play Games account linking request is invalid.' } });
+  try {
+    const identity = await verifyPlayGamesServerCode(parsed.data.code);
+    const existing = await Player.findOne({ playGamesPlayerId: identity.playerId }).select('_id');
+    if (existing && String(existing._id) !== req.player!.id) return res.status(409).json({ error: { code: 'PLAY_GAMES_ALREADY_LINKED', message: 'That Play Games profile is already linked to another Arrows account.' } });
+    await Player.updateOne({ _id: req.player!.id, $or: [{ playGamesPlayerId: { $exists: false } }, { playGamesPlayerId: identity.playerId }] }, { $set: { playGamesPlayerId: identity.playerId } });
+    const player = await Player.findById(req.player!.id).select('+playGamesPlayerId');
+    if (!player || player.playGamesPlayerId !== identity.playerId) return res.status(409).json({ error: { code: 'PLAY_GAMES_ALREADY_LINKED', message: 'This Arrows account is already linked to a different Play Games profile.' } });
+    const session = await openPlayerSession(player, 'android', parsed.data.deviceId);
+    const linked = await loadLinkedIdentity(player._id);
+    return res.json({ data: { ...session, providers: linked.providers, email: linked.email } });
+  } catch (error) {
+    const issue = error as { status?: number; code?: string; message?: string };
+    return res.status(issue.status || 503).json({ error: { code: issue.code || 'PLAY_GAMES_UNAVAILABLE', message: issue.status && issue.status < 500 ? issue.message : 'Google Play Games sign-in is temporarily unavailable.' } });
+  }
+});
+
+playerRouter.post('/auth/play-games/recovery/request', async (req, res) => {
+  const parsed = playGamesRecoveryRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid recovery email.' } });
+  try {
+    await verifyPlayGamesServerCode(parsed.data.code);
+    await sendEmailOtp(normalizeEmail(parsed.data.email), 'sign-in', null);
+    return res.json({ data: { sent: true, expiresInSeconds: 600 } });
+  } catch (error) { return emailOtpErrorResponse(res, error); }
+});
+
+playerRouter.post('/auth/play-games/recovery/verify', async (req, res) => {
+  const parsed = playGamesRecoveryVerifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid recovery email and six-digit code.' } });
+  try {
+    const identity = await verifyPlayGamesServerCode(parsed.data.code);
+    await consumeEmailOtp(normalizeEmail(parsed.data.email), parsed.data.recoveryCode, 'sign-in');
+    let emailIdentity = await PlayerEmailIdentity.findOne({ email: normalizeEmail(parsed.data.email) }).lean();
+    if (!emailIdentity) {
+      const legacy = await LegacyPlayerIdentity.findOne({ email: normalizeEmail(parsed.data.email) }).select('+email').lean();
+      if (legacy) {
+        await PlayerEmailIdentity.create({ playerId: legacy.playerId, email: normalizeEmail(parsed.data.email) }).catch(() => undefined);
+        emailIdentity = await PlayerEmailIdentity.findOne({ email: normalizeEmail(parsed.data.email) }).lean();
+      }
+    }
+    const player = emailIdentity ? await Player.findById(emailIdentity.playerId).select('+playGamesPlayerId') : null;
+    if (!player || player.status !== 'active') return res.status(401).json({ error: { code: 'PLAYER_RECOVERY_INVALID', message: 'The recovery details were not accepted.' } });
+    const existing = await Player.findOne({ playGamesPlayerId: identity.playerId }).select('_id');
+    if (existing && String(existing._id) !== String(player._id)) return res.status(409).json({ error: { code: 'PLAY_GAMES_ALREADY_LINKED', message: 'That Play Games profile is linked to a different Arrows account.' } });
+    if (player.playGamesPlayerId && player.playGamesPlayerId !== identity.playerId) return res.status(409).json({ error: { code: 'PLAYER_HAS_DIFFERENT_PLAY_GAMES', message: 'This Arrows account is linked to another Play Games profile.' } });
+    player.playGamesPlayerId = identity.playerId;
+    await player.save();
+    const session = await openPlayerSession(player, 'android', parsed.data.deviceId);
+    const linked = await loadLinkedIdentity(player._id);
+    return res.json({ data: { ...session, providers: linked.providers, email: linked.email } });
+  } catch (error) {
+    const issue = error as { status?: number; code?: string; message?: string };
+    return res.status(issue.status || 503).json({ error: { code: issue.code || 'PLAYER_RECOVERY_FAILED', message: issue.status && issue.status < 500 ? issue.message : 'Account recovery is temporarily unavailable.' } });
+  }
+});
+
 playerRouter.post('/auth/email/request', requireEmailSignInEnabled, async (req, res) => {
   const parsed = emailOtpRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
@@ -226,6 +344,9 @@ playerRouter.post('/auth/email/verify', requireEmailSignInEnabled, async (req, r
       if (!emailIdentity) throw error;
       playerId = emailIdentity.playerId;
     });
+  }
+  if (!playerId && parsed.data.platform === 'android') {
+    return res.status(404).json({ error: { code: 'EMAIL_SAVE_NOT_FOUND', message: 'No existing email save was found. Sign in with Google Play Games to start playing.' } });
   }
   if (!playerId) {
     const dbSession = await mongoose.startSession();

@@ -65,12 +65,14 @@ adminRouter.get('/health/diagnostics', async (_req, res) => {
 
 adminRouter.get('/players', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+  const sortBy: Record<string, 1 | -1> = sort === 'az' ? { displayName: 1, _id: 1 } : sort === 'za' ? { displayName: -1, _id: -1 } : sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
   const query: Record<string, unknown> = {};
   if (typeof req.query.status === 'string' && ['active','suspended'].includes(req.query.status)) query.status = req.query.status;
   else query.status = { $ne: 'deleted' };
   if (req.query.accountType === 'linked') query.accountType = 'linked';
   if (typeof req.query.q === 'string' && req.query.q.trim()) { const q = req.query.q.trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); query.$or = [{ publicId: new RegExp(q, 'i') }, { displayName: new RegExp(q, 'i') }]; }
-  const [players, total] = await Promise.all([Player.find(query).select('-credentialHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Player.countDocuments(query)]);
+  const [players, total] = await Promise.all([Player.find(query).select('-credentialHash').sort(sortBy).skip((page - 1) * limit).limit(limit).lean(), Player.countDocuments(query)]);
   const ids = players.map((p) => p._id);
   const [progress, wallets, migrations] = await Promise.all([
     PlayerProgress.find({ playerId: { $in: ids } }).select('playerId unlockedLevel completedLevels totalCleared trust syncedAt').lean(),
@@ -263,7 +265,9 @@ adminRouter.patch('/players/:id/inventory/:cosmeticId', async (req, res) => {
 
 adminRouter.get('/purchases', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const [items, total] = await Promise.all([Purchase.find().select('-tokenHash').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Purchase.countDocuments()]);
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+  const sortBy: Record<string, 1 | -1> = sort === 'az' ? { playerId: 1, _id: 1 } : sort === 'za' ? { playerId: -1, _id: -1 } : sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+  const [items, total] = await Promise.all([Purchase.find().select('-tokenHash').sort(sortBy).skip((page - 1) * limit).limit(limit).lean(), Purchase.countDocuments()]);
   res.json({ data: { items, page, limit, total, revenue: { value: null, availability: 'google_play_financial_reporting_not_configured' } } });
 });
 

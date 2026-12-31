@@ -674,7 +674,6 @@ export async function requestCloudEmailOtp(email: string, action: CloudEmailActi
     await requestPlayGames('recovery/request', { email }, true);
     return;
   }
-  if (usesPlayGamesSignIn()) throw new Error('Use Play Games to sign in.');
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const path = action === 'link' ? '/api/v1/player/auth/email/link/request' : '/api/v1/player/auth/email/request';
   const credential = action === 'link' ? await getCredential() : '';
@@ -691,7 +690,6 @@ export async function verifyCloudEmailOtp(email: string, code: string, action: C
     const session = await requestPlayGames<CloudIdentitySession>('recovery/verify', { email, recoveryCode: code, deviceId: getDeviceId() }, true);
     return activatePlayGamesSession(session);
   }
-  if (usesPlayGamesSignIn()) throw new Error('Use Play Games to sign in.');
   if (!apiBase) throw new Error('Email sign-in is not configured.');
   const platform = Capacitor.getPlatform() === 'android' ? 'android' : Capacitor.isNativePlatform() ? 'unknown' : 'web';
   const path = action === 'link' ? '/api/v1/player/auth/email/link/verify' : '/api/v1/player/auth/email/verify';

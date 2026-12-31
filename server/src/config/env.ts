@@ -16,6 +16,8 @@ const parsed = z.object({
   ADMIN_SERVICE_LEGACY_PERMISSIONS: z.string().default(''),
   ADMIN_SERVICE_KEYS: z.string().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().default('com.arrowslogicescape.game'),
+  PLAY_GAMES_WEB_CLIENT_ID: z.string().trim().optional(),
+  PLAY_GAMES_WEB_CLIENT_SECRET: z.string().trim().optional(),
   ARROWS_PAID_PURCHASES_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   ARROWS_EMAIL_SIGN_IN_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().optional(),

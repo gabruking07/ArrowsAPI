@@ -1952,7 +1952,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   useEffect(() => {
     let current = true;
-    if (!cloudIdentityLinked || usesPlayGames) {
+    if (!cloudIdentityLinked) {
       setLinkedProviders([]);
       setEmail('');
       return () => { current = false; };
@@ -1963,7 +1963,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setEmail(identity.email ?? '');
     }).catch(() => {});
     return () => { current = false; };
-  }, [cloudIdentityLinked, onLoadLinkedAuth, usesPlayGames]);
+  }, [cloudIdentityLinked, onLoadLinkedAuth]);
 
   const handlePlayGamesSignIn = async (mode: 'restore' | 'create' | 'link') => {
     sound.playClick();
@@ -2121,6 +2121,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </p>
         )}
 
+        {usesPlayGames && cloudIdentityLinked && linkedProviders.includes('email') && !playGamesLinked && (
+          <div className="w-full rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex flex-col gap-2">
+            <p className="text-sm font-bold text-slate-900 dark:text-white">Sync this save with Google Play Games</p>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">Your email account is active. Link Google Play Games to sync this save and make it easier to restore on your Android devices.</p>
+            <button type="button" disabled={cloudBusy} onClick={() => void handlePlayGamesSignIn('link')} className="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">Link Google Play Games</button>
+          </div>
+        )}
+
         {!loginRequired && <div className="grid grid-cols-3 gap-2 w-full p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-violet-100 dark:border-slate-800 shadow-[0_6px_16px_rgba(91,33,182,0.06)] text-center">
           <div className="flex flex-col items-center">
             <Star className="w-4 h-4 text-amber-400 fill-amber-400 mb-1" />
@@ -2201,16 +2209,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   )}
                 </>
               )}
-              {(!usesPlayGames || (recoveringSave && !cloudIdentityLinked)) && <>
+              <>
               <div>
                 <strong className="text-xs text-slate-900 dark:text-white">{recoveringSave ? 'Verify your previous account' : 'Sign-in methods'}</strong>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  {recoveringSave ? 'Use a one-time code sent to the email on your old save to link it to Play Games.' : 'Sign in loads the save for your email. If you are new, signing in creates your account.'}
+                  {recoveringSave ? 'Use a one-time code sent to the email on your old save to link it to Play Games.' : usesPlayGames ? 'Use this only to transfer progress from an existing email save. New Android accounts sign in with Google Play Games.' : 'Sign in loads the save for your email. If you are new, signing in creates your account.'}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                  Email address
+                  {usesPlayGames ? 'Email on your existing save' : 'Email address'}
                   <input id="email-sign-in-input" type="email" value={email} disabled={emailCodeSent} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" autoFocus={loginRequired && !emailCodeSent} className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-60 dark:bg-slate-900 text-xs text-slate-900 dark:text-white" />
                 </label>
                 {!emailCodeSent ? (
@@ -2221,7 +2229,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode(recoveringSave ? 'recover' : 'sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">{recoveringSave ? 'Send recovery code' : 'Sign in / create account with email'}</button>
+                      <button type="button" disabled={cloudBusy || !emailOtpEnabled || !email.includes('@')} onClick={() => void requestEmailCode(recoveringSave ? 'recover' : 'sign-in')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">{recoveringSave ? 'Send recovery code' : usesPlayGames ? 'Transfer existing email save' : 'Sign in / create account with email'}</button>
                     </div>
                   )
                 ) : (
@@ -2240,7 +2248,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {linkedProviders.includes('email') && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Email linked</p>}
               {!emailOtpEnabled && <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300">Email codes are not configured on the Arrows server.</p>}
               {recoveringSave && <button type="button" disabled={cloudBusy} onClick={() => { setRecoveringSave(false); setEmailCodeSent(false); setEmailCode(''); setEmailAuthMode(null); setAuthMessage(''); }} className="text-xs text-slate-500 disabled:opacity-50 cursor-pointer">Cancel recovery</button>}
-              </>}
+              </>
               {authMessage && <p role="status" className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{authMessage}</p>}
               {syncingProgress && (
                 <div className="flex flex-col gap-1.5" role="status" aria-live="polite">

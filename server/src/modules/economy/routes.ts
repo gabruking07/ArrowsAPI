@@ -87,7 +87,9 @@ const grantSchema = z.object({ playerId: z.string().min(1), amount: z.number().i
 export const adminEconomyRouter = Router();
 adminEconomyRouter.get('/transactions', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const [items, total] = await Promise.all([CoinTransaction.find().sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), CoinTransaction.countDocuments()]);
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+  const sortBy: Record<string, 1 | -1> = sort === 'az' ? { playerId: 1, _id: 1 } : sort === 'za' ? { playerId: -1, _id: -1 } : sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+  const [items, total] = await Promise.all([CoinTransaction.find().sort(sortBy).skip((page - 1) * limit).limit(limit).lean(), CoinTransaction.countDocuments()]);
   res.json({ data: { items, page, limit, total } });
 });
 

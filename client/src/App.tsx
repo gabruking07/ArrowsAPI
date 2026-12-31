@@ -808,7 +808,7 @@ export default function App() {
     }
     const session = result as CloudIdentitySession;
     applyCloudSession(session);
-    setScreen('HOME');
+    setScreen(usesPlayGamesSignIn() && !session.providers.includes('play-games') ? 'PROFILE' : 'HOME');
     return { identity: { providers: session.providers, email: session.email } };
   }, [applyCloudSession, storeCloudIdentityLinked]);
   const screenRef = useRef(screen);

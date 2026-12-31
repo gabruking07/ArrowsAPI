@@ -1,0 +1,91 @@
+apply plugin: 'com.android.application'
+
+def configuredVersionCode = System.getenv('ARROWS_ANDROID_VERSION_CODE')?.trim()
+if (configuredVersionCode && (!(configuredVersionCode ==~ /[1-9]\d{0,9}/) ||
+        configuredVersionCode.toLong() > 2100000000)) {
+    throw new GradleException('Use a valid Android version code.')
+}
+
+def arrowsUploadKeyPath = System.getenv('ARROWS_UPLOAD_KEYSTORE_PATH')?.trim()
+def arrowsUploadKeyStorePassword = System.getenv('ARROWS_UPLOAD_KEYSTORE_PASSWORD')
+def arrowsUploadKeyAlias = System.getenv('ARROWS_UPLOAD_KEY_ALIAS')?.trim()
+def arrowsUploadKeyPassword = System.getenv('ARROWS_UPLOAD_KEY_PASSWORD')
+def arrowsReleaseSigningConfigured = [
+    arrowsUploadKeyPath,
+    arrowsUploadKeyStorePassword,
+    arrowsUploadKeyAlias,
+    arrowsUploadKeyPassword,
+].every { it != null && !it.toString().isEmpty() }
+
+android {
+    namespace = "com.arrowslogicescape.game"
+    compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        applicationId "com.arrowslogicescape.game"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode configuredVersionCode ? configuredVersionCode.toInteger() : 1
+        versionName '1.0'
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (arrowsReleaseSigningConfigured) {
+            release {
+                storeFile file(arrowsUploadKeyPath)
+                storePassword arrowsUploadKeyStorePassword
+                keyAlias arrowsUploadKeyAlias
+                keyPassword arrowsUploadKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (arrowsReleaseSigningConfigured) {
+                signingConfig signingConfigs.release
+            }
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def releaseArtifactRequested = taskGraph.allTasks.any { task ->
+        task.path == ':app:bundleRelease' || task.path == ':app:assembleRelease'
+    }
+    if (releaseArtifactRequested) {
+        if (!arrowsReleaseSigningConfigured) {
+            throw new GradleException('Release APK/AAB generation requires ARROWS_UPLOAD_KEYSTORE_PATH, ARROWS_UPLOAD_KEYSTORE_PASSWORD, ARROWS_UPLOAD_KEY_ALIAS, and ARROWS_UPLOAD_KEY_PASSWORD. No unsigned release artifact was generated.')
+        }
+        if (!file(arrowsUploadKeyPath).isFile()) {
+            throw new GradleException('ARROWS_UPLOAD_KEYSTORE_PATH does not point to an existing upload keystore.')
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+apply from: 'native-legal-notices.gradle'

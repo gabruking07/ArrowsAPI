@@ -1,6 +1,6 @@
 # Final Implementation Report
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md) and [Firestore cutover](firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md).
 
 **Status:** This repository is not production-ready. The changes below improve the current codebase and export a tested Admin contract, while several requested systems remain incomplete or require infrastructure verification.
 
@@ -34,7 +34,7 @@ The SQLite package installation attempt stalled without registry output and the 
 
 ## Requirement status
 
-“Not implemented” is included for gaps because the requested status list has no label for a missing code feature.
+â€œNot implementedâ€ is included for gaps because the requested status list has no label for a missing code feature.
 
 | Brief section | Status | Notes |
 | --- | --- | --- |

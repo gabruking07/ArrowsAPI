@@ -1,5 +1,5 @@
-import { checkArrowStatus } from '../../../../src/game/puzzleGenerator.js';
-import type { PuzzleLevel } from '../../../../src/game/types.js';
+import { checkArrowStatus } from '../../../../client/src/game/puzzleGenerator.js';
+import type { PuzzleLevel } from '../../../../client/src/game/types.js';
 
 export function verifyExitSequence(level: PuzzleLevel, exitOrder: string[]): boolean {
   if (!Array.isArray(exitOrder) || exitOrder.length !== level.arrows.length || exitOrder.length === 0) return false;

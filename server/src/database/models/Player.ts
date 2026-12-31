@@ -1,7 +1,6 @@
-import { Mixed, RecordSchema } from '../record-schema.js';
-import { defineModel } from '../record-store.js';
+import mongoose, { Schema } from 'mongoose';
 
-const PlayerSchema = new RecordSchema({
+const PlayerSchema = new Schema({
   publicId: { type: String, required: true, unique: true, index: true },
   // Kept optional for backwards compatibility with early API deployments. New
   // credentials live in player_sessions and are never returned by player APIs.
@@ -15,10 +14,10 @@ const PlayerSchema = new RecordSchema({
   deletedAt: Date,
 }, { timestamps: true, strict: 'throw', collection: 'players' });
 PlayerSchema.index({ lastActiveAt: -1 });
-export const Player = defineModel(PlayerSchema);
+export const Player = mongoose.model('Player', PlayerSchema);
 
-const SessionSchema = new RecordSchema({
-  playerId: { type: String, required: true, index: true },
+const SessionSchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, index: true },
   credentialHash: { type: String, required: true, unique: true, select: false },
   platform: { type: String, enum: ['android', 'web', 'windows', 'unknown'], default: 'unknown' },
   deviceId: { type: String, maxlength: 100, default: '' },
@@ -29,42 +28,41 @@ const SessionSchema = new RecordSchema({
 }, { versionKey: false, strict: 'throw', collection: 'player_sessions' });
 SessionSchema.index({ playerId:  1, lastActiveAt: -1 });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const PlayerSession = defineModel(SessionSchema);
+export const PlayerSession = mongoose.model('PlayerSession', SessionSchema);
 
 // Read-only email compatibility mapping for accounts created by older releases.
 // New email identities are stored in PlayerEmailIdentity.
-const LegacyPlayerIdentitySchema = new RecordSchema({
-  playerId: { type: String, required: true, unique: true, index: true },
+const LegacyPlayerIdentitySchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   email: { type: String, default: null, select: false },
 }, { timestamps: true, strict: false, collection: 'player_identities' });
-export const LegacyPlayerIdentity = defineModel(LegacyPlayerIdentitySchema);
+export const LegacyPlayerIdentity = mongoose.model('LegacyPlayerIdentity', LegacyPlayerIdentitySchema);
 
-const PlayerEmailIdentitySchema = new RecordSchema({
-  playerId: { type: String, required: true, unique: true, index: true },
+const PlayerEmailIdentitySchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
 }, { timestamps: true, strict: 'throw', collection: 'player_email_identities' });
-export const PlayerEmailIdentity = defineModel(PlayerEmailIdentitySchema);
+export const PlayerEmailIdentity = mongoose.model('PlayerEmailIdentity', PlayerEmailIdentitySchema);
 
-const EmailOtpChallengeSchema = new RecordSchema({
+const EmailOtpChallengeSchema = new Schema({
   email: { type: String, required: true, lowercase: true, trim: true, index: true },
   codeHash: { type: String, required: true, select: false },
-  action: { type: String, enum: ['sign-in', 'link', 'play-games-recovery'], required: true },
-  playerId: { type: String, default: null },
-  playGamesProfile: String,
+  action: { type: String, enum: ['sign-in', 'link'], required: true },
+  playerId: { type: Schema.Types.ObjectId, default: null },
   attempts: { type: Number, default: 0 },
   expiresAt: { type: Date, required: true },
   consumedAt: { type: Date, default: null },
 }, { timestamps: true, strict: 'throw', collection: 'player_email_otp_challenges' });
 EmailOtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 EmailOtpChallengeSchema.index({ email: 1, createdAt: -1 });
-export const EmailOtpChallenge = defineModel(EmailOtpChallengeSchema);
+export const EmailOtpChallenge = mongoose.model('EmailOtpChallenge', EmailOtpChallengeSchema);
 
-const EmailOtpCooldownSchema = new RecordSchema({ key: { type: String, required: true, unique: true }, expiresAt: { type: Date, required: true } }, { versionKey: false, collection: 'player_email_otp_cooldowns' });
+const EmailOtpCooldownSchema = new Schema({ key: { type: String, required: true, unique: true }, expiresAt: { type: Date, required: true } }, { versionKey: false, collection: 'player_email_otp_cooldowns' });
 EmailOtpCooldownSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const EmailOtpCooldown = defineModel(EmailOtpCooldownSchema);
+export const EmailOtpCooldown = mongoose.model('EmailOtpCooldown', EmailOtpCooldownSchema);
 
-const ProgressSchema = new RecordSchema({
-  playerId: { type: String, required: true, unique: true, index: true },
+const ProgressSchema = new Schema({
+  playerId: { type: Schema.Types.ObjectId, required: true, unique: true, index: true },
   unlockedLevel: { type: Number, min: 1, max: 100_000, default: 1 },
   adminRestoredLevel: { type: Number, min: 1 },
   completedLevels: { type: Number, min: 0, default: 0 },
@@ -75,15 +73,15 @@ const ProgressSchema = new RecordSchema({
   perfectClears: { type: Number, min: 0, default: 0 },
   bestStreakAllTime: { type: Number, min: 0, default: 0 },
   challengesCompleted: { type: Number, min: 0, default: 0 },
-  starsByLevel: { type: Mixed, default: {} },
-  bestMovesByLevel: { type: Mixed, default: {} },
+  starsByLevel: { type: Schema.Types.Mixed, default: {} },
+  bestMovesByLevel: { type: Schema.Types.Mixed, default: {} },
   dailyCompletedDates: { type: [String], default: [] },
   unlockedCosmetics: { type: [String], default: [] },
-  customLevels: { type: [Mixed], default: [] },
-  settings: { type: Mixed, default: {} },
+  customLevels: { type: [Schema.Types.Mixed], default: [] },
+  settings: { type: Schema.Types.Mixed, default: {} },
   trust: { type: String, enum: ['client_reported_unverified', 'server_verified'], default: 'client_reported_unverified' },
   clientUpdatedAt: Date,
   syncedAt: { type: Date, default: Date.now },
 }, { timestamps: true, strict: 'throw', collection: 'player_progress' });
 ProgressSchema.index({ totalCleared: -1 });
-export const PlayerProgress = defineModel(ProgressSchema);
+export const PlayerProgress = mongoose.model('PlayerProgress', ProgressSchema);

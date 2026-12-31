@@ -1,6 +1,6 @@
 # Complete game and backend data flow
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 ## Client and API boundary
 

@@ -1,7 +1,5 @@
-# Legacy Arrows MongoDB deployment
+# MongoDB Atlas and deployment
 
-The original Atlas setup applies to the previous Arrows API build. Follow [Arrows deployment on Render Free](render-free-deployment.md) and the [Firestore cutover guide](firestore-migration.md) for the current rollout.
+The Arrows API uses MongoDB as its database. Set `MONGODB_URI` to the intended Atlas cluster and database, and keep it in the hosting platform's secret environment settings. Production requires the dedicated `arrows_prod` database.
 
-The old Render revision needs `MONGODB_URI` until the Firestore replacement has been deployed and verified. Keep access to the old database and a verified backup for rollback. Commit `63b7f8f` contains the earlier Atlas setup and export tools.
-
-KenoraTech Admin uses a separate MongoDB connection for its own accounts and settings. Keep that connection available while the portal depends on Atlas.
+Back up the database before releases that change schemas or indexes. Verify indexes with `npm run db:check-indexes` from the server workspace and follow the documented Atlas restore procedure when recovering data.

@@ -1,0 +1,13 @@
+{
+	"appId": "com.arrowslogicescape.game",
+	"appName": "Arrows Logic Escape",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"NativePurchases": {
+			"autoFinishTransactions": false
+		}
+	}
+}

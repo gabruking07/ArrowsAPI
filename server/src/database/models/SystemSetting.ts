@@ -1,7 +1,6 @@
-import { RecordSchema } from '../record-schema.js';
-import { defineModel } from '../record-store.js';
+import mongoose, { Schema } from 'mongoose';
 
-const SystemSettingSchema = new RecordSchema({
+const SystemSettingSchema = new Schema({
   key: { type: String, required: true, unique: true, index: true },
   value: { type: String, default: '', select: false },
   secret: { type: Boolean, default: false },
@@ -9,4 +8,4 @@ const SystemSettingSchema = new RecordSchema({
   updatedBy: { type: String, required: true },
 }, { timestamps: true, strict: 'throw', collection: 'system_settings' });
 
-export const SystemSetting = defineModel(SystemSettingSchema);
+export const SystemSetting = mongoose.model('SystemSetting', SystemSettingSchema);

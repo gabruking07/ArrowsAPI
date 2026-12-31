@@ -1,6 +1,6 @@
 # Backend Observability
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 **Current status:** PARTIALLY IMPLEMENTED.
 

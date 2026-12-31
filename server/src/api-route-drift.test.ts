@@ -7,7 +7,7 @@ import { getDocumentedRouteKeys } from './openapi.js';
 
 const sourceRoot = dirname(fileURLToPath(import.meta.url));
 const mounts: Record<string, string> = {
-  app: '', playerRouter: '/api/v1/player', playGamesRouter: '/api/v1/player/auth/play-games', economyRouter: '/api/v1', cosmeticRouter: '/api/v1/shop', redeemRouter: '/api/v1',
+  app: '', playerRouter: '/api/v1/player', economyRouter: '/api/v1', cosmeticRouter: '/api/v1/shop', redeemRouter: '/api/v1',
   billingRouter: '/api/v1', googlePlayRtdnRouter: '/api/v1', configRouter: '/api/v1', gameplayRouter: '/api/v1',
   admobSsvRouter: '/api/v1/ad-rewards', achievementRouter: '/api/v1', analyticsRouter: '/api/v1', giveawayRouter: '/api/v1',
   adminRouter: '/api/v1/admin', adminEconomyRouter: '/api/v1/admin', adminCosmeticRouter: '/api/v1/admin',

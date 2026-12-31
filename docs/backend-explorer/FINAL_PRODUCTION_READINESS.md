@@ -1,8 +1,8 @@
 # Final production readiness
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
-**Status: BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** Snapshot: 2026-12-04.
+**Status: BLOCKED â€” CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** Snapshot: 2026-12-04.
 
 | Area | Current evidence | Required before release |
 |---|---|---|

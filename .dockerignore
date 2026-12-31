@@ -9,9 +9,10 @@
 !server/src/
 !server/src/**/
 !server/src/**/*.ts
-!src/
-!src/game/
-!src/game/puzzleGenerator.ts
-!src/game/types.ts
+!client/
+!client/src/
+!client/src/game/
+!client/src/game/puzzleGenerator.ts
+!client/src/game/types.ts
 !shared/
 !shared/privacy-policy.ts

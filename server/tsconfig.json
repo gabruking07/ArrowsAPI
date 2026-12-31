@@ -1,4 +1,4 @@
 {
   "compilerOptions": { "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext", "rootDir": "..", "outDir": "dist", "strict": true, "esModuleInterop": true, "skipLibCheck": true, "noUncheckedIndexedAccess": true, "types": ["node"] },
-  "include": ["src/**/*.ts", "../src/game/puzzleGenerator.ts", "../src/game/types.ts"]
+  "include": ["src/**/*.ts", "../client/src/game/puzzleGenerator.ts", "../client/src/game/types.ts"]
 }

@@ -1,12 +1,12 @@
 # Arrows final release audit
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Snapshot: 2026-12-04.
 
 ## Verdict
 
-**BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS**
+**BLOCKED â€” CRITICAL VERIFICATION OR BUILD REQUIREMENTS**
 
 The repository passes its requested local TypeScript, unit, contract and web-build checks. Android synchronization also passes. No current APK or AAB was produced: the installed JDK is 17 while the project compiles Android Java sources with release 21. The release task also correctly blocks signing when no existing upload key is configured. Database-backed integration, live providers, device testing and Play Console declarations remain unverified.
 

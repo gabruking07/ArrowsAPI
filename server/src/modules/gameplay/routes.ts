@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
-import { RecordSession } from '../../database/record-store.js';
+import mongoose from 'mongoose';
 import { z } from 'zod';
-import { DAILY_CHALLENGE_START_DATE, generateCampaignLevel, generateSingleDailyChallenge } from '../../../../src/game/puzzleGenerator.js';
+import { DAILY_CHALLENGE_START_DATE, generateCampaignLevel, generateSingleDailyChallenge } from '../../../../client/src/game/puzzleGenerator.js';
 import { RewardClaim, Wallet } from '../../database/models/Economy.js';
 import { GameplayCompletion, GameplayRiskSignal, VerifiedProgress } from '../../database/models/Operations.js';
 import { PlayerProgress } from '../../database/models/Player.js';
@@ -11,8 +11,8 @@ import { applyWalletDelta } from '../economy/wallet-ledger.js';
 import { requirePlayer } from '../../middleware/player.js';
 import { verifyExitSequence } from './verification.js';
 import { evaluateServerAchievements } from '../achievement-service.js';
-import { validateCustomLevel } from '../../../../src/game/puzzleGenerator.js';
-import type { Arrow, PuzzleLevel } from '../../../../src/game/types.js';
+import { validateCustomLevel } from '../../../../client/src/game/puzzleGenerator.js';
+import type { Arrow, PuzzleLevel } from '../../../../client/src/game/types.js';
 
 export const gameplayRouter = Router();
 const challengeModes = ['LIMITED_MOVES', 'NO_HINTS', 'TIMER'] as const;
@@ -59,7 +59,7 @@ export async function commitVerifiedCompletion(input: {
   generatorVersion?: string;
   puzzleSeed?: string;
 }) {
-  const session = new RecordSession();
+  const session = await mongoose.startSession();
   let balance = 0;
   let revision = 0;
   let duplicate = false;

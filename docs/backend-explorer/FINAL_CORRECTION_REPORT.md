@@ -1,6 +1,6 @@
 # Final correction and production release audit
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Snapshot: 2026-12-04. This report describes the current repository and executed local checks. It does not claim that a Play upload is ready.
 
@@ -60,4 +60,4 @@ Backend tests required a temporary, test-only workaround for Node 26's sandbox `
 
 ## Release verdict
 
-**BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** See [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md) and [OWNER_CONFIGURATION_CHECKLIST](./OWNER_CONFIGURATION_CHECKLIST.md) for the ordered closure steps.
+**BLOCKED â€” CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** See [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md) and [OWNER_CONFIGURATION_CHECKLIST](./OWNER_CONFIGURATION_CHECKLIST.md) for the ordered closure steps.

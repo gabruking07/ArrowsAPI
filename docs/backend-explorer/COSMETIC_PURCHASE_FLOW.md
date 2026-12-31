@@ -1,8 +1,8 @@
 # Cosmetic Purchase Flow
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
-**Current status:** IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED.
+**Current status:** IMPLEMENTED â€” EXTERNAL CONFIGURATION REQUIRED.
 
 Backend verifies purchase state/product with Google Play, records purchase and coin/entitlement state, and queues acknowledgement/consumption. Refund polling and RTDN reconcile voided products.
 

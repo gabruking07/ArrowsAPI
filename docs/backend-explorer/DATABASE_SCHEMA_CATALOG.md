@@ -1,6 +1,6 @@
 # Database schema catalog
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Mongoose model exports found: 41. Custom collection names are shown as declared in model files. Relationships are logical ObjectId/string references; schemas do not declare MongoDB foreign-key constraints.
 

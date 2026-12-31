@@ -1,11 +1,7 @@
 import type { ProgressSnapshot } from './progress.js';
 
-type StoredProgress = Partial<Omit<ProgressSnapshot, 'updatedAt' | 'clientUpdatedAt' | 'starsByLevel' | 'bestMovesByLevel' | 'customLevels' | 'settings'>> & {
+type StoredProgress = Partial<Omit<ProgressSnapshot, 'updatedAt' | 'clientUpdatedAt'>> & {
   clientUpdatedAt?: Date | null;
-  starsByLevel?: unknown;
-  bestMovesByLevel?: unknown;
-  customLevels?: unknown[];
-  settings?: unknown;
 };
 
 type SnapshotData = {

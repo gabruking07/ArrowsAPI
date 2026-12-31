@@ -1,6 +1,6 @@
 # Remaining issues
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Current findings verified against repository state on 2026-12-04. Source fixes do not eliminate integration and release blockers.
 

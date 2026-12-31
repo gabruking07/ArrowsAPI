@@ -1,16 +1,16 @@
 # Performance Audit
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md) and [Firestore cutover](firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](render-free-deployment.md).
 
 ## Scope and architecture
 
 The game is a React 19 and TypeScript single-page app built with Vite. Capacitor 8 packages the web app for Android, where the board is rendered in a WebView. Gameplay uses SVG paths and React-authoritative state, with transient effects updated directly in the SVG DOM; there is no native game engine, Canvas renderer, or WebGL renderer. The separate Express/Mongoose service handles account and progress sync, purchases, and catalog data.
 
-Campaign boards use deterministic 15×15, 30×30, 45×45, and 60×60 grids. A local sample generated 30 arrows for level 1, 92 for level 2, 174 for level 5, and 258 for level 10. Custom-level decoding is limited to 12×12. The current game therefore generates boards with hundreds of arrows at most, rather than thousands.
+Campaign boards use deterministic 15Ã—15, 30Ã—30, 45Ã—45, and 60Ã—60 grids. A local sample generated 30 arrows for level 1, 92 for level 2, 174 for level 5, and 258 for level 10. Custom-level decoding is limited to 12Ã—12. The current game therefore generates boards with hundreds of arrows at most, rather than thousands.
 
 ## Confirmed performance risks
 
-- **Synchronous level generation on the UI thread:** `generateFromSpec` can make up to 32 attempts for smaller boards and 40 for 45×45 or 60×60 boards. Before this change, the app called it synchronously from the prewarm timer, level starts, daily starts, and initial state setup. A local uncached-generation measurement took 80.30 ms for level 5 and 67.20 ms for level 10. Those durations exceed a 16.67 ms 60 FPS frame budget. The source path and local timing confirm a UI-thread blocking risk; no Android trace was available to quantify its contribution on a device.
+- **Synchronous level generation on the UI thread:** `generateFromSpec` can make up to 32 attempts for smaller boards and 40 for 45Ã—45 or 60Ã—60 boards. Before this change, the app called it synchronously from the prewarm timer, level starts, daily starts, and initial state setup. A local uncached-generation measurement took 80.30 ms for level 5 and 67.20 ms for level 10. Those durations exceed a 16.67 ms 60 FPS frame budget. The source path and local timing confirm a UI-thread blocking risk; no Android trace was available to quantify its contribution on a device.
 - **Animation work while hidden:** the SVG effects loop requested animation frames while a move animation was active and had no visibility check. It now cancels its frame request while the document is hidden and restarts on return.
 - **Unrelated React updates reaching the board:** the large app component owns many screen and commerce states. The board was not memoized, and its inline footer element changed on unrelated parent renders. The board and footer are now memoized so unrelated state changes can skip board work.
 - **Per-frame SVG math remains:** active flying, recoil, and particle effects still calculate SVG paths and particle positions at the configured FPS cap. The overlay now applies those values directly without per-frame React updates. Geometry is cached, and the loop pauses while hidden, but device profiling is needed to determine whether this work still exceeds the frame budget.

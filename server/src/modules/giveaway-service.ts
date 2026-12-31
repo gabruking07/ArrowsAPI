@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto';
-import { RecordSession } from '../database/record-store.js';
+import mongoose from 'mongoose';
 import { Giveaway, GiveawayParticipant } from '../database/models/Content.js';
 import { ArrowsAudit } from '../database/models/Operations.js';
 
 export async function drawEndedGiveaway(giveawayId: string, adminId = 'system:giveaway-lifecycle', reason = 'Scheduled giveaway close and draw') {
-  const session = new RecordSession();
+  const session = await mongoose.startSession();
   let result: { giveawayId: string; status: 'closed'; participantCount: number; winners: string[] } | undefined;
   try {
     await session.withTransaction(async () => {

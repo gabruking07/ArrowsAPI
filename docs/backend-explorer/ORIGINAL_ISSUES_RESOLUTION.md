@@ -1,6 +1,6 @@
 # Original issues and current source status
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 This maps prior game-facing reports to current code. It does not claim the fixes work against production accounts or the live store; no production service or database was called.
 
@@ -12,7 +12,7 @@ This maps prior game-facing reports to current code. It does not claim the fixes
 | Daily challenge should begin on December 1 | Shared generator constant is 2026-12-01 and server rejects earlier dates. | Current source matches a December 1, 2026 start date. | Source confirmed; no separate calendar UI run was performed. |
 | Ad-free purchase should suppress forced ads | App restores entitlement and calls AdMob gate; server verifies remove_ads purchase. | Verified entitlement is used for normal ad gating. | Race on foreground app-open ad and mutable browser cache are listed in REMAINING_ISSUES.md. |
 
-No ambiguous level-specific ad rule was inferred from the earlier phrase “remove add at 49 no 99”; current ad cadence is source-defined and should be reviewed separately if that phrase referred to a level threshold.
+No ambiguous level-specific ad rule was inferred from the earlier phrase â€œremove add at 49 no 99â€; current ad cadence is source-defined and should be reviewed separately if that phrase referred to a level threshold.
 
 ~~~mermaid
 sequenceDiagram

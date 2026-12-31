@@ -1,8 +1,8 @@
-# Local notification system
+﻿# Local notification system
 
 ## Scope
 
-Arrows Logic Escape currently sends on-device Android reminders through the official `@capacitor/local-notifications` Capacitor 8 plugin. Scheduling is local, works offline, and does not use Firebase, FCM, the game backend, or the admin panel.
+Arrows Logic Escape currently sends on-device Android reminders through the official `@capacitor/local-notifications` Capacitor 8 plugin. Scheduling is local and works offline.
 
 ## Architecture
 
@@ -27,9 +27,9 @@ The provider interface is the boundary for another delivery provider. Future ser
 
 ## Implemented reminders and scheduling
 
-- **24 hours inactive:** “New challenges await! 🧩” plus two alternatives.
-- **3 days inactive:** “Can you escape? 🔥” plus two alternatives.
-- **7 days inactive:** “Your next puzzle awaits!” plus two alternatives.
+- **24 hours inactive:** â€œNew challenges await! ðŸ§©â€ plus two alternatives.
+- **3 days inactive:** â€œCan you escape? ðŸ”¥â€ plus two alternatives.
+- **7 days inactive:** â€œYour next puzzle awaits!â€ plus two alternatives.
 - **Unfinished level:** scheduled four hours after the last activity, routes back into the saved campaign, daily, or challenge level.
 - **Daily reward:** scheduled for 6 PM local time only on dates where the streak reward can be claimed. A reward already claimed today is not advertised as available today.
 - **Daily challenge:** scheduled for 6 PM local time on or after the existing challenge start date, excluding completed dates.
@@ -97,14 +97,3 @@ Android 13 and newer require `POST_NOTIFICATIONS` permission. Android 8 and newe
 
 The service reevaluates local-time rules whenever the app returns to the foreground. If the device time zone changes while the app remains closed, already-created OS alarm timestamps may not be rebuilt until the next foreground visit.
 
-## Future Firebase and admin-panel integration
-
-No remote provider or inactive integration placeholders are included. When remote notifications are approved for a later phase:
-
-1. Define a provider-neutral campaign model and extend the provider contract for remote registration, delivery acknowledgement, and provider-specific cancellation.
-2. Add a concrete `FirebaseNotificationProvider` behind the existing provider boundary. Keep local reminders available for offline use and define how local and remote campaign IDs avoid collisions.
-3. Add server-side authorization for admin-controlled templates, scheduled campaigns, player targeting, and individual or bulk sends. Do not accept privileged send instructions from the game client.
-4. Version and validate remote templates, categories, quiet-hour rules, and destination routes before delivery. Keep local fallback templates for offline use.
-5. Add consent-aware notification analytics with delivery/open attribution, retention limits, and privacy documentation. Do not collect message content or targeting attributes beyond the approved analytics contract.
-6. Add remote configuration only after server ownership, validation, rollout, and rollback behavior are defined. Preserve local user preferences and system permission as the final delivery gate.
-7. Test provider token rotation, duplicate delivery, offline recovery, campaign cancellation, timezone changes, account changes, and cross-device targeting before enabling production sends.

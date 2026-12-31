@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { generateCampaignLevelUncached, generateSingleDailyChallengeUncached } from '../../../../src/game/puzzleGenerator.js';
-import type { PuzzleLevel } from '../../../../src/game/types.js';
+import { generateCampaignLevelUncached, generateSingleDailyChallengeUncached } from '../../../../client/src/game/puzzleGenerator.js';
+import type { PuzzleLevel } from '../../../../client/src/game/types.js';
 import { verifyExitSequence } from './verification.js';
 
 test('server verifier accepts generated campaign and dated challenge solution orders', () => {

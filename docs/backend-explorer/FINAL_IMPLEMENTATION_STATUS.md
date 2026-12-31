@@ -1,6 +1,6 @@
 # Final implementation status
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Snapshot: 2026-12-04.
 
@@ -34,4 +34,4 @@ See [FINAL_RELEASE_REPORT](./FINAL_RELEASE_REPORT.md), [TEST_EXECUTION_REPORT](.
 
 ## Release status
 
-**BLOCKED — CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** A signed Play bundle, external privacy/deletion pages, JDK 21/device validation, database-backed tests, and staging provider checks are still required. The external KenoraTech admin portal remains outside repository scope.
+**BLOCKED â€” CRITICAL VERIFICATION OR BUILD REQUIREMENTS.** A signed Play bundle, external privacy/deletion pages, JDK 21/device validation, database-backed tests, and staging provider checks are still required. The external KenoraTech admin portal remains outside repository scope.

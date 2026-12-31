@@ -1,6 +1,6 @@
 # Test execution report
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 Snapshot: 2026-12-04. Server test startup on this Node 26 Windows host required a temporary test-only preload for os.userInfo(); the shim was removed after execution and is not application code.
 
@@ -10,9 +10,9 @@ Snapshot: 2026-12-04. Server test startup on this Node 26 Windows host required 
 | npm.cmd test (server unit suite; temporary Node preload) | 19 | 19 | 0 | 0 | PASS |
 | npm.cmd run test:security (cwd server; temporary Node preload) | 2 | 2 | 0 | 0 | PASS; included in server unit count |
 | npm.cmd run test:integration (cwd server; temporary Node preload) | 1 | 0 | 0 | 1 | SKIPPED because ARROWS_TEST_MONGODB_URI is unset |
-| npm.cmd run lint | TypeScript | — | — | — | PASS |
-| tsc --noEmit (cwd server) | TypeScript | — | — | — | PASS |
-| npm.cmd run contract:test | 43 operations / 7 artifacts | — | — | — | PASS |
+| npm.cmd run lint | TypeScript | â€” | â€” | â€” | PASS |
+| tsc --noEmit (cwd server) | TypeScript | â€” | â€” | â€” | PASS |
+| npm.cmd run contract:test | 43 operations / 7 artifacts | â€” | â€” | â€” | PASS |
 
 There are 34 distinct passing unit test definitions across root and server suites. The standalone security command reruns two of those definitions, for 36 total pass invocations and one skipped integration test. The Android mode tests verify test-ad selection for debug and production selection for release APK/AAB modes, plus Windows wrapper invocation without shell interpolation.
 

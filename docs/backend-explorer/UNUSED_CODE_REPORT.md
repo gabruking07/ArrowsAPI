@@ -1,6 +1,6 @@
 # Unused code and model reference report
 
-> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md) and [Firestore cutover](../firestore-migration.md).
+> Historical audit snapshot. For the current Arrows setup, see [Render Free deployment](../render-free-deployment.md).
 
 - Mongoose declarations counted: 41 across five grouped model files.
 - A static identifier scan found zero model exports with no reference elsewhere under server/src. This is a static reference check, not proof every query path executes in production.

@@ -38,6 +38,7 @@ After changing these values, sync the web client into Android and build a new AP
 - The Android screen now shows Google's status code when the native Play Games task fails. If sign-in completes without an authenticated result, confirm that the user completed the prompt and has an active Play Games profile.
 - For an unpublished build, add the testing Google account to the Play Games Services testers. Associate the SHA-1 fingerprint for the certificate that signed the installed APK/AAB with the Android OAuth credential. Internal-test Play installs use the Play App Signing certificate; locally installed APKs use their APK signing certificate.
 - Confirm that `PLAY_GAMES_WEB_CLIENT_ID` and `PLAY_GAMES_WEB_CLIENT_SECRET` are set on the API host, and that the server client ID exactly matches `ARROWS_PLAY_GAMES_WEB_CLIENT_ID` used for the Android build. The server secret must remain server-side.
+- The Profile screen checks `/api/v1/player/auth/status`; if the API explicitly reports Play Games unconfigured, the sign-in/link action is disabled and the local save remains available. A network timeout leaves the action available for retry.
 - Confirm the Play Games Services project is linked to the same Play app package and is published or enabled for the tester track. Authentication can fail before the server exchange if the account, certificate or game-service setup is wrong.
 
 ## Account behavior

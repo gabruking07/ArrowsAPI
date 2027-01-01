@@ -165,7 +165,7 @@ export type CloudSyncResult = {
 };
 export type CloudIdentityInfo = { providers: string[]; email: string | null };
 export type CloudIdentitySession = CloudIdentityInfo & { credential: string; playerId: string; cloud: CloudSyncResult };
-export type CloudAuthStatus = { emailOtpConfigured: boolean };
+export type CloudAuthStatus = { emailOtpConfigured: boolean; playGamesConfigured: boolean; available: boolean };
 export type CloudEmailAction = 'sign-in' | 'link' | 'recover';
 
 /** Signs out this device while preserving retry queues under their original player IDs. */
@@ -591,14 +591,18 @@ export async function getCloudIdentityInfo(): Promise<CloudIdentityInfo> {
 }
 
 async function getEmailCloudAuthStatus(): Promise<CloudAuthStatus> {
-  if (!apiBase) return { emailOtpConfigured: false };
+  if (!apiBase) return { emailOtpConfigured: false, playGamesConfigured: false, available: false };
   try {
     const response = await fetch(`${apiBase}/api/v1/player/auth/status`, { signal: AbortSignal.timeout(8_000) });
-    const payload = await response.json().catch(() => null) as { data?: CloudAuthStatus } | null;
-    if (!response.ok || !payload?.data) return { emailOtpConfigured: false };
-    return payload.data;
+    const payload = await response.json().catch(() => null) as { data?: { emailOtpConfigured?: boolean; playGamesConfigured?: boolean } } | null;
+    if (!response.ok || !payload?.data) return { emailOtpConfigured: false, playGamesConfigured: false, available: false };
+    return {
+      emailOtpConfigured: payload.data.emailOtpConfigured === true,
+      playGamesConfigured: payload.data.playGamesConfigured === true,
+      available: true,
+    };
   } catch {
-    return { emailOtpConfigured: false };
+    return { emailOtpConfigured: false, playGamesConfigured: false, available: false };
   }
 }
 

@@ -1912,6 +1912,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [cloudMessage, setCloudMessage] = useState('');
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
+  const [playGamesServerConfigured, setPlayGamesServerConfigured] = useState<boolean | null>(null);
   const [playGamesSetupRequired, setPlayGamesSetupRequired] = useState(false);
   const [recoveringSave, setRecoveringSave] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
@@ -1944,9 +1945,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     void onLoadAuthStatus().then((status) => {
       if (!current) return;
       setEmailOtpEnabled(status.emailOtpConfigured);
+      setPlayGamesServerConfigured(status.available ? status.playGamesConfigured : null);
     }).catch(() => {
       if (!current) return;
       setEmailOtpEnabled(false);
+      setPlayGamesServerConfigured(null);
     });
     return () => { current = false; };
   }, [onLoadAuthStatus]);
@@ -1970,7 +1973,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
-    setPlayGamesProgressLabel(mode === 'link' ? 'Linking Google Play Games…' : mode === 'create' ? 'Starting a game account…' : 'Restoring your saved progress…');
+    setPlayGamesProgressLabel(mode === 'link' ? 'Syncing your save before linking Play Games…' : mode === 'create' ? 'Starting a game account…' : 'Restoring your saved progress…');
     setSyncingProgress(true);
     try {
       await onPlayGamesSignIn(mode);
@@ -2127,7 +2130,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <div className="w-full rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex flex-col gap-2">
             <p className="text-sm font-bold text-slate-900 dark:text-white">Sync this save with Google Play Games</p>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">Your email account is active. Link Google Play Games to sync this save and make it easier to restore on your Android devices.</p>
-            <button type="button" disabled={cloudBusy} onClick={() => void handlePlayGamesSignIn('link')} className="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">Link Google Play Games</button>
+            {playGamesServerConfigured === false && <p role="status" className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">Play Games sync is not configured on the game server yet. Your current save remains on this device.</p>}
+            <button type="button" disabled={cloudBusy || playGamesServerConfigured === false} onClick={() => void handlePlayGamesSignIn('link')} className="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">Link Google Play Games</button>
           </div>
         )}
 
@@ -2199,10 +2203,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {cloudIdentityLinked && playGamesLinked ? (
                     <p className="text-xs text-emerald-700 dark:text-emerald-300">Signed in with Play Games</p>
                   ) : (
-                    <button type="button" disabled={cloudBusy} onClick={() => void handlePlayGamesSignIn(cloudIdentityLinked ? 'link' : 'restore')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
+                      <button type="button" disabled={cloudBusy || playGamesServerConfigured === false} onClick={() => void handlePlayGamesSignIn(cloudIdentityLinked ? 'link' : 'restore')} className="w-full px-2 py-2.5 rounded-xl bg-violet-600 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer">
                       {cloudIdentityLinked ? 'Link this save to Play Games' : 'Sign in with Play Games'}
                     </button>
                   )}
+                  {playGamesServerConfigured === false && <p role="status" className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">Play Games sign-in is not configured on the game server yet. Your local save is safe.</p>}
                   {!cloudIdentityLinked && playGamesSetupRequired && (
                     <div className="flex flex-col gap-2">
                       <button type="button" disabled={cloudBusy} onClick={() => setRecoveringSave(true)} className="w-full px-2 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-slate-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50">Recover an existing save</button>

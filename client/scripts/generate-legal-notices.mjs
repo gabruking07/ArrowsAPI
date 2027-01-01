@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +48,11 @@ export function generateLegalNotices() {
   // No upstream plugin files are modified by this application.
   const sourceFiles = readdirSync(join(root, 'node_modules/@capgo/native-purchases')).filter((file) =>
     ['android', 'ios', 'dist', 'LICENSE', 'package.json', 'Package.swift', 'CapgoNativePurchases.podspec'].includes(file));
-  execFileSync('tar', ['-cf', join(legalDir, sourceName), '-C', join(root, 'node_modules/@capgo/native-purchases'), ...sourceFiles]);
+  const sourceArchive = join(tmpdir(), `arrows-native-purchases-${process.pid}.tar`);
+  const packagedArchive = join(legalDir, sourceName);
+  execFileSync('tar', ['-cf', sourceArchive, '-C', join(root, 'node_modules/@capgo/native-purchases'), ...sourceFiles]);
+  copyFileSync(sourceArchive, packagedArchive);
+  rmSync(sourceArchive, { force: true });
   writeFileSync(join(legalDir, 'third-party-notices.txt'), [
     'ARROWS LOGIC ESCAPE — THIRD-PARTY LEGAL NOTICES',
     'These notices preserve the rights of the respective copyright holders. Third-party licenses apply to their components independently of the game Terms & Conditions.',

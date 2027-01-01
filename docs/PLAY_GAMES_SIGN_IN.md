@@ -33,6 +33,13 @@ The Web client ID must exactly match `PLAY_GAMES_WEB_CLIENT_ID` on the game serv
 
 After changing these values, sync the web client into Android and build a new APK/AAB. Google Play Games sign-in is available in the Android app; web builds continue to use the configured email sign-in flow.
 
+## Sign-in failure checks
+
+- The Android screen now shows Google's status code when the native Play Games task fails. If sign-in completes without an authenticated result, confirm that the user completed the prompt and has an active Play Games profile.
+- For an unpublished build, add the testing Google account to the Play Games Services testers. Associate the SHA-1 fingerprint for the certificate that signed the installed APK/AAB with the Android OAuth credential. Internal-test Play installs use the Play App Signing certificate; locally installed APKs use their APK signing certificate.
+- Confirm that `PLAY_GAMES_WEB_CLIENT_ID` and `PLAY_GAMES_WEB_CLIENT_SECRET` are set on the API host, and that the server client ID exactly matches `ARROWS_PLAY_GAMES_WEB_CLIENT_ID` used for the Android build. The server secret must remain server-side.
+- Confirm the Play Games Services project is linked to the same Play app package and is published or enabled for the tester track. Authentication can fail before the server exchange if the account, certificate or game-service setup is wrong.
+
 ## Account behavior
 
 - The first Play Games sign-in can create a new Arrows player account.

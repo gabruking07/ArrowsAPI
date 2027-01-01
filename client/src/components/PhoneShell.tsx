@@ -35,7 +35,7 @@ export const PhoneShell: React.FC<PhoneShellProps> = ({
   }, []);
 
   return (
-    <div className="h-dvh w-screen overflow-hidden sm:bg-gradient-to-br sm:from-[#f3efff] sm:via-[#faf8ff] sm:to-[#e9e2ff] dark:sm:from-slate-950 dark:sm:via-slate-900 dark:sm:to-indigo-950/40 flex items-center justify-center sm:p-4">
+    <div className="h-dvh w-screen overflow-hidden sm:bg-gradient-to-br sm:from-[#f3efff] sm:via-[#faf8ff] sm:to-[#e9e2ff] dark:sm:from-slate-950 dark:sm:via-slate-900 dark:sm:to-indigo-950/40 flex items-center justify-center sm:p-4" style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))', paddingRight: 'var(--safe-area-inset-right, env(safe-area-inset-right, 0px))', paddingBottom: 'var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))', paddingLeft: 'var(--safe-area-inset-left, env(safe-area-inset-left, 0px))' }}>
       <div className="relative w-full h-full sm:w-[400px] sm:h-[820px] sm:max-h-[94dvh] sm:rounded-[38px] sm:border sm:border-violet-200/80 dark:sm:border-slate-800 sm:shadow-[0_28px_80px_rgba(91,33,182,0.16)] dark:sm:shadow-[0_28px_80px_rgba(0,0,0,0.65)] bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden select-none">
         {showWaves && <LavenderWaves />}
         <div

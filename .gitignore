@@ -5,6 +5,11 @@ coverage/
 .DS_Store
 *.log
 *.apk
+*.aab
+*.apks
+*.jks
+*.keystore
+*.p12
 .env*
 !.env.example
 /guide.txt
@@ -17,6 +22,7 @@ coverage/
 server/secret/**
 !server/secret/.gitkeep
 **/android/.gradle/
+**/.gradle/
 **/android/.gradle-user-home/
 **/android/.android-user-home/
 **/android/.kotlin/

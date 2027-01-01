@@ -12,6 +12,9 @@ const config = {
     androidScheme: 'https',
   },
   plugins: {
+    SystemBars: {
+      initialViewportFitValueHint: 'cover',
+    },
     NativePurchases: {
       autoFinishTransactions: false,
     },

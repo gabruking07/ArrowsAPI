@@ -190,7 +190,10 @@ class AdMobService {
             return false;
           }
         } catch {
-          // Proceed when offline or when UMP form is not configured/applicable
+          // UMP must resolve before an ad request can be made. Keep gameplay
+          // available, but fail closed for ads until a later initialization retry.
+          this.initPromise = null;
+          return false;
         }
 
         await AdMob.initialize({

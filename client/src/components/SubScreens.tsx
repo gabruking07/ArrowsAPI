@@ -1907,6 +1907,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [cloudBusy, setCloudBusy] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [syncingProgress, setSyncingProgress] = useState(false);
+  const [playGamesProgressLabel, setPlayGamesProgressLabel] = useState('Restoring your saved progress…');
   const [syncElapsedSeconds, setSyncElapsedSeconds] = useState(0);
   const [cloudMessage, setCloudMessage] = useState('');
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
@@ -1969,6 +1970,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     sound.playClick();
     setCloudBusy(true);
     setAuthMessage('');
+    setPlayGamesProgressLabel(mode === 'link' ? 'Linking Google Play Games…' : mode === 'create' ? 'Starting a game account…' : 'Restoring your saved progress…');
     setSyncingProgress(true);
     try {
       await onPlayGamesSignIn(mode);
@@ -2253,10 +2255,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {syncingProgress && (
                 <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
                   <div className="flex justify-between text-[10px] text-slate-600 dark:text-slate-300">
-                    <span>Restoring your saved progress…</span>
+                    <span>{playGamesProgressLabel}</span>
                     <span className="font-mono-num">{syncElapsedSeconds}s</span>
                   </div>
-                  <div role="progressbar" aria-label="Syncing saved progress" aria-valuetext={`${syncElapsedSeconds} seconds elapsed`} className="relative h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-slate-800">
+                  <div role="progressbar" aria-label={playGamesProgressLabel} aria-valuetext={`${syncElapsedSeconds} seconds elapsed`} className="relative h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-slate-800">
                     <div className="absolute inset-y-0 w-1/3 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 animate-cloud-sync-progress" />
                   </div>
                 </div>

@@ -5,9 +5,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.games.PlayGames;
-import com.google.android.gms.games.gamessignin.AuthResponse;
-import com.google.android.gms.games.signin.GamesSignInClient;
+import com.google.android.gms.games.GamesSignInClient;
 
 @CapacitorPlugin(name = "ArrowsPlayGames")
 public class ArrowsPlayGamesPlugin extends Plugin {
@@ -50,8 +50,27 @@ public class ArrowsPlayGamesPlugin extends Plugin {
                 return;
             }
             games.signIn().addOnCompleteListener(signInTask -> {
-                if (!signInTask.isSuccessful() || !signInTask.getResult().isAuthenticated()) {
-                    call.reject("Google Play Games sign-in was not completed.", "PLAY_GAMES_SIGN_IN_FAILED");
+                if (!signInTask.isSuccessful()) {
+                    Exception failure = signInTask.getException();
+                    if (failure instanceof ApiException) {
+                        int statusCode = ((ApiException) failure).getStatusCode();
+                        call.reject(
+                                "Google Play Games sign-in failed (status " + statusCode
+                                        + "). Check Play Games tester access and the app signing certificate.",
+                                "PLAY_GAMES_SIGN_IN_FAILED",
+                                failure);
+                    } else {
+                        call.reject(
+                                "Google Play Games could not authenticate this account. Check that a Play Games profile is active and retry.",
+                                "PLAY_GAMES_SIGN_IN_FAILED",
+                                failure);
+                    }
+                    return;
+                }
+                if (!signInTask.getResult().isAuthenticated()) {
+                    call.reject(
+                            "Google Play Games sign-in was cancelled or this account is not set up for the game.",
+                            "PLAY_GAMES_NOT_AUTHENTICATED");
                     return;
                 }
                 requestServerCode(games, call);
@@ -66,8 +85,7 @@ public class ArrowsPlayGamesPlugin extends Plugin {
                 call.reject("Could not request a secure Play Games server code.", "PLAY_GAMES_AUTH_CODE_FAILED");
                 return;
             }
-            AuthResponse response = task.getResult();
-            String code = response == null ? null : response.getAuthCode();
+            String code = task.getResult();
             if (code == null || code.isEmpty()) {
                 call.reject("Google Play Games returned an empty server code.", "PLAY_GAMES_AUTH_CODE_FAILED");
                 return;
